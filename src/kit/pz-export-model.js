@@ -4,6 +4,7 @@
     V = K.V;
   const linear = value => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
   const rgb = hex => [hex >> 16, (hex >> 8) & 255, hex & 255].map(channel => linear(channel / 255));
+  const emptySurface = message => Object.assign(new Error(message ?? 'No zero surface in the model bounds'), { code: 'EMPTY_MODEL_SURFACE' });
 
   function manifoldEdges(faces) {
     const edges = new Map();
@@ -56,18 +57,19 @@
       const depth = Math.max(2, Math.min(8, Math.ceil(Math.log2(Math.max(...counts)))));
       const dual = G.adaptiveSurface(fn, { min, max }, { maxDepth: depth, minDepth: Math.max(2, depth - 3),
         maxNodes: Math.min(520000, maxCells), tolerance: resolution * 0.24, lipschitz: 0 });
-      if (!dual.triangles.length || !manifoldEdges(dual.triangles))
-        throw new Error('Adaptive field extraction did not produce a closed surface; use regular meshing for this field');
+      const failure = 'Adaptive field extraction did not produce a closed surface; use regular meshing for this field';
+      if (!dual.triangles.length) throw emptySurface(failure);
+      if (!manifoldEdges(dual.triangles)) throw new Error(failure);
       return { points: dual.points, faces: dual.triangles, closed: true, ...options };
     }
     if (method !== 'tetrahedra') {
       const dual = G[method === 'auto' ? 'surfaceNets' : method](fn, { min, max }, { cell: resolution, maxCells });
-      if (!dual.quads.length) throw new Error('No zero surface in the model bounds');
+      if (!dual.quads.length) throw emptySurface();
       if (method !== 'auto' || manifoldEdges(dual.quads))
         return { points: dual.points, faces: dual.quads, closed: true, ...options };
     }
     const mesh = G.implicitSurface(p => fn(...p), { min, max }, { resolution, maxCells });
-    if (!mesh.positions.length) throw new Error('No zero surface in the model bounds');
+    if (!mesh.positions.length) throw emptySurface();
     const indexed = G.toKitMesh(mesh, () => [0.45, 0.45, 0.45]);
     const output = fromMesh(indexed, { closed: true, ...options });
     const keys = new Map(), welded = [], aliases = [], quantum = Math.max(...max.map((v, i) => v - min[i])) * 1e-9;
@@ -108,20 +110,44 @@
     const index = Number.isInteger(sampled) ? sampled : ramp?.[Math.min(ramp.length - 1, Math.floor(ramp.length * t))];
     const color = rgb(palette[index] ?? 0xa8a8a8);
     const authored = typeof material?.model === 'function' ? material.model(p, n) : material?.model;
-    return {
+    const sample = {
       name: material?.exportName,
       color,
       roughness: 0.8,
       metallic: 0,
       emission: material?.em ? color : [0, 0, 0],
       normal: n,
-      ...authored
+      ...authored,
+      ...(material?.opacityAt && { opacity: Math.round(
+        material.opacityAt(x, y, z) * K.clamp(authored?.opacity ?? material.a ?? 1, 0, 1) * 255) / 255 })
     };
+    const finish = material?.paintFinishSample;
+    if (finish) {
+      sample.color = PaintFinish.gradeLinear(finish, sample.color);
+      sample.roughness = PaintFinish.roughness(finish, sample.roughness);
+      const emission = PaintFinish.emission(finish);
+      if (emission) sample.emission = sample.emission.map((n, i) => n + emission[i]);
+    }
+    return sample;
+  }
+
+  function cageSource(sculpt, { palette } = {}) {
+    const { field, maskNames = [], palette: authored } = sculpt.modelSource();
+    const colors = palette ?? authored?.map(([r, g, b]) => r * 65536 + g * 256 + b) ?? PAL_HEX;
+    if (!field) throw new RangeError('A cage needs an unbaked signed sculpt surface');
+    function surface(point, normal) {
+      const { material } = field.surfaceAt(...point);
+      return bakeMaterial(colors, sculpt.materialAt(material, point, normal), point, normal);
+    }
+    return { sdf:field.sdf, partAt(point) {
+      const { tag, owner, target } = field.surfaceAt(...point, true);
+      return tag ?? target?.part ?? owner;
+    }, sampleSurface:surface, maskNames };
   }
 
   function fromSculpt(sculpt, { palette = PAL_HEX, bounds, resolution = 0.08, targetTriangles = 16000,
       guides = [], topology, simplifyTopology = false, fur = {}, ...options } = {}) {
-    const { field, parts, noise } = sculpt.modelSource();
+    const { field, parts, paintLayers = [], noise,maskNames=[],paintedOpacity } = sculpt.modelSource();
     if (!(targetTriangles === Infinity || Number.isInteger(targetTriangles) && targetTriangles >= 4))
       throw new Error('Target triangles must be an integer of at least four');
     if (!Array.isArray(guides) || guides.some(g => !Array.isArray(g.center) || g.center.length !== 3 ||
@@ -130,6 +156,17 @@
       throw new Error('Topology guides need a center and positive radius');
     const sample = (material, p, n) => bakeMaterial(palette, sculpt.materialAt(material, p, n), p, n);
     const attachments = parts.map(part => G.analyticModelPart(part, sample));
+    for (const layer of paintLayers) {
+      const detail = Math.min(resolution, layer.resolution), margin = detail * 2;
+      const bounds = { min: layer.bounds.min.map(n => n - margin), max: layer.bounds.max.map(n => n + margin) };
+      try {
+        const { attachments: nested, ...mesh } = fromSculpt(layer.sculpt, { ...options, palette, targetTriangles,
+          name: layer.name, bounds, resolution: detail, fur: false });
+        attachments.push(mesh, ...nested);
+      } catch (error) {
+        if (!layer.clipped || error.code !== 'EMPTY_MODEL_SURFACE') throw error;
+      }
+    }
     if (!field) {
       const [root, ...rest] = attachments;
       return { ...root, attachments: rest };
@@ -166,7 +203,7 @@
       const p = midpoint(face), [a, b, c] = face.map(i => points[i]);
       const n = V.norm(V.cross(V.sub(b, a), V.sub(c, a)));
       const value = sample(field.surfaceAt(...p).material, p, n);
-      const key = JSON.stringify([value.name, value.color, value.roughness, value.metallic, value.emission, value.masks]);
+      const key = JSON.stringify([value.name, value.color, value.roughness, value.metallic, value.emission, value.masks,value.opacity]);
       if (!shades.has(key)) {
         shades.set(key, materials.length);
         const { normal, ...material } = value;
@@ -184,7 +221,8 @@
       return sample((valid ? field.surfaceAt(...p) : value).material || value.material, p, valid ? n : fallback);
     }
     // An explicit topology can carry its own seams through the high-to-low bake.
-    return { ...mesh, bakeUVs: !!mesh.uvs, materials, faceMaterials, partTags, tagAt, sampleSurface, attachments };
+    return { ...mesh, bakeUVs: !!mesh.uvs, materials, faceMaterials, partTags, tagAt, sampleSurface, attachments,
+      ...(maskNames.length&&{maskNames}),...(paintedOpacity&&{paintedOpacity}) };
   }
 
   function mapModelMeshes(mesh, transform) {
@@ -209,6 +247,39 @@
       ...(mesh.cornerNormals ? { cornerNormals: mesh.cornerNormals } : {}),
       ...options
     };
+  }
+
+  function fromTopology(source, { name, materials, ...settings } = {}) {
+    const topology = K.meshTopology, doc = topology.create(source);
+    const derived = topology.triangulate(doc), slots = new Map(derived.materials.map((id, i) => [id, i]));
+    const ids = new Map(doc.vertices.map((row, i) => [row.id, i]));
+    const corners = new Map(doc.faces.flatMap(row => row.corners.map(corner => [corner.id, corner])));
+    const byFace = new Map(doc.faces.map(row => [row.id, row]));
+    const authored = new Map((materials ?? []).map(row => [row.id, row]));
+    const points = doc.vertices.map(row => row.position);
+    const faces = derived.triangleSources.map(row => row.corners.map(id => ids.get(corners.get(id).vertex)));
+    const uvs = derived.triangleSources.map(row => row.corners.map(id => corners.get(id).uv));
+    const uvSets=derived.uvSets && Object.fromEntries(Object.keys(derived.uvSets).map(set=>
+      [set,derived.triangleSources.map(row=>row.corners.map(id=>MaterialUV.uv(corners.get(id),+set)))]));
+    const uvCutsBySet=uvSets && Object.fromEntries(Object.keys(uvSets).map(set=>[set,topology.inspect(doc).edges
+      .filter(edge=>MaterialUV.seam(edge,+set) || new Set(edge.uses.map(use=>byFace.get(use.face).material)).size>1)
+      .map(row=>row.vertices.map(id=>ids.get(id)))]));
+    const uvCuts = topology.inspect(doc).edges.filter(row => row.uvSeam ||
+      new Set(row.uses.map(use => byFace.get(use.face).material)).size > 1).map(row => row.vertices.map(id => ids.get(id)));
+    if (!faces.length) throw new RangeError('Topology export needs at least one face');
+    const cornerNormals = derived.normals && faces.map((face, i) => {
+      const [a, b, c] = face.map(id => points[id]), fallback = V.norm(V.cross(V.sub(b, a), V.sub(c, a)));
+      return [0, 1, 2].map(j => {
+        const at = derived.indices[i * 3 + j] * 3, normal = derived.normals.slice(at, at + 3);
+        return V.len(normal) ? normal : fallback;
+      });
+    });
+    return { ...settings, name: name ?? doc.id, points, faces, uvs, uvCuts, ...(uvSets && {uvSets,uvCutsBySet}),
+      ...(doc.uvBindings && {uvBindings:doc.uvBindings}), bakeUVs: true,
+      vertexIds: doc.vertices.map(row => row.id), faceIds: derived.triangleSources.map(row => row.face),
+      faceMaterials: derived.triangleSources.map(row => slots.get(byFace.get(row.face).material)),
+      materials: derived.materials.map(id => ({ name: id, ...authored.get(id) })),
+      ...(cornerNormals && { cornerNormals }) };
   }
 
   function sampleClips(clips, sample) {
@@ -378,5 +449,5 @@
     return { meshes, joints, animations };
   }
 
-  K.model = { fromSdf, fromSculpt, fromMesh, fromPuppet, fromCreature, sampleClips, mapModelMeshes };
+  K.model = { fromSdf, fromSculpt, cageSource, fromMesh, fromTopology, fromPuppet, fromCreature, sampleClips, mapModelMeshes };
 })(KIT);

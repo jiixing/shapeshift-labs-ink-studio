@@ -158,7 +158,7 @@ const SurfaceLook = (() => {
       if (type !== 'diffuse' && amount(0) !== 0)
         throw new RangeError(id + '.lightingRamp must give zero weight to an inactive highlight');
     }
-    return { tint, amount };
+    return { tint, amount, interpolation: interpolation ?? 'linear', positions: rows.map(([at]) => at) };
   }
 
   function lightRamps(definition) {
@@ -378,9 +378,10 @@ const SurfaceLook = (() => {
       return shadowBandPaint.level((nl + wrap) / (1 + wrap), light, bias);
     },
     specular(layer, q) {
-      const { nt, ht, hb, nl, light } = q;
+      const { nt, ht, hb, nl, light, roughness } = q;
       if (nl <= 0 || nt <= 0 || light <= 0) return 0;
-      return bell(ht / nt, layer.roughness[0]) * bell(hb / nt, layer.roughness[1]) * light;
+      const override=Number.isFinite(roughness) ? Math.max(.001,roughness) : undefined;
+      return bell(ht / nt, override??layer.roughness[0]) * bell(hb / nt, override??layer.roughness[1]) * light;
     },
     fiber(layer, q) {
       const tilt =
@@ -861,6 +862,7 @@ const SurfaceLook = (() => {
       reflectionDepth:sample.reflectionDepth, reflectionPixelAngle:sample.reflectionPixelAngle,
       sky: sample.sky, skyOverlay: sample.skyOverlay, skyReflectionSource: sample.skyReflectionSource,
       skyNormal: sample.skyNormal, skyView: sample.skyView, skyAccess: sample.skyAccess ?? 1,
+      roughness: sample.roughness,
       nt: dot(n, half),
       nl: dot(n, sun),
       light: visibility
@@ -986,7 +988,7 @@ const SurfaceLook = (() => {
         const aimed = layer.readShadeNormal?.(at,base) ?? base;
         const posed = frame ? frame.worldNormal(aimed) : aimed;
         const direction=posed===aimed ? aimed : unit(posed), incidence=dot(direction,sample.shadeNormalLight??sun);
-        const bias=layer.readBand ? layer.readBand(at) : 0;
+        const bias=(layer.readBand ? layer.readBand(at) : 0)+(sample.shadowBandBias??0);
         response=sample.shotDiffuse ? sample.shotDiffuse(direction,incidence,layer.wrap??0,bias,shading.light) :
           layer.model(layer,{nl:incidence,light:shading.light},bias);
       } else response = layer.model(layer, shading, rgb);
@@ -1046,6 +1048,6 @@ const SurfaceLook = (() => {
     return facing.prepareDirection(settings.layers, value => color(value, palette, WHITE, roles));
   }
 
-  return { facingColors: facing, prepareFacing, prepareDirection, shadowBandPaint, basePaint, STRIDE, hasBevel, needsDistance, material, merge, prepare, shade, prepareLightTrack, lightRamps, withLightRamps };
+  return { facingColors: facing, prepareFacing, prepareDirection, shadowBandPaint, basePaint, STRIDE, hasBevel, needsDistance, material, merge, prepare, shade, prepareLightTrack, prepareLightingRamp, lightRamps, withLightRamps };
 })();
 if (typeof module !== 'undefined') module.exports = SurfaceLook;

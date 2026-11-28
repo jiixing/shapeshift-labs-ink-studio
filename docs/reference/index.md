@@ -3,10 +3,12 @@
 # Ink Studio public reference
 
 Search this reference with `ink-studio catalog <words> --all`. Add `--full` for details or `--json` for structured results.
-The keyword search includes the curated features, CLI usages, public API members, graph operations, and the full text of the guides.
+The keyword search includes the curated features, CLI usages, public API members, graph operations, runnable effect recipes, and the full text of the guides.
 
 - [Command-line reference](cli.md)
+- [Pixel command schema](pixel-command-schema.json)
 - [Guide index](guides.md)
+- [Effect recipe library](../effect-recipes.md)
 - [Machine-readable search index](index.json)
 
 ## Public APIs
@@ -54,11 +56,16 @@ The keyword search includes the curated features, CLI usages, public API members
 - [core](graph-core.md)
 - [data](graph-data.md)
 - [draw](graph-draw.md)
+- [fn](graph-fn.md)
+- [font](graph-font.md)
 - [fx](graph-fx.md)
 - [geo](graph-geo.md)
+- [image](graph-image.md)
 - [input](graph-input.md)
 - [kernel](graph-kernel.md)
 - [layout](graph-layout.md)
+- [material](graph-material.md)
+- [model](graph-model.md)
 - [motion](graph-motion.md)
 - [music](graph-music.md)
 - [palette](graph-palette.md)
@@ -70,8 +77,10 @@ The keyword search includes the curated features, CLI usages, public API members
 - [rig](graph-rig.md)
 - [scene](graph-scene.md)
 - [sdf](graph-sdf.md)
+- [shape](graph-shape.md)
 - [sim](graph-sim.md)
 - [textile](graph-textile.md)
 - [time](graph-time.md)
+- [vector](graph-vector.md)
 - [voxels](graph-voxels.md)
 - [warp](graph-warp.md)

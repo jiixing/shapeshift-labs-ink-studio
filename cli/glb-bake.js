@@ -1,7 +1,8 @@
 // Rasterize source appearance into the finished atlas, with padding for texture filtering.
 const png = require('./png');
-const { area2 } = require('./glb-uv');
+const Grid = require('./uv-bake-grid.js');
 const { idOK } = require('./material-projection.js');
+const { names:geometryNames } = require('./geometry-masks.js');
 
 const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
 const byte = value => Math.round(clamp(value) * 255);
@@ -26,73 +27,114 @@ function opaquePigment(texture) {
   };
 }
 
-function bake(mesh, faces, uvs, normals, size, padding, { V }, { registered = false, projection, chartBake } = {}) {
-  const count = size * size, covered = new Uint8Array(count);
+function bake(mesh, faces, uvs, normals, size, padding, { V }, { registered = false, projection, chartBake, sourceFaces, pigmentUVs, samples } = {}) {
+  const {width,height:rows}=Grid.dimensions(size), count = width * rows, covered = new Uint8Array(count);
+  const tangentNormals = samples?.tangent && new Float32Array(count * 3);
+  const worldNormals = samples?.world && new Float32Array(count * 3);
+  const height = samples?.height && new Float32Array(count), heightValid = height && new Uint8Array(count);
   if(projection && count*projection.views>64000000)throw new RangeError('Paint views exceed the projected texel budget');
-  const { previous, state, dirty, reproject } = chartBake || {};
-  const owners = previous?.owners ?? (registered && new Uint32Array(count));
-  const stamp = previous?.paint ?? (projection && new Float32Array(count * 4));
+  const { previous, state, dirty, reproject, geometry, layout, rebuild, release, transfer, cage, palette, visibility } = chartBake || {};
+  const revised = Boolean(rebuild?.size || release?.size), layoutRows = new Map(layout?.charts.map(row => [row.id, row]));
+  const retired = new Map(layout?.retired.map(row => [row.id, row]));
+  const owners = (revised ? previous.owners.slice() : previous?.owners) ?? (registered && new Uint32Array(count));
+  const stamp = (revised ? previous.paint?.slice() : previous?.paint) ?? (projection && new Float32Array(count * 4));
   const pixels = previous?.pixels ?? {
     base: new Uint8Array(count * 3), normal: new Uint8Array(count * 3),
     surface: new Uint8Array(count * 3), emission: new Uint8Array(count * 3)
   };
-  const names = mesh.maskNames ?? [];
-  if (registered && (!Array.isArray(names) || !Array.from(names).every(idOK)))
+  const alpha = mesh.paintedOpacity && (previous?.opacity ?? new Uint8Array(count).fill(255));
+  const authoredNames = mesh.maskNames ?? [];
+  if (registered && (!Array.isArray(authoredNames) || !Array.from(authoredNames).every(idOK)))
     throw new TypeError('Material mask names must be lowercase IDs');
+  const names = registered ? [...authoredNames,...(cage?.maskNames ?? [])] : [];
   const masks = new Map(), pigment = registered && mesh.materials.map(material=>opaquePigment(material.texture));
-  const paintMasks = new Set(state?.paintMasks);
+  const paintMasks = new Set(state?.paintMasks), geometryMasks = new Set(geometry ? geometryNames : []);
   if (registered) {
     const authored=new Set([...names,...mesh.materials.flatMap(layer=>Object.keys(layer.masks??{}))]);
     for (const name of paintMasks) {
       if (authored.has(name)) throw new Error('Material mask ID is reserved for an approved view: '+name);
       authored.add(name);
     }
+    for (const name of geometryMasks) authored.add(name);
     if(authored.size>24 || count*authored.size>64000000 || [...authored].some(id=>!idOK(id)))
       throw new RangeError('Material masks exceed the atlas mask budget or have an invalid ID');
     for(const name of authored)masks.set(name,previous?.masks.get(name) ?? new Uint8Array(count));
   }
+  const geometryLayers = geometry?.calculate && geometryNames.map(name=>masks.get(name));
   let used = 0, strength = previous?.strength ?? 1, normalUsed = false, emissiveUsed = false, surfaceUsed = false;
   const hot = previous ? null : new Float32Array(count * 3), mats = mesh.materials;
-  // Freeze all reused texels, including gutters. Dirty triangles can only
-  // write the footprint slots they owned in the saved atlas.
+  const footprint = registered && (revised ? previous.footprint.slice() : previous?.footprint ?? new Uint8Array(count));
+  const layers = Object.values(pixels), paintLayers = [];
+  if(tangentNormals)layers.push(tangentNormals);
+  if(worldNormals)layers.push(worldNormals);
+  if (revised && transfer) for (const name of transfer.paintNames) {
+    const prior = previous.masks.get(name);
+    if (!prior || !masks.has(name)) continue;
+    const current = prior.slice();
+    masks.set(name, current);
+    paintLayers.push({ prior, current });
+  }
+  // Only revised and retired owners release their footprints. Reused
+  // texels and gutters remain occupied for all new raster samples.
   if (previous) for (let i = 0; i < count; i++) {
-    if (owners[i] && !dirty.has(owners[i]-1)) covered[i] = 1;
+    const id = owners[i] - 1;
+    if (id < 0) continue;
+    if (revised && release.has(id)) {
+      owners[i] = 0;
+      footprint[i] = 0;
+      (layoutRows.get(id) ?? retired.get(id)).releasedTexels++;
+      for (const layer of layers) layer.fill(0, i * 3, i * 3 + 3);
+      for (const layer of masks.values()) layer[i] = 0;
+      if (alpha) alpha[i] = 255;
+      if (stamp) stamp.fill(0, i * 4, i * 4 + 4);
+    } else if (!dirty.has(id)) covered[i] = 1;
   }
   for (const [f, face] of faces.entries()) {
     const chart = state?.faceCharts[f], project = projection && reproject.has(chart);
     if (previous && !dirty.has(chart)) continue;
-    const t = uvs[f].map(p => p.map(x => x * size)), [a, b, c] = t, det = area2(a, b, c);
-    if (Math.abs(det) < 1e-16) throw new Error('Cannot bake a degenerate UV triangle');
+    const rebuildChart = rebuild?.has(chart), layoutRow = layoutRows.get(chart);
+    const geometrySample = geometry?.calculate?.forFace(f,geometryLayers);
+    const visibilitySample = visibility?.forFace(f);
+    const grid = Grid.triangle(uvs[f],size), {points:[a,b,c],det} = grid;
     const [pa, pb, pc] = face.map(i => mesh.points[i]);
     const ab = V.sub(pb, pa), ac = V.sub(pc, pa);
-    const front = project && V.norm(V.cross(ab,ac));
+    const front = (project || cage) && V.norm(V.cross(ab,ac));
     const tint = registered && mesh.colors && face.map(i=>mesh.colors[i]);
     const [na, nb, nc] = mesh.cornerNormals?.[f] || face.map(i => normals[i]), normAB = V.sub(nb, na), normAC = V.sub(nc, na);
     const tangent = V.mul(V.sub(V.mul(ab, c[1] - a[1]), V.mul(ac, b[1] - a[1])), 1 / det);
     const bitangent = V.mul(V.sub(V.mul(ac, b[0] - a[0]), V.mul(ab, c[0] - a[0])), 1 / det);
-    const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])));
-    const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])));
-    const x1 = Math.min(size, Math.ceil(Math.max(a[0], b[0], c[0])));
-    const y1 = Math.min(size, Math.ceil(Math.max(a[1], b[1], c[1])));
     const slot = mesh.faceMaterials?.[f] ?? 0, fallback = mats[slot];
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-      const q = [x + 0.5, y + 0.5], u = area2(a, q, c) / det, v = area2(a, b, q) / det;
-      if (u < -1e-9 || v < -1e-9 || u + v > 1 + 1e-9) continue;
-      const i = x + y * size;
-      if (previous && (owners[i] !== chart+1 || !previous.footprint[i])) continue;
-      const interior = Math.min(u, v, 1 - u - v) > 1e-7;
+    Grid.samples(grid,size,(i,u,v,interior,x,y)=>{
+      if (previous && !rebuildChart && (owners[i] !== chart+1 || !previous.footprint[i])) return;
+      if (rebuildChart && owners[i] && owners[i] !== chart + 1)
+        throw chartBake.conflict([{ code: 'retained-texel', chart, chartOwner: owners[i] - 1,
+          pixel: [x, y], gutter: !footprint[i] }]);
       if (covered[i] === 2 && interior) throw new Error('UV islands overlap in the texture bake');
-      if (covered[i]) continue;
+      if (covered[i]) return;
       covered[i] = interior ? 2 : 1;
-      if (registered) owners[i] = chart + 1;
+      if (registered) {
+        owners[i] = chart + 1;
+        footprint[i] = 255;
+      }
+      if (layoutRow) layoutRow.sampledTexels++;
       used++;
       const n = V.norm(V.mad(V.mad(na, normAB, u), normAC, v));
       const p = V.mad(V.mad(pa, ab, u), ac, v);
-      const material = mesh.sampleSurface?.(p, n, f) || fallback;
+      visibilitySample?.(p,n,i);
+      const receiver = mesh.sampleSurface?.(p, n, f) || fallback;
+      const projected = cage?.sample(p,n,front,sourceFaces[f],[x,y]);
+      const high = projected?.material;
+      const material = high ? { ...receiver,...high,
+        ...(high.masks && { masks:{...receiver.masks,...high.masks} }) } : receiver;
       let color = material.color || [0.45, 0.45, 0.45];
       const emission = material.emission || [0, 0, 0];
       const roughness = material.roughness ?? 0.8, metallic = material.metallic ?? 0;
       const authoredNormal = material.normal;
+      if (alpha) {
+        const opacity = material.opacity ?? 1;
+        if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw new RangeError('Painted opacity must be in [0, 1]');
+        alpha[i] = byte(opacity);
+      }
       if (registered) {
         if(!Array.isArray(color)||color.length!==3||!Array.from(color).every(v=>Number.isFinite(v)&&v>=0&&v<=1) ||
           !Array.isArray(emission)||emission.length!==3||!Array.from(emission).every(v=>Number.isFinite(v)&&v>=0) ||
@@ -101,28 +143,50 @@ function bake(mesh, faces, uvs, normals, size, padding, { V }, { registered = fa
             !Array.from(authoredNormal).every(Number.isFinite)||Math.hypot(...authoredNormal)===0))
           throw new TypeError('Registered material samples need valid linear RGB, normals and surface channels');
         if(previous) for(const [name,layer] of masks) {
-          if(project || !paintMasks.has(name))layer[i]=0;
+          if(!geometryMasks.has(name) && (project || !paintMasks.has(name)))layer[i]=0;
         }
         for (const [name,value] of Object.entries(material.masks??{})) {
-          if(!masks.has(name) || paintMasks.has(name) || !Number.isFinite(value)||value<0||value>1)
+          if(!masks.has(name) || paintMasks.has(name) || geometryMasks.has(name) || !Number.isFinite(value)||value<0||value>1)
             throw new TypeError('Expected a declared mask with weight in [0, 1]: '+name);
           masks.get(name)[i]=byte(value);
         }
-        if(pigment[slot])color=pigment[slot](a.map((n,k)=>clamp((n+u*(b[k]-n)+v*(c[k]-n))/size)),color);
-        if(tint)color=color.map((value,k)=>value*(tint[0][k]*(1-u-v)+tint[1][k]*u+tint[2][k]*v));
+        if (projected) for (const [name,value] of Object.entries(projected.diagnostic)) masks.get(name)[i]=byte(value);
+        if(!high?.color && pigment[slot]) {
+          const [ua,ub,uc]=pigmentUVs?.[f] ?? uvs[f];
+          color=pigment[slot](ua.map((n,k)=>clamp(n+u*(ub[k]-n)+v*(uc[k]-n))),color);
+        }
+        if(!high?.color && tint)color=color.map((value,k)=>value*(tint[0][k]*(1-u-v)+tint[1][k]*u+tint[2][k]*v));
         if(project){
           const weights=Object.create(null);
           projection.sample(p,front,f,weights,stamp,i*4);
           for(const [name,value] of Object.entries(weights))masks.get(name)[i]=byte(value);
+          if (layoutRow && stamp[i * 4 + 3]) layoutRow.paint.reprojectedTexels++;
+        } else if (rebuildChart && layoutRow.paint.status === 'transferred') {
+          stamp.fill(0, i * 4, i * 4 + 4);
+          const mapped = transfer.sample(f, p, [1 - u - v, u, v], stamp, i * 4, paintLayers, i);
+          if (mapped) layoutRow.paint.mappedTexels++;
+          else layoutRow.paint.unmappedTexels++;
+          if (mapped === 2) layoutRow.paint.transferredTexels++;
         }
         if(stamp && stamp[i*4+3])color=color.map((value,k)=>value*(1-stamp[i*4+3])+stamp[i*4+k]);
       }
+      visibility?.material?.({color,emission,roughness,metallic,opacity:material.opacity??1},i);
+      geometrySample?.(p,i,n);
       const source = authoredNormal ? (registered ? V.norm(authoredNormal) : authoredNormal) : n;
       const tx = V.norm(V.mad(tangent, n, -V.dot(tangent, n)), V.perp(n));
       const ty = V.mul(V.cross(n, tx), V.dot(V.cross(n, tx), bitangent) < 0 ? -1 : 1);
       const yNormal = [V.dot(source, tx), V.dot(source, ty), V.dot(source, n)];
       const at = i * 3;
+      if(tangentNormals)tangentNormals.set(yNormal,at);
+      if(worldNormals)worldNormals.set(samples.worldNormal ? samples.worldNormal(source) : source,at);
+      if(height&&(!cage||projected?.offset!==undefined)) {
+        const offset=Math.fround(projected?.offset??0);
+        if(!Number.isFinite(offset))throw new RangeError('Signed bake height exceeds float32 range');
+        height[i]=offset;
+        heightValid[i]=1;
+      }
       pixels.base.set(color.map(sRGB), at);
+      palette?.apply(pixels.base,i);
       pixels.normal.set(yNormal.map(value => byte(0.5 + 0.5 * value)), at);
       pixels.surface.set([255, byte(roughness), byte(metallic)], at);
       if(hot)hot.set(emission,at);
@@ -135,49 +199,64 @@ function bake(mesh, faces, uvs, normals, size, padding, { V }, { registered = fa
       emissiveUsed ||= emission.some(value => value > 0);
       surfaceUsed ||= roughness !== 0.8 || metallic !== 0;
       strength = Math.max(strength, ...emission);
-    }
+    });
   }
+  palette?.finish();
   if (!used && !previous) throw new Error('Texture bake found no surface in the UV atlas');
   if (!registered && !normalUsed) delete pixels.normal;
   if (!registered && !surfaceUsed) delete pixels.surface;
   if (!registered && !emissiveUsed) delete pixels.emission;
   else if(hot && emissiveUsed)for (let i = 0; i < hot.length; i++) pixels.emission[i] = sRGB(hot[i] / strength);
-  const footprint = registered && (previous?.footprint ?? Uint8Array.from(covered,n=>n?255:0));
-  const layers = Object.values(pixels);
-  // Expand a texel at a time, using only data from the previous pass.
-  // During a rebake, expansion stays inside the chart's saved gutter.
-  let front = [];
-  for (let i = 0; i < count; i++) if (covered[i] && (!previous || footprint[i] && dirty.has(owners[i]-1)) &&
-    ((i % size > 0 && !covered[i - 1]) || (i % size < size - 1 && !covered[i + 1]) ||
-    (i >= size && !covered[i - size]) || (i < count - size && !covered[i + size]))) front.push(i);
+  if (layout) for (const { paint } of layout.charts) if (paint.status === 'transferred') {
+    if (!paint.transferredTexels) paint.status = paint.unmappedTexels || paint.unmappedOldPaintTexels ? 'unmapped' : 'no-painted-samples';
+    else if (paint.unmappedTexels || paint.unmappedOldPaintTexels) paint.status = 'partially-transferred';
+  }
+  // Fixed charts expand inside their saved gutters. Revised charts may
+  // claim only free texels next to their newly rasterized surface.
   const copy = (i, j, next) => {
-    if (covered[j] || previous && owners[j] !== owners[i]) return;
-    if (registered) owners[j] = owners[i];
+    const owner = registered ? owners[i] : 0;
+    if (rebuild?.has(owner - 1) && owners[j] && owners[j] !== owner) {
+      layoutRows.get(owner - 1).gutterObstructions++;
+      return;
+    }
+    if (covered[j] || previous && owners[j] !== owner && !rebuild?.has(owner - 1)) return;
+    if (registered) owners[j] = owner;
     covered[j] = 1;
     next.push(j);
     for (const layer of layers) {
       for (let k = 0; k < 3; k++) layer[j * 3 + k] = layer[i * 3 + k];
     }
     for (const layer of masks.values()) layer[j]=layer[i];
+    geometry?.copy?.(i,j);
+    visibility?.copy(i,j);
+    if(height)height[j]=height[i];
+    if(alpha)alpha[j]=alpha[i];
   };
-  for (let step = 0; step < padding && front.length; step++) {
-    const next = [];
-    for (const i of front) {
-      if (i % size > 0) copy(i, i - 1, next);
-      if (i % size < size - 1) copy(i, i + 1, next);
-      if (i >= size) copy(i, i - size, next);
-      if (i < count - size) copy(i, i + size, next);
+  Grid.gutters(covered,size,padding,i=>!previous||footprint[i]&&dirty.has(owners[i]-1),copy);
+  const textures = Object.fromEntries(Object.entries(pixels).map(([key, data]) => [key, png.encode(width, rows, data)]));
+  const translucent = alpha && alpha.some((value,i)=>covered[i]&&value<255);
+  if (alpha) {
+    const rgba = new Uint8Array(count*4);
+    for(let i=0;i<count;i++){
+      rgba.set(pixels.base.subarray(i*3,i*3+3),i*4);
+      rgba[i*4+3]=alpha[i];
     }
-    front = next;
+    textures.base=png.encode(width,rows,rgba,4);
   }
-  const textures = Object.fromEntries(Object.entries(pixels).map(([key, data]) => [key, png.encode(size, size, data)]));
   const registeredMaps = registered && {
-    roughness:png.encodeGray(size,size,Uint8Array.from(covered,(_n,i)=>pixels.surface[i*3+1])),
-    coverage:png.encodeGray(size,size,footprint),
-    masks:Object.fromEntries(Array.from(masks,([name,data])=>[name,png.encodeGray(size,size,data)]))
+    roughness:png.encodeGray(width,rows,Uint8Array.from(covered,(_n,i)=>pixels.surface[i*3+1])),
+    coverage:png.encodeGray(width,rows,footprint),
+    ...(alpha&&{opacity:png.encodeGray(width,rows,alpha)}),
+    masks:Object.fromEntries(Array.from(masks,([name,data])=>[name,png.encodeGray(width,rows,data)]))
   };
   const coverage = previous ? footprint.reduce((n,value)=>n+Number(value!==0),0)/count : used/count;
-  return { textures, strength, coverage, registeredMaps, owners, stamp, sampledTexels:used };
+  const raster = registered && {pixels,opacity:alpha,footprint,masks,owners,
+    ...(samples && { samples:{tangent:tangentNormals,world:worldNormals,height,heightValid} }),
+    ...(revised && { oldOwners: previous.owners })};
+  return { textures, strength, coverage, registeredMaps, owners, stamp, translucent, sampledTexels:used, raster,
+    ...(revised && { layoutRevised: true }),
+    ...(cage && {cageBake:cage.report()}),
+    ...(geometry && {geometryMasks:geometry.calculate ? { ...geometry.calculate.report(), ...(geometry.scope && { scope: geometry.scope }) } : geometry.previous}) };
 }
 
 module.exports = bake;

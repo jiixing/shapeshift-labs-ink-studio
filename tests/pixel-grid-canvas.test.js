@@ -45,6 +45,122 @@ const screen = (browser,selector) => evaluate(browser,selector => {
 },selector);
 const place = (box,x,y) => ({ x:box.x + (x+.5)*box.w/box.width, y:box.y + (y+.5)*box.h/box.height });
 
+test('the Workshop saves a preset and source deck that the same export runner consumes',{skip},async t=>{
+  const directory = workspace(t), [{ file:bundle }] = build('development',directory);
+  const examples = path.join(root,'examples'), file = path.join(directory,'workshop.html');
+  const url = name=>pathToFileURL(path.resolve(examples,name)).href;
+  fs.writeFileSync(file,fs.readFileSync(path.join(examples,'pixel-stamp-editor.html'),'utf8')
+    .replace('../dist/ink-studio.browser.js',pathToFileURL(bundle).href)
+    .replace('../src/pixel-grid-canvas.css',url('../src/pixel-grid-canvas.css'))
+    .replace('src="pixel-stamp-studies.js"','src="'+url('pixel-stamp-studies.js')+'"')
+    .replace('src="pixel-stamp-editor.mjs"','src="'+url('pixel-stamp-editor.mjs')+'"'));
+  await withChrome(directory,{hardware:true},async browser=>{
+    await load(browser,file);
+    await browser.evaluate(`{ const preset=document.getElementById("preset"); preset.value="blank";
+      preset.dispatchEvent(new Event("change"));
+      document.getElementById("export-preset-panel").open=true; }`);
+    await until(browser,'document.getElementById("export-preset-frames").options.length > 0');
+    await click(browser,'[name="export-target"][value="atlas"]');
+    const result = await browser.evaluate(`(async()=>{
+      const url=URL.createObjectURL, click=HTMLAnchorElement.prototype.click, captures=[];
+      try {
+        URL.createObjectURL=blob=>(captures.push(blob),"blob:ink-export");
+        HTMLAnchorElement.prototype.click=()=>{};
+        document.getElementById("export-preset-frames").value="current";
+        document.getElementById("export-preset-padding").value="3";
+        document.getElementById("export-preset-extrude").value="2";
+        document.getElementById("export-preset-form").requestSubmit();
+        document.getElementById("export-source-deck").click();
+        return Promise.all(captures.map(async blob=>JSON.parse(await blob.text())));
+      } finally { URL.createObjectURL=url; HTMLAnchorElement.prototype.click=click; }
+    })()`);
+    assert.equal(result.length,2);
+    const [preset,deck] = result;
+    assert.deepEqual(preset.outputs,['png','atlas']);
+    assert.deepEqual(preset.frames,[deck.frames[0].id]);
+    assert.equal(preset.atlas.extrude,2);
+    const source = path.join(directory,'deck.json'), settings = path.join(directory,'preset.json'), out = path.join(directory,'export');
+    fs.writeFileSync(source,JSON.stringify(deck));
+    fs.writeFileSync(settings,JSON.stringify(preset));
+    const run = JSON.parse(execFileSync(process.execPath,[path.join(root,'cli/ink-studio.js'),'pixel-art','export',
+      source,'--preset',settings,'--out',out],{encoding:'utf8'}));
+    assert(fs.existsSync(path.join(out,run.content,run.outputs.atlas.file)));
+    assert.equal(fs.readFileSync(path.join(out,run.content,run.outputs.png.file))[25],3);
+  });
+});
+
+test('the workshop draws and keys slice bounds, pivots and nine-slice guides', { skip },async t=>{
+  const directory = workspace(t), [{ file:bundle }] = build('development',directory);
+  const base = path.join(root,'examples'), file = path.join(directory,'workshop.html');
+  const url = relative=>pathToFileURL(path.resolve(base,relative)).href;
+  fs.writeFileSync(file,fs.readFileSync(path.join(base,'pixel-stamp-editor.html'),'utf8')
+    .replace('../dist/ink-studio.browser.js',pathToFileURL(bundle).href)
+    .replace('../src/pixel-grid-canvas.css',url('../src/pixel-grid-canvas.css'))
+    .replace('src="pixel-stamp-studies.js"','src="'+url('pixel-stamp-studies.js')+'"')
+    .replace('src="pixel-stamp-editor.mjs"','src="'+url('pixel-stamp-editor.mjs')+'"'));
+  await withChrome(directory,{hardware:true},async browser=>{
+    await load(browser,file);
+    const set = (selector,value,event='input')=>evaluate(browser,(selector,value,event)=>{
+      const element = document.querySelector(selector);
+      element.value = value;
+      element.dispatchEvent(new Event(event,{bubbles:true}));
+    },selector,value,event);
+    const get = selector=>evaluate(browser,selector=>document.querySelector(selector).value,selector);
+    const submit = ()=>browser.evaluate('document.getElementById("slice-form").requestSubmit()');
+    await set('#preset','blank','change');
+    await click(browser,'#duplicate');
+    await set('#scrub',1);
+    await browser.evaluate('document.getElementById("slice-panel").open = true');
+    await set('#slice-id','ui-panel');
+    await set('#slice-label','UI panel');
+    async function drawSlice(button,from,to = from) {
+      await click(browser,button);
+      const box = await screen(browser,main), start = place(box,...from), end = place(box,...to);
+      const mouse = (type,point,buttons)=>browser.send('Input.dispatchMouseEvent',{type,...point,button:'left',buttons,clickCount:1});
+      await mouse('mousePressed',start,1);
+      if (from !== to) await mouse('mouseMoved',end,1);
+      await mouse('mouseReleased',end,0);
+    }
+    await drawSlice('#slice-draw',[2,3],[6,7]);
+    await drawSlice('#slice-pick-pivot',[5,5]);
+    await drawSlice('#slice-draw-stretch',[3,4],[5,6]);
+    assert.equal(await get('#slice-key-status'),'Unsaved frame key');
+    assert.deepEqual(await raster(browser,main,2,3),[0,0,0,0]);
+    await submit();
+    assert.equal(await get('#slice-key-status'),'Key on frame-1');
+    assert.equal(await browser.evaluate('document.querySelectorAll("[data-slice=ui-panel] [class^=ink-grid-slice-line]").length'),4);
+    assert(await browser.evaluate('!!document.querySelector("[data-slice=ui-panel] .ink-grid-slice-pivot")'));
+    await set('#scrub',2);
+    assert.equal(await get('#slice-key-status'),'Inherited from frame-1');
+    await set('#slice-x',3);
+    await submit();
+    assert.equal(await get('#slice-key-status'),'Key on frame-2');
+    const deck = await browser.evaluate(`(async()=>{ let result; const capture=URL.createObjectURL, click=HTMLAnchorElement.prototype.click;
+      try {
+        URL.createObjectURL=blob=>(result=blob,"blob:ink-slices"); HTMLAnchorElement.prototype.click=()=>{};
+        document.getElementById("export").click();
+        return JSON.parse(await result.text());
+      } finally { URL.createObjectURL=capture; HTMLAnchorElement.prototype.click=click; } })()`);
+    assert.deepEqual(deck.slices,[{id:'ui-panel',label:'UI panel',keys:[
+      {frame:'frame-1',bounds:[2,3,5,5],pivot:[3,2],nineSlice:[1,1,1,1]},
+      {frame:'frame-2',bounds:[3,3,5,5],pivot:[3,2],nineSlice:[1,1,1,1]}
+    ]}]);
+    await click(browser,'#slice-remove-key');
+    assert.equal(await get('#slice-key-status'),'Inherited from frame-1');
+    await click(browser,'#undo');
+    assert.equal(await get('#slice-key-status'),'Key on frame-2');
+    await click(browser,'[data-view="slices"]');
+    assert.equal(await browser.evaluate('document.querySelector(".ink-grid-slices").hidden'),true);
+    const doc = path.join(directory,'sliced.json'), review = path.join(directory,'review.html');
+    const { documentFromDeck } = require('../cli/pixel-art.js');
+    fs.writeFileSync(doc,JSON.stringify(documentFromDeck(deck)));
+    execFileSync(process.execPath,[path.join(root,'cli/ink-studio.js'),'pixel-art','canvas',doc,'--frame','frame-2','--out',review]);
+    await load(browser,review);
+    await until(browser,'!!document.querySelector("[data-slice=ui-panel] .ink-grid-slice-pivot")');
+    assert.equal(await browser.evaluate('document.querySelector("[data-slice=ui-panel]").style.getPropertyValue("--slice-x")'),'3');
+  });
+});
+
 test('the workshop pans without editing, keeps the 1× view live, and resizes without resampling', { skip },async t => {
   const directory = workspace(t);
   const [{ file:bundle }] = build('development',directory);
@@ -935,6 +1051,59 @@ test('the workshop pans without editing, keeps the 1× view live, and resizes wi
     await click(browser,'#undo');
     assert.deepEqual(await download('#export'),cleanupOriginal);
 
+    const rulesFile = path.join(directory,'workshop-art-rules.json');
+    const artRules = {
+      version:1,
+      profiles:[{ id:'actor',ramps:['metal'] },{ id:'close-up',
+        exceptions:[{ id:'visor',check:'ramp',reason:'Hold the visor spot.',selection:'visor' }] }],
+      bindings:[{ profile:'actor',layer:'paint' },{ profile:'close-up',layer:'paint',shot:'close' }]
+    };
+    fs.writeFileSync(rulesFile,JSON.stringify({ width:4,height:3,swatchIds:['ink','rust','blue'],palette:['#142839','#c65126','#628ace'],
+      ramps:[{ id:'metal',swatches:['ink','blue'] }],frames:[{ id:'front',slots:slots([4,0],[5,0],[6,1]),duration:.25 }],
+      sharedSelections:[{ id:'visor',pixels:[[2,1]] }],artRules }));
+    await browser.send('DOM.setFileInputFiles',{ nodeId:imported.nodeId,files:[rulesFile] });
+    await until(browser,"document.querySelector('#status').textContent === 'Opened workshop-art-rules.json'");
+    await evaluate(browser,()=>{
+      const menu = document.querySelector('[data-diagnostic-kind]');
+      menu.value = 'ramp';
+      menu.dispatchEvent(new Event('change'));
+    });
+    await until(browser,`${diagnostic}.dataset.finding === 'ramp-2-1'`);
+    assert.equal(await browser.evaluate("document.querySelector('#art-shot-control').hidden"),false);
+    await change('art-shot','close');
+    await until(browser,`${diagnostic}.dataset.finding === ''`);
+    await click(browser,'[data-diagnostic-accepted]');
+    await until(browser,`${diagnostic}.value.includes('Accepted · visor')`);
+    assert.match(await browser.evaluate("document.querySelector('#craft-diagnostics p').textContent"),/Hold the visor spot/);
+    assert.equal(await browser.evaluate("document.querySelector('[data-diagnostic-select]').disabled"),true);
+    assert.deepEqual((await download('#export')).artRules,artRules);
+
+    const motionFile = path.join(directory,'workshop-motion.json');
+    const row = (id,anchor,glint)=>({ id,duration:.125,slots:slots([anchor+4,0],[anchor+5,glint]),
+      guides:[{ id:'pivot',kind:'registration',at:[anchor,1] }] });
+    fs.writeFileSync(motionFile,JSON.stringify({ width:4,height:3,swatchIds:['ink','light'],palette:['#142839','#eff9a4'],
+      frames:[row('base',0,0),row('flash',1,1),row('hold',0,0)] }));
+    await browser.send('DOM.setFileInputFiles',{ nodeId:imported.nodeId,files:[motionFile] });
+    await until(browser,"document.querySelector('#status').textContent === 'Opened workshop-motion.json'");
+    await evaluate(browser,()=>{
+      document.querySelector('#motion-checks details').open = true;
+    });
+    await until(browser,"document.querySelector('[data-motion-result]').dataset.finding === 'flash/flicker-2-1'");
+    await click(browser,'[data-motion-jump]');
+    assert.equal(await browser.evaluate("document.querySelector('#scrub').value"),'2');
+    assert.equal(await browser.evaluate("document.querySelector('.ink-grid-motion').hidden"),false);
+    assert.deepEqual(await raster(browser,preview,2,1),[239,249,164,255]);
+    await evaluate(browser,()=>{
+      const picker = document.querySelector('[data-motion-sample]');
+      picker.selectedIndex = 0;
+      picker.dispatchEvent(new Event('change'));
+    });
+    assert.equal(await browser.evaluate("document.querySelector('#scrub').value"),'1');
+    await until(browser,"document.querySelector('[data-inspection-result]').value.startsWith('1, 1')");
+    assert.deepEqual(await raster(browser,preview,1,1),[20,40,57,255]);
+
+
+
 
 
 
@@ -1003,6 +1172,8 @@ test('the CLI exports an offline native canvas with both views on the selected v
     assert.match(inspected,/authored index/);
     assert.match(inspected,/paint-tip · accent · front/);
     assert.match(inspected,/face\/front\/wear.*0\.625/);
+    assert.match(inspected,/Source view.*panel.*8×6/);
+    assert.match(inspected,/Scene bindings.*panel · grid mismatch/);
     assert.match(inspected,/Scene hits/);
     await click(browser,'#pixel-inspection button');
     await moveTo(0,0);
@@ -1032,5 +1203,353 @@ test('the CLI exports an offline native canvas with both views on the selected v
     await load(browser,file);
     assert.equal(await browser.evaluate("document.querySelector('#frame-control').hidden"),true);
     assert.deepEqual(await raster(browser,preview,1,2),[33,98,134,255]);
+
+    versioned.palette.gold = '#f9bd66';
+    versioned.ramps = [{ id:'warm-ramp',swatches:['warm','gold'] }];
+    versioned.artRules = { version:1,
+      profiles:[{ id:'underpainting',ramps:['warm-ramp'],exceptions:[{ id:'glaze-study',check:'ramp',reason:'Test cool spill.' }] }],
+      bindings:[{ profile:'underpainting',layer:'paint',shot:'study' }] };
+    fs.writeFileSync(input,JSON.stringify(versioned));
+    execFileSync(process.execPath,[...args,'--frame','side','--art-shot','study'],{ cwd:root });
+    await browser.send('Page.navigate',{ url:'about:blank' });
+    await load(browser,file);
+    await evaluate(browser,()=>document.querySelector('#craft-diagnostics details').open = true);
+    await until(browser,"!document.querySelector('[data-diagnostic-accepted]').closest('label').hidden");
+    await click(browser,'[data-diagnostic-accepted]');
+    await evaluate(browser,()=>{
+      const menu = document.querySelector('[data-diagnostic-kind]');
+      menu.value = 'ramp';
+      menu.dispatchEvent(new Event('change'));
+    });
+    await until(browser,"document.querySelector('[data-diagnostic-result]').value.includes('Accepted · glaze-study')");
+
+    const sourceView = path.join(directory,'native-view.json');
+    execFileSync(process.execPath,['cli/ink-studio.js','pixel-art','capture',scenePath,
+      '--w','8','--h','6','--t','.25','--view-id','paint-guide','--out',sourceView],{ cwd:root });
+    execFileSync(process.execPath,[...args,'--source-view',sourceView,'--at','4,3'],{ cwd:root });
+    await browser.send('Page.navigate',{ url:'about:blank' });
+    await load(browser,file);
+    await evaluate(browser,()=>document.querySelector('#pixel-inspection details').open = true);
+    await moveTo(4,3);
+    await until(browser,"document.querySelector('#pixel-inspection').textContent.includes('paint-guide')");
+    const sourceText = await browser.evaluate("document.querySelector('#pixel-inspection').textContent");
+    assert.match(sourceText,/time 0\.25 s/);
+    assert.match(sourceText,/Rest position/);
+    assert.match(sourceText,/Geometric normal/);
+    assert.match(sourceText,/Splat contributors.*Frontmost.*visible coverage/);
+
+    const motionFile = path.join(directory,'motion.html');
+    const sceneArt = { format:'ink-studio/pixel-art',version:2,width:8,height:6,pixelAspect:[1,1],
+      palette:versioned.palette,layers:[{ id:'paint' }],frames:['quiet','flash','hold'].map(id=>({
+        id,durationMs:125,cels:{ paint:{ marks:[{ at:[1,2],swatch:id === 'flash' ? 'gold' : 'cool' }] } }
+      })) };
+    fs.writeFileSync(input,JSON.stringify(sceneArt));
+    execFileSync(process.execPath,['cli/ink-studio.js','pixel-art','motion',input,'--review',motionFile],{ cwd:root });
+    await browser.send('Page.navigate',{ url:'about:blank' });
+    await load(browser,motionFile);
+    await until(browser,"document.querySelector('[data-motion-result]').dataset.finding === 'flash/flicker-1-2'");
+    await click(browser,'[data-motion-jump]');
+    await until(browser,"document.querySelector('#samples').selectedIndex === 1");
+    assert.deepEqual(await raster(browser,preview,1,2),[249,189,102,255]);
+    await evaluate(browser,()=>{
+      const picker = document.querySelector('[data-motion-sample]');
+      picker.selectedIndex = 2;
+      picker.dispatchEvent(new Event('change'));
+    });
+    await until(browser,"document.querySelector('#samples').selectedIndex === 2");
+    assert.deepEqual(await raster(browser,preview,1,2),[33,98,134,255]);
+
+    const blockerScene = path.join(directory,'blocking-scene.json');
+    fs.writeFileSync(blockerScene,JSON.stringify({ id:'blocking-scene',style:'slate',
+      camera:{target:[0,0,0],dist:4,yaw:0,pitch:0,sway:0,projection:'orthographic'},
+      finish:{ look:{ sdfAssist:true } },
+      solids:[
+        { id:'rear',kind:'box',at:[0,0,0],half:[.8,.8,.12],res:.12,mat:'stone' },
+        { id:'cover',kind:'box',at:[0,0,.7],half:[.35,1.1,.12],res:.12,mat:'stone' }
+      ] }));
+    fs.writeFileSync(input,JSON.stringify({ ...sceneArt,sceneBindings:[{
+      id:'rear-study',scene:blockerScene,object:'rear',frame:'quiet',
+      canvas:{size:[16,12],offset:[4,3],scale:[1,1]}
+    }] }));
+    execFileSync(process.execPath,[...args,'--scene',blockerScene,'--binding','rear-study'],{ cwd:root });
+    await browser.send('Page.navigate',{ url:'about:blank' });
+    await load(browser,file);
+    await evaluate(browser,()=>{
+      const picker = document.querySelector('#scene-hit-mode');
+      picker.value = 'blocker';
+      picker.dispatchEvent(new Event('change'));
+      document.querySelector('#pixel-inspection details').open = true;
+    });
+    await until(browser,"!document.querySelector('.ink-grid-source-hits').hidden");
+    assert.ok((await raster(browser,'.ink-grid-source-hits',4,3))[3] > 0);
+    assert.equal((await raster(browser,preview,4,3))[3],0);
+    await moveTo(4,3);
+    await until(browser,"document.querySelector('#pixel-inspection').textContent.includes('Occluded · rear-study · cover')");
+    await evaluate(browser,()=>{
+      const picker = document.querySelector('#frames');
+      picker.selectedIndex = 1;
+      picker.dispatchEvent(new Event('change'));
+    });
+    await until(browser,"document.querySelector('.ink-grid-source-hits').hidden");
+
+    const plan = path.join(directory,'views.json');
+    fs.writeFileSync(plan,JSON.stringify({ version:1,samples:[
+      { id:'head-on',time:0,camera:{ yaw:0 } },{ id:'orbit',time:.5,camera:{ yaw:.35 } }
+    ] }));
+    execFileSync(process.execPath,['cli/ink-studio.js','pixel-art','motion',scenePath,'--views',plan,
+      '--w','16','--h','12','--review',motionFile],{ cwd:root });
+    await browser.send('Page.navigate',{ url:'about:blank' });
+    await load(browser,motionFile);
+    await evaluate(browser,()=>document.querySelector('#pixel-inspection details').open = true);
+    await moveTo(8,6);
+    await until(browser,"document.querySelector('#pixel-inspection').textContent.includes('head-on')");
+    await click(browser,'#pixel-inspection button');
+    await evaluate(browser,()=>{
+      const picker = document.querySelector('#samples');
+      picker.selectedIndex = 1;
+      picker.dispatchEvent(new Event('change'));
+    });
+    await until(browser,"document.querySelector('#pixel-inspection').textContent.includes('time 0.5 s')");
+    assert.match(await browser.evaluate("document.querySelector('#pixel-inspection').textContent"),/yaw 0\.35/);
+  });
+});
+
+test('offline cel timeline navigates linked exposures and shows timing and offsets',{ skip },async t=>{
+  const directory = workspace(t), source = path.join(directory,'day.json'), file = path.join(directory,'day.html');
+  fs.writeFileSync(source,JSON.stringify({
+    format:'ink-studio/pixel-art',version:2,width:3,height:2,pixelAspect:[1,1],
+    palette:{ red:'#bd2020',gold:'#e2b648' },layers:[{ id:'lines' },{ id:'ink',label:'Ink',offset:[1,0] }],
+    tags:[{ id:'reverse',start:'rise',end:'rest',direction:'reverse',loop:false }],
+    frames:[
+      { id:'rise',durationMs:120,cels:{ ink:{ marks:[{ swatch:'red',at:[0,1] }] } } },
+      { id:'rest',durationMs:240,cels:{ ink:{ hold:'rise/ink',offset:[0,-1] } } }
+    ]
+  }));
+  execFileSync(process.execPath,[path.join(root,'cli/ink-studio.js'),'pixel-art','canvas',source,'--out',file]);
+  await withChrome(directory,{ hardware:true },async browser=>{
+    await load(browser,file);
+    assert.match(await browser.evaluate("document.querySelector('#timeline thead tr').textContent"),/rest240 ms · 120 ms start/);
+    assert.deepEqual(await raster(browser,preview,1,1),[189,32,32,255]);
+    const hold = '#timeline tbody tr:last-child td:last-child button';
+    await click(browser,hold);
+    await until(browser,"document.querySelector('#timeline output').value.includes('holds rise/ink')");
+    assert.equal(await browser.evaluate("document.querySelector('#sample-layer').value"),'ink');
+    assert.equal(await browser.evaluate("document.querySelector('#frames').selectedIndex"),1);
+    assert.equal(await browser.evaluate("document.querySelector('#timeline output').value.endsWith('offset 1, -1')"),true);
+    assert.deepEqual(await raster(browser,preview,1,0),[189,32,32,255]);
+    await click(browser,'#onion-skin summary');
+    await click(browser,'[data-onion-enabled]');
+    await until(browser,"!document.querySelector('.ink-grid-onion').hidden");
+    assert.equal((await raster(browser,'.ink-grid-onion',1,1))[3],89);
+    assert.deepEqual(await raster(browser,preview,1,1),[0,0,0,0]);
+    assert.equal(await browser.evaluate("document.querySelectorAll('#timeline [data-linked]').length"),2);
+    assert.match(await browser.evaluate("document.querySelector('#timeline-links').textContent"),/2 cels across 2 frames/);
+    const unlink = await browser.evaluate("JSON.parse(decodeURIComponent(document.querySelector('#timeline-unlink').href.split(',')[1]))");
+    assert.deepEqual(unlink.operation,{ type:'unlink',frame:'rest',layer:'ink' });
+    const previewEdit = JSON.parse(execFileSync(process.execPath,[path.join(root,'cli/ink-studio.js'),
+      'pixel-art','timeline',source],{ encoding:'utf8' }));
+    assert.equal(unlink.revision,previewEdit.revision);
+    await click(browser,'#timeline-source');
+    await until(browser,"document.querySelector('#timeline-source').hidden && document.querySelector('#frames').selectedIndex === 0");
+    assert.deepEqual(await raster(browser,preview,1,1),[189,32,32,255]);
+    await evaluate(browser,()=>{
+      const range = document.querySelector('[data-native-range]');
+      range.value = 'reverse';
+      range.dispatchEvent(new Event('change'));
+    });
+    await click(browser,'[data-native-play]');
+    await until(browser,"document.querySelector('[data-native-frame]').value === 'rest'");
+    assert.deepEqual(await raster(browser,preview,1,0),[189,32,32,255]);
+    assert.deepEqual(await raster(browser,main,1,1),[189,32,32,255]);
+    assert.equal(await browser.evaluate("document.querySelector('#frames').selectedIndex"),0);
+    await click(browser,'[data-native-follow]');
+    assert.deepEqual(await raster(browser,preview,1,1),[189,32,32,255]);
+
+    await click(browser,'#timeline-batch summary');
+    await click(browser,'[data-batch-cel="rise/ink"]');
+    await click(browser,'[data-batch-cel="rest/ink"]');
+    const batch = await browser.evaluate("JSON.parse(decodeURIComponent(document.querySelector('#batch-download').href.split(',')[1]))");
+    assert.equal(batch.destination,'timeline');
+    assert.deepEqual(batch.operation,{ type:'edit-cels',scope:{ cels:['rise/ink','rest/ink'] },
+      edit:{ type:'palette-swap',map:{ red:'gold' } } });
+    const editFile = path.join(directory,'batch.json'), revised = path.join(directory,'revised.json');
+    fs.writeFileSync(editFile,JSON.stringify(batch));
+    const runBatch = (...args)=>JSON.parse(execFileSync(process.execPath,[path.join(root,'cli/ink-studio.js'),
+      'pixel-art',...args],{ encoding:'utf8' }));
+    const report = runBatch('preview',source,editFile);
+    assert.equal(report.valid,true);
+    assert.deepEqual(report.targets[0].frames.map(row=>[row.frame,row.pixelCount]),[['rise',1],['rest',1]]);
+    const receipt = runBatch('edit',source,editFile,'--out',revised);
+    assert.deepEqual(receipt.affectedTargets,report.targets);
+    assert.equal(runBatch('sample',revised,'--frame','rest','--at','1,0').swatch,'gold');
+  });
+});
+
+test('workshop onion skin follows the native grid, live strokes, layer view and playback',{ skip },async t=>{
+  const directory = workspace(t), [{ file:bundle }] = build('development',directory);
+  const base = path.join(root,'examples'), file = path.join(directory,'workshop.html');
+  const source = path.join(directory,'onion-frames.json');
+  const url = relative=>pathToFileURL(path.resolve(base,relative)).href;
+  const slots = (...pixels)=>Array.from({ length:15 },(_,i)=>pixels.includes(i) ? 0 : null);
+  fs.writeFileSync(source,JSON.stringify({
+    format:'ink-studio/pixel-layer-deck',version:1,width:5,height:3,palette:['#0000ff'],
+    layers:[{ id:'paper' },{ id:'ink' }],frames:[
+      { id:'distant',duration:.5,cels:{ ink:{ slots:slots(1,4) } } },
+      { id:'previous',duration:.5,cels:{ ink:{ slots:slots(0,1) } } },
+      { id:'current',duration:.5,cels:{ ink:{ slots:slots(1,2) } } },
+      { id:'next',duration:.5,cels:{ paper:{ slots:slots(9) },ink:{ slots:slots(1,3) } } }
+    ]
+  }));
+  fs.writeFileSync(file,fs.readFileSync(path.join(base,'pixel-stamp-editor.html'),'utf8')
+    .replace('../dist/ink-studio.browser.js',pathToFileURL(bundle).href)
+    .replace('../src/pixel-grid-canvas.css',url('../src/pixel-grid-canvas.css'))
+    .replace('src="pixel-stamp-studies.js"','src="'+url('pixel-stamp-studies.js')+'"')
+    .replace('src="pixel-stamp-editor.mjs"','src="'+url('pixel-stamp-editor.mjs')+'"'));
+  const overlay = '.ink-grid-onion';
+  await withChrome(directory,{ hardware:true },async browser=>{
+    await load(browser,file);
+    const doc = await browser.send('DOM.getDocument');
+    const input = await browser.send('DOM.querySelector',{ nodeId:doc.root.nodeId,selector:'#import' });
+    await browser.send('DOM.setFileInputFiles',{ nodeId:input.nodeId,files:[source] });
+    await until(browser,"document.querySelector('#status').textContent === 'Opened onion-frames.json'");
+    const change = (selector,value,event = 'input')=>evaluate(browser,(selector,value,event)=>{
+      const input = document.querySelector(selector);
+      input.value = value;
+      input.dispatchEvent(new Event(event,{ bubbles:true }));
+    },selector,value,event);
+    const waitAlpha = (x,y,alpha)=>until(browser,
+      `document.querySelector(${JSON.stringify(overlay)}).getContext('2d').getImageData(${x},${y},1,1).data[3] === ${alpha}`);
+    await change('#scrub',3);
+    await click(browser,'#onion-skin summary');
+    await change('[data-onion-side="previous"] [data-onion-tint]','#ff0000');
+    await change('[data-onion-side="previous"] [data-onion-opacity]',60);
+    await change('[data-onion-side="next"] [data-onion-tint]','#00ff00');
+    await change('[data-onion-side="next"] [data-onion-opacity]',40);
+    await click(browser,'[data-onion-enabled]');
+    await waitAlpha(0,0,153);
+    assert.deepEqual(await raster(browser,overlay,0,0),[255,0,0,153]);
+    assert.deepEqual(await raster(browser,overlay,3,0),[0,255,0,102]);
+    assert.deepEqual(await raster(browser,overlay,4,0),[0,0,0,0]);
+    assert.deepEqual(await raster(browser,overlay,4,1),[0,255,0,102]);
+    assert.deepEqual(await raster(browser,preview,0,0),[0,0,0,0]);
+
+    await change('[data-onion-side="previous"] [data-onion-count]',2);
+    await waitAlpha(4,0,77);
+    await change('#layer-view','active','change');
+    await waitAlpha(4,1,0);
+    await click(browser,'[data-onion-changes]');
+    await waitAlpha(1,0,0);
+    assert.equal((await raster(browser,overlay,2,0))[3],153);
+    assert.deepEqual(await raster(browser,preview,2,0),[0,0,255,255]);
+
+    await change('[data-onion-side="next"] [data-onion-count]',0);
+    await waitAlpha(3,0,0);
+    await change('[data-onion-side="previous"] [data-onion-count]',1);
+    await waitAlpha(4,0,0);
+    const target = place(await screen(browser,main),0,0);
+    await browser.send('Input.dispatchMouseEvent',{ type:'mousePressed',...target,button:'left',buttons:1,clickCount:1 });
+    await waitAlpha(0,0,0);
+    assert.deepEqual(await raster(browser,preview,0,0),[0,0,255,255]);
+    await browser.send('Input.dispatchMouseEvent',{ type:'mouseReleased',...target,button:'left',clickCount:1 });
+    await click(browser,'#undo');
+    await waitAlpha(0,0,153);
+
+    await click(browser,'#play');
+    assert.equal(await browser.evaluate("document.querySelector('.ink-grid-onion').hidden"),true);
+    await click(browser,'#play');
+    await until(browser,"!document.querySelector('.ink-grid-onion').hidden");
+    await change('#scrub',1);
+    await until(browser,"document.querySelector('.ink-grid-onion').hidden");
+  });
+});
+
+test('workshop authors named playback and plays native cels beside a live editing frame',{ skip },async t=>{
+  const directory = workspace(t), [{ file:bundle }] = build('development',directory);
+  const base = path.join(root,'examples'), file = path.join(directory,'workshop.html');
+  const source = path.join(directory,'tagged-frames.json');
+  const url = relative=>pathToFileURL(path.resolve(base,relative)).href;
+  const frames = [
+    { id:'outside',duration:.02,slots:[0,null,null,null] },
+    { id:'ready',duration:.1,slots:[1,null,null,null] },
+    { id:'reach',duration:.2,slots:[2,null,null,null] },
+    { id:'return',duration:.3,slots:[3,null,null,null] }
+  ];
+  fs.writeFileSync(source,JSON.stringify({ width:4,height:1,palette:['#ffffff','#ff0000','#00ff00','#0000ff'],frames,
+    tags:[{ id:'rewind',label:'Rewind',start:'ready',end:'return',direction:'reverse',loop:false }] }));
+  fs.writeFileSync(file,fs.readFileSync(path.join(base,'pixel-stamp-editor.html'),'utf8')
+    .replace('../dist/ink-studio.browser.js',pathToFileURL(bundle).href)
+    .replace('../src/pixel-grid-canvas.css',url('../src/pixel-grid-canvas.css'))
+    .replace('src="pixel-stamp-studies.js"','src="'+url('pixel-stamp-studies.js')+'"')
+    .replace('src="pixel-stamp-editor.mjs"','src="'+url('pixel-stamp-editor.mjs')+'"'));
+  const frameOutput = '[data-native-frame]';
+  await withChrome(directory,{ hardware:true },async browser=>{
+    await load(browser,file);
+    const doc = await browser.send('DOM.getDocument');
+    const input = await browser.send('DOM.querySelector',{ nodeId:doc.root.nodeId,selector:'#import' });
+    await browser.send('DOM.setFileInputFiles',{ nodeId:input.nodeId,files:[source] });
+    await until(browser,"document.querySelector('#status').textContent === 'Opened tagged-frames.json'");
+    await browser.evaluate(`
+      let time = 1000, pending;
+      performance.now = () => time;
+      window.requestAnimationFrame = callback => { pending = callback; return 1; };
+      window.cancelAnimationFrame = () => { pending = undefined; };
+      window.advancePlayback = delta => { time += delta; const callback = pending; pending = undefined; callback?.(time); };
+    `);
+    const change = (selector,value,event = 'change')=>evaluate(browser,(selector,value,event)=>{
+      const control = document.querySelector(selector);
+      control.value = value;
+      control.dispatchEvent(new Event(event,{ bubbles:true }));
+    },selector,value,event);
+    const statusIs = value=>until(browser,`document.querySelector('${frameOutput}').value === ${JSON.stringify(value)}`);
+    const advance = delta=>evaluate(browser,delta=>window.advancePlayback(delta),delta);
+    const play = '[data-native-play]', range = '[data-native-range]';
+    await change(range,'rewind');
+    await click(browser,play);
+    await statusIs('return');
+    const box = await screen(browser,preview);
+    assert.deepEqual([box.w,box.h],[4,1]);
+    assert.deepEqual(await raster(browser,preview,0,0),[0,0,255,255]);
+    assert.deepEqual(await raster(browser,main,0,0),[255,255,255,255]);
+    await advance(310);
+    await statusIs('reach');
+    assert.deepEqual(await raster(browser,preview,0,0),[0,255,0,255]);
+    assert.equal(await browser.evaluate("document.querySelector('#scrub').value"),'1');
+
+    const point = place(await screen(browser,main),2,0);
+    await browser.send('Input.dispatchMouseEvent',{ type:'mousePressed',...point,button:'left',buttons:1,clickCount:1 });
+    await browser.send('Input.dispatchMouseEvent',{ type:'mouseReleased',...point,button:'left',clickCount:1 });
+    assert.deepEqual(await raster(browser,main,2,0),[255,255,255,255]);
+    assert.deepEqual(await raster(browser,preview,2,0),[0,0,0,0]);
+    await advance(320);
+    await statusIs('ready');
+    assert.equal(await browser.evaluate("document.querySelector('[data-native-play]').textContent"),'Play at 1×');
+    await click(browser,'[data-native-follow]');
+    assert.deepEqual(await raster(browser,preview,2,0),[255,255,255,255]);
+
+    await evaluate(browser,()=>{ document.querySelector('#tag-form').closest('details').open = true; });
+    await change('#tag-id','swing');
+    await change('#tag-label','Swing');
+    await change('#tag-start',1);
+    await change('#tag-end',3);
+    await change('#tag-direction','ping-pong');
+    await click(browser,'#tag-save');
+    await until(browser,"document.querySelector('#status').textContent === 'Saved playback tag swing'");
+    await change(range,'swing');
+    await click(browser,play);
+    await statusIs('ready');
+    await advance(110);
+    await statusIs('reach');
+    await advance(200);
+    await statusIs('return');
+    await advance(300);
+    await statusIs('reach');
+    await advance(200);
+    await statusIs('ready');
+    await change('#scrub',2,'input');
+    assert.equal(await browser.evaluate("document.querySelector('#remove').disabled"),true);
+    await click(browser,'#tag-remove');
+    await until(browser,"!document.querySelector('[data-native-range] option[value=swing]')");
+    await click(browser,'#undo');
+    await until(browser,"!!document.querySelector('[data-native-range] option[value=swing]')");
   });
 });

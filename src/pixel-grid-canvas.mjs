@@ -10,19 +10,25 @@ const markup = `
       <label><input type="checkbox" data-view="guides" checked> Guides</label>
       <label><input type="checkbox" data-view="snap"> Snap</label>
     </div>
+    <label class="ink-slice-toggle" hidden><input type="checkbox" data-view="slices" checked> Slices</label>
   </div>
   <div class="ink-grid-views">
     <div class="ink-grid-viewport" tabindex="0" role="group" aria-label="Canvas viewport">
       <div class="ink-grid-plane">
         <div class="ink-grid-repeats" aria-hidden="true"></div>
+        <div class="ink-grid-neighbors" aria-hidden="true" hidden></div>
         <canvas class="ink-grid-main" aria-label="Native pixel canvas"></canvas>
+        <canvas class="ink-grid-onion" aria-hidden="true" hidden></canvas>
         <div class="ink-grid-lines" aria-hidden="true" hidden></div>
         <div class="ink-grid-guides" aria-hidden="true" hidden></div>
+        <div class="ink-grid-slices" aria-hidden="true" hidden></div>
         <div class="ink-grid-mirrors" aria-hidden="true">
           <div class="ink-grid-mirror-x" hidden></div><div class="ink-grid-mirror-y" hidden></div>
         </div>
         <div class="ink-grid-selection" aria-hidden="true" hidden><canvas hidden></canvas></div>
         <canvas class="ink-grid-diagnostic" aria-hidden="true" hidden></canvas>
+        <canvas class="ink-grid-diagnostic ink-grid-motion" aria-hidden="true" hidden></canvas>
+        <canvas class="ink-grid-diagnostic ink-grid-source-hits" aria-hidden="true" hidden></canvas>
         <div class="ink-grid-cursor" aria-hidden="true" hidden></div>
       </div>
     </div>
@@ -32,6 +38,7 @@ const markup = `
         <canvas aria-label="1× pixel preview"></canvas>
       </div>
       <output class="ink-grid-dimensions" aria-label="Canvas dimensions"></output>
+      <div class="ink-grid-playback" hidden></div>
     </div>
   </div>
   <output class="ink-grid-coordinates" aria-label="Cursor coordinates" aria-live="off">X — · Y —</output>`;
@@ -45,14 +52,23 @@ export function mountPixelGridCanvas(host,{ guideTool } = {}) {
   const find = selector => host.querySelector(selector);
   const viewport = find('.ink-grid-viewport'), plane = find('.ink-grid-plane');
   const canvas = find('.ink-grid-main'), preview = find('.ink-grid-reference canvas');
+  const playbackHost = find('.ink-grid-playback');
+  let referenceImage;
   const art = canvas.getContext('2d'), sample = preview.getContext('2d');
+  const onionCanvas = find('.ink-grid-onion'), onion = onionCanvas.getContext('2d');
+  let onionImage;
   const lines = find('.ink-grid-lines'), cursor = find('.ink-grid-cursor');
-  const diagnostic = find('.ink-grid-diagnostic'), marks = diagnostic.getContext('2d');
+  const diagnostic = find('.ink-grid-diagnostic'), motion = find('.ink-grid-motion');
+  const sourceHits = find('.ink-grid-source-hits');
+  const diagnosticLayer = channel => channel === 'source-hits' ? sourceHits : channel === 'motion' ? motion : diagnostic;
   const selection = find('.ink-grid-selection'), selectedPixels = selection.querySelector('canvas').getContext('2d');
   const repeats = find('.ink-grid-repeats');
+  const neighbors = find('.ink-grid-neighbors');
+  let neighborImages, neighborCanvases;
   const mirrorLines = [find('.ink-grid-mirror-x'),find('.ink-grid-mirror-y')];
   const guidesLayer = find('.ink-grid-guides'), guideToggles = find('.ink-guide-toggles');
   const showGuides = find('[data-view="guides"]'), snapGuides = find('[data-view="snap"]');
+  const sliceLayer = find('.ink-grid-slices'), showSlices = find('[data-view="slices"]');
   const zoomLabel = find('.ink-grid-zoom'), dimensions = find('.ink-grid-dimensions');
   const coordinates = find('.ink-grid-coordinates'), gridToggle = find('.ink-grid-toggle input');
   const zoomOut = find('[data-view="out"]'), zoomIn = find('[data-view="in"]'), panButton = find('[data-view="pan"]');
@@ -107,15 +123,17 @@ export function mountPixelGridCanvas(host,{ guideTool } = {}) {
       selection.style.setProperty('--ink-selection-'+field,bounds[i]);
   }
 
-  function setDiagnostic(finding) {
-    diagnostic.hidden = !finding;
+  function setDiagnostic(finding,channel) {
+    const overlay = diagnosticLayer(channel);
+    overlay.hidden = !finding;
     if (!finding) return;
     const [x,y,w,h] = finding.bounds;
-    diagnostic.width = w;
-    diagnostic.height = h;
+    overlay.width = w;
+    overlay.height = h;
     for (const [i,field] of ['x','y','width','height'].entries())
-      diagnostic.style.setProperty('--ink-diagnostic-'+field,finding.bounds[i]);
-    marks.fillStyle = '#f6bd4e70';
+      overlay.style.setProperty('--ink-diagnostic-'+field,finding.bounds[i]);
+    const marks = overlay.getContext('2d');
+    marks.fillStyle = finding.color ?? (channel === 'motion' ? '#b195ff70' : '#f6bd4e70');
     for (const [row,col,length] of finding.runs) marks.fillRect(col-x,row-y,length,1);
   }
 
@@ -149,6 +167,43 @@ export function mountPixelGridCanvas(host,{ guideTool } = {}) {
     showPoint(null);
   }
 
+  function setSlices(rows = [],selected) {
+    const document = host.ownerDocument;
+    sliceLayer.replaceChildren(...rows.map(slice=>{
+      const box = document.createElement('div'), [x,y,w,h] = slice.bounds;
+      box.className = 'ink-grid-slice';
+      box.dataset.slice = slice.id;
+      if (slice.id === selected) box.dataset.selected = '';
+      for (const [key,value] of Object.entries({ x,y,w,h })) box.style.setProperty('--slice-'+key,value);
+      if (slice.id === selected) {
+        const tag = document.createElement('span');
+        tag.className = 'ink-grid-slice-name';
+        tag.textContent = slice.label ?? slice.id;
+        box.append(tag);
+      }
+      if (slice.stretch) {
+        const [u,v,wide,high] = slice.stretch;
+        for (const [axis,at] of [['x',u],['x',u+wide],['y',v],['y',v+high]]) {
+          if (!at || at === (axis === 'x' ? w : h)) continue;
+          const line = document.createElement('div');
+          line.className = 'ink-grid-slice-line-'+axis;
+          line.style.setProperty('--slice-line',at);
+          box.append(line);
+        }
+      }
+      if (slice.pivot) {
+        const pivot = document.createElement('div');
+        pivot.className = 'ink-grid-slice-pivot';
+        pivot.style.setProperty('--pivot-x',slice.pivot[0]+.5);
+        pivot.style.setProperty('--pivot-y',slice.pivot[1]+.5);
+        box.append(pivot);
+      }
+      return box;
+    }));
+    showSlices.parentElement.hidden = !rows.length;
+    sliceLayer.hidden = !rows.length || !showSlices.checked;
+  }
+
   function setDrawing({ mirrorX,mirrorY,wrapX = false,wrapY = false } = {}) {
     [mirrorX,mirrorY].forEach((value,i) => {
       mirrorLines[i].hidden = value === undefined;
@@ -178,6 +233,36 @@ export function mountPixelGridCanvas(host,{ guideTool } = {}) {
     }
   }
 
+  function setNeighbors(images) {
+    const showing = !!images, changed = showing === neighbors.hidden;
+    if (showing) {
+      if (!neighborCanvases) {
+        neighborCanvases = Array.from({length:9},(_,index)=>{
+          if (index === 4) return null;
+          const tile = host.ownerDocument.createElement('canvas');
+          tile.style.setProperty('--tile-x',index%3-1);
+          tile.style.setProperty('--tile-y',Math.floor(index/3)-1);
+          neighbors.append(tile);
+          return tile.getContext('2d');
+        });
+      }
+      for (const [index,tile] of neighborCanvases.entries()) {
+        if (!tile) continue;
+        const source = images[index], canvas = tile.canvas;
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+        } else if (neighborImages?.[index] === source) continue;
+        if (source) tile.putImageData(new ImageData(new Uint8ClampedArray(source.rgba),width,height),0,0);
+        else tile.clearRect(0,0,width,height);
+      }
+    }
+    neighborImages = images;
+    neighbors.hidden = !showing;
+    repeats.hidden = showing;
+    if (changed && fitting) fit();
+  }
+
   function paintView() {
     plane.style.translate = `${left}px ${top}px`;
     plane.style.setProperty('--ink-grid-cell',`${zoom}px`);
@@ -193,8 +278,9 @@ export function mountPixelGridCanvas(host,{ guideTool } = {}) {
   function fit() {
     fitting = true;
     if (!width || !height) return;
-    const next = clamp(Math.floor(Math.min((viewport.clientWidth - 28) / width,
-      (viewport.clientHeight - 28) / height)),1,maxZoom);
+    const span = neighbors.hidden ? 1 : 3;
+    const next = clamp(Math.floor(Math.min((viewport.clientWidth - 28) / (width*span),
+      (viewport.clientHeight - 28) / (height*span))),1,maxZoom);
     const x = Math.round((viewport.clientWidth - width * next) / 2);
     const y = Math.round((viewport.clientHeight - height * next) / 2);
     if (next !== zoom || x !== left || y !== top) showPoint(null);
@@ -212,13 +298,13 @@ export function mountPixelGridCanvas(host,{ guideTool } = {}) {
     paintView();
   }
 
-  function focusRegion([x,y,w,h]) {
+  function focusRegion([x,y,w,h],channel) {
     fitting = false;
     const fit = Math.floor(Math.min((viewport.clientWidth-32)/w,(viewport.clientHeight-32)/h));
     zoom = clamp(Math.min(fit,Math.max(zoom,12)),1,maxZoom);
     showPoint(null);
     move(viewport.clientWidth/2-(x+w/2)*zoom,viewport.clientHeight/2-(y+h/2)*zoom);
-    diagnostic.scrollIntoView({ block:'nearest',inline:'nearest' });
+    diagnosticLayer(channel).scrollIntoView({ block:'nearest',inline:'nearest' });
   }
 
   function setZoom(value,x = viewport.clientWidth / 2,y = viewport.clientHeight / 2) {
@@ -266,13 +352,42 @@ export function mountPixelGridCanvas(host,{ guideTool } = {}) {
       preview.style.height = `${h}px`;
       dimensions.value = `${w} × ${h} px`;
       image = art.createImageData(w,h);
+      referenceImage = undefined;
+      onionCanvas.hidden = true;
       showPoint(null);
       fit();
     }
     image.data.set(rgba);
     art.putImageData(image,0,0);
-    sample.putImageData(image,0,0);
+    if (!referenceImage) sample.putImageData(image,0,0);
     drawRepeats();
+  }
+
+  function setPreviewFrame(frame) {
+    if (!frame) {
+      referenceImage = undefined;
+      if (image) sample.putImageData(image,0,0);
+      return;
+    }
+    if (frame.width !== width || frame.height !== height || frame.rgba.length !== width*height*4)
+      throw new RangeError('Playback preview must match the native grid');
+    referenceImage ??= sample.createImageData(width,height);
+    referenceImage.data.set(frame.rgba);
+    sample.putImageData(referenceImage,0,0);
+  }
+
+  function setOnionSkin(rgba) {
+    if (rgba && (rgba.length !== width*height*4 || !width))
+      throw new RangeError('Onion skin must match the native grid');
+    onionCanvas.hidden = !rgba;
+    if (!rgba) return;
+    if (onionImage?.width !== width || onionImage?.height !== height) {
+      onionCanvas.width = width;
+      onionCanvas.height = height;
+      onionImage = onion.createImageData(width,height);
+    }
+    onionImage.data.set(rgba);
+    onion.putImageData(onionImage,0,0);
   }
 
   listen(zoomOut,'click',() => setZoom(zoom-1));
@@ -280,6 +395,7 @@ export function mountPixelGridCanvas(host,{ guideTool } = {}) {
   listen(find('[data-view="fit"]'),'click',fit);
   listen(gridToggle,'change',paintView);
   listen(showGuides,'change',() => { guidesLayer.hidden = !showGuides.checked; });
+  listen(showSlices,'change',() => { sliceLayer.hidden = !showSlices.checked; });
   listen(snapGuides,'change',() => showPoint(null));
   listen(panButton,'click',() => {
     pan = !pan;
@@ -344,6 +460,6 @@ export function mountPixelGridCanvas(host,{ guideTool } = {}) {
   const observer = new ResizeObserver(() => { if (fitting) fit(); else move(left,top); });
   observer.observe(viewport);
   paintView();
-  return Object.freeze({ canvas, setFrame, setGuides, setDrawing, setSelection, setDiagnostic, focusRegion, setZoom, fit, pixelAt, positionAt,
+  return Object.freeze({ canvas, playbackHost, setFrame, setPreviewFrame, setOnionSkin, setGuides, setSlices, setDrawing, setNeighbors, setSelection, setDiagnostic, focusRegion, setZoom, fit, pixelAt, positionAt,
     dispose() { events.abort(); observer.disconnect(); host.replaceChildren(); host.classList.remove('ink-grid-canvas'); } });
 }

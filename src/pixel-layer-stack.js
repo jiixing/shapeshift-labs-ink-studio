@@ -2,10 +2,13 @@
 const PixelLayerStack = (() => {
   const kinds = Object.freeze(['paint','mask','reference','group','surface']);
   const blends = Object.freeze(['normal','multiply','screen','overlay','add']);
-  const keys = ['id','label','kind','parent','clip','visible','locked','opacity','blend','protect','destination'];
+  const keys = ['id','label','kind','parent','clip','visible','locked','opacity','blend','protect','destination','offset'];
   const id = value=>typeof value === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(value);
   const record = value=>value && Object.getPrototypeOf(value) === Object.prototype;
   const unit = value=>Number.isFinite(value) && value >= 0 && value <= 1;
+
+  const validOffset = value => Array.isArray(value) && value.length === 2 &&
+    Array.from(value).every(n=>Number.isSafeInteger(n) && Math.abs(n) <= 1_000_000);
 
   function prepare(layers) {
     if (!Array.isArray(layers) || !layers.length || layers.length > 64)
@@ -17,7 +20,8 @@ const PixelLayerStack = (() => {
           layer.label !== undefined && (typeof layer.label !== 'string' || !layer.label.trim()) ||
           ['visible','locked','protect'].some(key=>layer[key] !== undefined && typeof layer[key] !== 'boolean') ||
           layer.opacity !== undefined && !unit(layer.opacity) ||
-          layer.blend !== undefined && !blends.includes(layer.blend))
+          layer.blend !== undefined && !blends.includes(layer.blend) ||
+          layer.offset !== undefined && (layer.kind === 'group' || !validOffset(layer.offset)))
         throw new TypeError('Pixel layers need unique IDs, known kinds and valid visibility, opacity and blend settings');
       const parent = rows.get(layer.parent);
       if (layer.parent !== undefined && parent?.kind !== 'group')
@@ -27,7 +31,7 @@ const PixelLayerStack = (() => {
           clip.kind === 'reference' && layer.kind !== 'reference'))
         throw new RangeError('Layer '+layer.id+' must clip to an earlier compatible sibling');
       if (layer.kind === 'surface' ? !id(layer.destination) : layer.destination !== undefined)
-        throw new TypeError('A surface layer needs a named surface-channel destination');
+        throw new TypeError('A surface layer needs a named scene destination');
       const row = { ...layer,kind:layer.kind ?? 'paint',index:rows.size+1,
         effectiveLock:layer.locked || parent?.effectiveLock || false };
       rows.set(row.id,row);
@@ -63,18 +67,19 @@ const PixelLayerStack = (() => {
       const buffer = empty(), masks = new Map();
       const { slots,owners,locks,underSlots,underOwners,opacity,mixedColors } = buffer;
       for (const row of stack.children.get(parent)) {
-        const { kind,blend = 'normal',opacity:layerAlpha = 1 } = row;
+        const { kind,blend = 'normal' } = row, group = kind === 'group';
+        const painted = group ? undefined : read(row.id);
+        const layerAlpha = (row.opacity ?? 1)*((painted?.celOpacity ?? 255)/255);
         const visible = shown && row.visible !== false && layerAlpha > 0 && (references || kind !== 'reference');
         const clip = masks.get(row.clip), mask = new Uint8Array(size);
         masks.set(row.id,mask);
-        const group = kind === 'group';
         const step = steps && { id:row.id,label:row.label ?? row.id,kind,blend,opacity:layerAlpha,visible,
           locked:row.effectiveLock || kind === 'reference',...(row.parent !== undefined && { parent:row.parent }),
           ...(row.clip !== undefined && { clip:{ layer:row.clip,alpha:clip[0] } }),
           ...(row.destination !== undefined && { destination:row.destination }),
           ...(group && { children:[] }),contributes:false };
         if (step) steps.push(step);
-        const source = group ? branch(row.id,visible,step?.children) : read(row.id);
+        const source = group ? branch(row.id,visible,step?.children) : painted;
         if (step) {
           const raw = source.slots[0], drawn = raw !== null && raw >= 0;
           step.slot = drawn ? raw : null;
@@ -141,8 +146,8 @@ const PixelLayerStack = (() => {
   function inspect(stack,colors,read,{ references = false } = {}) {
     const layers = [];
     const result = compose(1,1,colors,stack,id=>{
-      const { slot,alpha } = read(id);
-      return { slots:[slot ?? -1],...(alpha !== undefined && { alpha:[alpha] }) };
+      const { slot,alpha,celOpacity } = read(id);
+      return { slots:[slot ?? -1],celOpacity,...(alpha !== undefined && { alpha:[alpha] }) };
     },{ references,trace:layers });
 
     function contributors(steps,visible) {
@@ -179,7 +184,7 @@ const PixelLayerStack = (() => {
       if (row?.kind !== 'paint' || lower?.kind !== 'paint' || row.visible === false || lower.visible === false ||
           lower.clip !== undefined || row.clip !== undefined && row.clip !== lower.id)
         throw new RangeError('Merge down needs two visible paint siblings with clipping contained in the pair');
-      const { opacity,blend,parent,clip,...base } = original.get(lower.id);
+      const { opacity,blend,parent,clip,offset,...base } = original.get(lower.id);
       target = { ...base,...(parent !== undefined && { parent }) };
       inputs = [lower.id,row.id].map(id=>({ ...original.get(id),parent:undefined }));
       removed = [row.id];
@@ -242,6 +247,6 @@ const PixelLayerStack = (() => {
     return { width:raster.width,height:raster.height,rgba };
   }
 
-  return Object.freeze({ prepare,compose,inspect,image,bake,descendants,mergePlan,kinds,blends });
+  return Object.freeze({ prepare,compose,inspect,image,bake,descendants,mergePlan,kinds,blends,validOffset });
 })();
 if (typeof module !== 'undefined') module.exports = PixelLayerStack;

@@ -15,8 +15,10 @@ const PixelLook = require('../src/pixel-look.js');
 const RenderStages = require('../src/render-stages.js');
 const LookInputs = require('../src/look-inputs.js');
 const TargetSelectors = require('../src/target-selectors.js');
+const PbrMaterials = require('../src/pbr-materials.js');
 const { createArtPasses, sampleFrames, selectVisibleSubjects } = require('./art-passes.js');
 const ArtPasses = require('../src/art-passes.js');
+const SpriteSurface = require('../src/sprite-surface.js');
 const PartMotion = require('./part-motion.js');
 const StrandPasses = require('./strand-passes.js');
 const { createEnvironmentPasses } = require('./environment-passes.js');
@@ -42,6 +44,7 @@ const Cutaway = require('../src/cutaway.js');
 const { blendLayers } = require('./translucent-layers.js');
 const DeepComposite = require('./deep-composite.js');
 const ObjectMattes = require('./object-mattes.js');
+const PixelSelectionScope = require('./pixel-selection-scope.js');
 const OpticalMaterials = require('../src/optical-materials.js');
 const SplatRelighting = require('../src/splat-relighting.js');
 const ColorClusters = require('../src/color-clusters.js');
@@ -54,6 +57,7 @@ const ArtStability = require('../src/art-stability.js');
 const { ditherFootprint } = require('./dither-footprint.js');
 const StableDetail = require('../src/stable-detail.js');
 const EdgeFilter = require('../src/edge-filter.js');
+const PixelArtRules = require('../src/pixel-art-rules.js');
 const CoverageFilter = require('../src/coverage-filter.js');
 const SurfaceHistory = require('../src/surface-history.js');
 const MotionalCoverage = require('../src/motional-coverage.js');
@@ -75,6 +79,7 @@ const CurveLod = require('./curve-lod.js');
 const CurveQuality = require('./curve-quality.js');
 const { createMaskResolve, applyMasks } = require('./look-mask-resolve.js');
 const PixelFragments = require('./pixel-fragments.js');
+const SplatDiagnostics = require('./splat-edit-diagnostics.js');
 const PalettePixel = require('./palette-pixel.js');
 const PaletteComposition = require('./palette-composition.js');
 const PaletteUsage = require('./palette-usage.js');
@@ -101,6 +106,7 @@ const ProbeLighting = require('./bounce-probes.js');
 const AreaLights = require('../src/area-lights.js');
 const ShotLighting = require('../src/shot-lighting.js');
 const EmissiveFinishes = require('../src/emissive-finishes.js');
+const PaintFinish = require('../src/paint-finish.js');
 const LightingChannels = require('../src/lighting-channels.js');
 const AreaRaster = require('./area-lights.js');
 const ShadowCutouts = require('../src/shadow-cutouts.js');
@@ -119,8 +125,13 @@ const AtlasSprites = require('../src/atlas-sprites.js');
 const AtlasRaster = require('./atlas-sprites.js');
 const Multiprojection = require('./multiprojection.js');
 const SurfaceRaster = require('./sprite-surfaces.js');
+const PixelSourceTracking = require('./pixel-source-tracking.js');
 const SemanticMipmaps = require('../src/semantic-texture-mipmaps.js');
 const texelEmissionDisplay = require('../src/color-space.js').prepare('srgb-linear', 'srgb');
+const toLinearSrgb = require('../src/color-space.js').prepare('srgb', 'srgb-linear');
+function addLinearTint(rgb, emission) {
+  return texelEmissionDisplay(toLinearSrgb(rgb).map((n,k)=>clamp(n+emission[k],0,1)));
+}
 const SimulationMaterialLayers=require('../src/simulation-material-layers.js');
 const SceneMeshes = require('../src/scene-meshes.js');
 let SplatFields, AtmosphereEmitters;
@@ -155,9 +166,9 @@ const nativePartMotion = Symbol('part motion native capture');
 const deferredShotCorrection = Symbol('shot correction after shutter integration');
 
 function cameraCapture(options, receive) {
-  return { [captureCamera](camera) {
-    receive(camera);
-    options?.[captureCamera]?.(camera);
+  return { [captureCamera](camera,sample) {
+    receive(camera,sample);
+    options?.[captureCamera]?.(camera,sample);
   } };
 }
 
@@ -184,6 +195,10 @@ function sequenceOutput(history, draw) {
 }
 
 function render(world, o, preparedPalettes) {
+  if (o?.assetArtRules) {
+    world = { ...world,look:PixelArtRules.applyLook(world.look,o.assetArtRules) };
+    o = { ...o,assetArtRules:undefined };
+  }
   if (world.gltfParts && o?.raw === undefined) o = { ...o, raw:true };
   if (world.anim?.bones && (!world.rest || world.rest===world.data)) {
     const { KIT }=require('../index.js').load();
@@ -377,6 +392,10 @@ function renderFrame(world, o, preparedPalettes) {
   const lensScale = o.lensScale ?? 1;
   if (!Number.isFinite(lensScale) || lensScale <= 0) throw new RangeError('Lens scale must be finite and positive');
   const look = world.look || {};
+  const pbr = PbrMaterials.prepare(o.pbrMaterials ?? look.pbrMaterials, o.pbrLights, {
+    palette:world.pal, paletteRoles:world.paletteRoles, surfaceLightRamps:o.surfaceLightRamps ?? look.surfaceLightRamps,
+    specularSampling:o.pbrSpecularSampling, paintShadowBands:o.shadowBandPaint !== false
+  });
   const cutaway = Cutaway.prepare(o.cutaway ?? look.cutaway);
   const detailBudget = !o.raw && DetailBudgets.prepare(look.detailBudgets);
   const motion = RenderContract.clock(world, o), { direction, time: sceneTime, scene: t } = motion;
@@ -415,6 +434,22 @@ function renderFrame(world, o, preparedPalettes) {
   const hasFocus = focusBands.some(band => band.radius > 0);
   const cw = o.w ?? o.width ?? 900, ch = o.h ?? o.height ?? 620;
   const camera = CameraLens.frame(world, o, cw, ch, { orbit: viewStaging?.orbit, impulse: CameraImpulses.frame, probe: !!o[probeCamera] });
+  if (world.prefabBillboards && !o.reflectionPlane && !o[probeCamera]) {
+    const posed = world.prefabBillboards.sample(CameraLens.listenerPose(camera.pose, camera.setback));
+    if (posed) {
+      const { pose } = require('./diarama-pose.js');
+      posed.look = world.look;
+      if (posed.anim?.stateful) posed.anim.update(0, 0);
+      pose(posed, sceneTime, { artDirection:o.artDirection, kit:require('../index.js').load() });
+      world = { ...posed, timeDomains:world.timeDomains };
+    }
+  }
+  let directionalUV;
+  if (world.directionalUV && !o.reflectionPlane && !o[probeCamera]) {
+    const sampled = world.directionalUV.sample(world,CameraLens.listenerPose(camera.pose,camera.setback),t);
+    world = sampled.world;
+    directionalUV = sampled.rows;
+  }
   if (world.anim?.bones) {
     const {viewPoses}=require('../index.js').load().KIT;
     if (viewPoses.forWorld(world)?.active) {
@@ -443,6 +478,10 @@ function renderFrame(world, o, preparedPalettes) {
   const orderMode = o.splatOrder ?? look.splatOrder ?? 'center';
   const traced = TracedLighting.prepare(world,o.tracedLighting ?? look.tracedLighting);
   const fitted = SplatFit.prepare(world,o.splatFit ?? look.splatFit);
+  const fittedCoverage = fitted?.coverage;
+  const footprintsEnabled = (o.splatFootprints ?? look.splatFootprints) !== false;
+  const sdfOverrides = [fitted?.retiredRows,fitted?.attributeRows,footprintsEnabled && fitted?.footprintRows].filter(Boolean);
+  world = SplatFit.renderWorld(world,fitted,{footprints:footprintsEnabled});
   const sdfSettings = SdfAssist.prepare(o.sdfAssist ?? look.sdfAssist);
   const areaLights = AreaLights.prepare(o.areaLights === true ? world.areaLights : o.areaLights ?? world.areaLights,{time:t});
   const shotLighting = ShotLighting.frame(world.shotLighting, o.shotLighting, t);
@@ -450,7 +489,12 @@ function renderFrame(world, o, preparedPalettes) {
   const probeView = o[probeCamera];
   const brickAPI=world.brickMeshes && require('../index.js').load().KIT.procedural.brickMeshes;
   const brickFrames=brickAPI?.frame(world,o.brickMeshes) ?? [];
-  const useSdf = sdfSettings && (world.renderSdfs?.length || brickFrames.length) && !o.reflectionPlane?.select && !probeView?.allow;
+  const sdfBrickFrames=brickFrames.filter(row=>!row.sculpt?.visibilityActive);
+  const sdfBrickObjects=new Set(sdfBrickFrames.map(row=>row.objectId));
+  const brickCasters=brickFrames.flatMap(({assets})=>assets.shadow ? [assets.shadow] : []);
+  if (counters && brickFrames.length && !o.reflectionPlane && !probeView)
+    counters.brickMeshes=brickFrames.map(({objectId,revision,work})=>({objectId,revision,work}));
+  const useSdf = sdfSettings && (world.renderSdfs?.length || sdfBrickFrames.length) && !o.reflectionPlane?.select && !probeView?.allow;
   const transparency = SplatOrder.transparency(o.stableTransparency ?? look.stableTransparency);
   const blendDepth = transparency?.mode === 'blend' ? transparency.depthTolerance : 0;
   const planarFootprints=(o.splatFootprints??look.splatFootprints)!==false&&world.splatFootprints?.styles?.some(p=>p.depth==='plane');
@@ -475,6 +519,8 @@ function renderFrame(world, o, preparedPalettes) {
   const styled = !o.raw && !o.samples && !o.captureCoverage;
   const captureQuantization = styled && o.captureQuantization === true;
   const captureStages = styled && o.captureColorStages === true;
+  const captureBasePaint = o.captureBasePaint === true && !o.samples && !o.captureCoverage;
+  const capturePaintFinish = captureBasePaint && o.capturePaintFinish === true && !probeView && !o.reflectionPlane;
   const lookInputs = !o.raw && (o.lookInputSession ?? LookInputs.session(t, () =>
     world.lookSnapshot?.query ?? world.surfaceEffects?.query ?? require('../index.js').load().KIT.world.query.fromScene(world, t)));
   const lookOptions = { palette: world.pal, roles: world.paletteRoles, context: world.surfaceEffects, lookInputs,
@@ -500,6 +546,9 @@ function renderFrame(world, o, preparedPalettes) {
     o.effectPalettes === true ? look.effectPalettes : o.effectPalettes ?? look.effectPalettes, world.pal, world.paletteRoles
   ) : !o.raw && !o.captureCoverage ? o.effectPaletteCapture : null;
   const ink = styled ? ArtInk.prepare(o.ink ?? look.ink, world.pal, o.inkShot) : null;
+  const paintedInk = world.renderMetadata?.inkControls;
+  const hasPaintedInk = paintedInk || useSdf && world.renderSdfs?.some(source=>
+    [...source.rows.keys()].some(owner=>owner.mat.surfaceState?.hasInkControls));
   const emissive = EmissiveFinishes.bind(EmissiveFinishes.prepare(
     o.emissiveFinishes ?? world.emissiveFinishes, world.pal), world);
   const effects = styled ? ArtEffects.prepare(o.artEffects ?? look.effects, world.pal) : null;
@@ -536,7 +585,7 @@ function renderFrame(world, o, preparedPalettes) {
   const captureHybridDepth = typeof o.hybridDepthFrame === 'function' && !probeView &&
     !o[matteScope] && o[subjectFocusPass] !== false && (!o.samples || o[nativePartMotion]);
   if (captureHybridDepth) passSelection.add('depth');
-  if (captureStages) passSelection.add('splatId');
+  if (captureStages || captureBasePaint) passSelection.add('splatId');
   const readabilitySelectors = !o.samples && !o.captureCoverage && o.readabilitySelectors;
   if (readabilitySelectors) passSelection.add('splatId');
   if (clusters) for (const channel of ['splatId', 'protected', 'emission', 'paletteOwner']) passSelection.add(channel);
@@ -560,6 +609,12 @@ function renderFrame(world, o, preparedPalettes) {
   if (ink?.all.some(style => style.crease?.cosine !== undefined)) passSelection.add('geometricNormal');
   if (ink?.scoped.concat(ink.shotScoped).some(row => row.select.part !== undefined)) passSelection.add('partId');
   if (ink?.needsLight) passSelection.add('inkShadow');
+  if (hasPaintedInk && ink) {
+    passSelection.add('outlineWeight');
+    if (ink.hatching) passSelection.add('hatchWeight');
+    if (ink.needsLight && o.shadowBandPaint !== false) passSelection.add('shadowBandBias');
+  }
+  if (hasPaintedInk && styled && !ink && (world.outline || look.lines)) passSelection.add('outlineWeight');
   if (passSelection.has('inkShadow')) for (const channel of ['splatId', 'position', 'normal']) passSelection.add(channel);
   if (effectPaletteSettings) {
     for (const channel of ['coverage', 'depth']) passSelection.add(channel);
@@ -621,7 +676,9 @@ function renderFrame(world, o, preparedPalettes) {
         ...(frame.alpha && {alpha:frame.alpha.slice()}) };
     }
     if (captureQuantization && legacyLook) capture(beforePalette, 'legacy');
-    if (ink) frame = ArtInk.apply(frame, passes, ink, world.pal, fog, { world, time:t, depthOffset, inspect:paletteTrace });
+    if (ink) frame = ArtInk.apply(frame, passes, ink, world.pal, fog, {
+      world, time:t, depthOffset, inspect:paletteTrace, paintShadowBands:o.shadowBandPaint !== false
+    });
     if (effects) frame = ArtEffects.apply(frame, passes, effects, t, {
       history: o.artHistory, world: o[reconstructionSource] ?? world, palette: world.pal, motionReference: frame.motionReference,
       haloSource: passes.scopedEmission && (p => emissive.profiles[passes.scopedEmission.slots[p]-1]?.glow === undefined)
@@ -727,7 +784,7 @@ function renderFrame(world, o, preparedPalettes) {
       else frame = applyCorrection(frame);
     }
     if (captureQuantization && !legacyLook) capture(graded ?? (unclustered ?? frame.rgb).slice(), 'frame');
-    if (captureStages) {
+    if (paintStage && (captureStages || captureBasePaint)) {
       const {w,h,alpha}=frame, base={w,h,rgb:new Uint8Array(w*h*3),alpha:new Uint8Array(w*h)};
       for (let y=0;y<h;y++) for (let x=0;x<w;x++) {
         const p=y*w+x, packed=paintStage[(h-1-y)*w+x]-1;
@@ -737,7 +794,8 @@ function renderFrame(world, o, preparedPalettes) {
         base.rgb[p*3+2]=packed&255;
         base.alpha[p]=255;
       }
-      frame.colorStages={base,lit:{w,h,rgb:litStage,alpha:legacyLook ? legacyAlpha : alpha},
+      if (captureBasePaint) frame.basePaint=base;
+      if (captureStages) frame.colorStages={base,lit:{w,h,rgb:litStage,alpha:legacyLook ? legacyAlpha : alpha},
         graded:legacyLook ? null : {w,h,rgb:frameGrade??litStage,alpha},
         final:{w,h,rgb:frame.rgb.slice(),alpha}};
     }
@@ -776,9 +834,12 @@ function renderFrame(world, o, preparedPalettes) {
     }
     if (o.captureScenePalette) frame.scenePalette = legacyLook && !tone ? basePalette : null;
     if (!o.captureMotion && !o.capturePartMotion && !o.captureStrandMotion && !o.captureSurfaceMotion) delete frame.motionReference;
+    if (capturePaintFinish && passes?.paintFinish) frame.paintFinish = passes.paintFinish;
+    if (o.captureMeshTint===true && passes?.meshTintInspection) frame.meshTintInspection=passes.meshTintInspection;
     if (requestedPasses.length) frame.passes = ArtPasses.subset(requestedPasses.includes('inkMask') ?
       { w:frame.w, h:frame.h, ...passes, inkMask:frame.inkMask ?? new Uint8Array(frame.w*frame.h) } : passes,
       requestedPasses);
+    if (directionalUV) frame.directionalUV = directionalUV;
     if (readabilitySelectors && frame.readabilityMask) o.captureReadabilityFrame?.(frame);
     return frame;
   };
@@ -840,8 +901,11 @@ function renderFrame(world, o, preparedPalettes) {
     PalettePixel.create(o.palettePixel,W,H) : undefined;
   if (paletteTrace && legacyLook) paletteTrace.colors = tone?.palette ?? evaluatedPalette ??
     (grade ? PixelLook.gradePalette(grade) : world.pal);
+  const shotCamera = () => ({ target:Array.from(T), yaw,pitch,distance:dist,lensScale,orthographic:ortho,
+    ...(fov !== FOV && { fov }) });
+  const shotSkyTime = () => ArtDirection.time(direction,o.skyTime ?? sceneTime,'environment');
   if (!o.samples && !o.captureCoverage) o.shotFrame?.({
-    time:sceneTime, skyTime:ArtDirection.time(direction,o.skyTime ?? sceneTime,'environment'), camera:{ target:Array.from(T), yaw, pitch, distance:dist, lensScale, orthographic:ortho, ...(fov !== FOV && { fov }) },
+    time:sceneTime, skyTime:shotSkyTime(), camera:shotCamera(),
     art:{ width:W, height:H, pixelSize:px }
   });
   const historyFrames = effects?.smear && o.artHistory ? o.artHistory.previous(t, W, H, o[reconstructionSource] ?? world) : [];
@@ -854,7 +918,11 @@ function renderFrame(world, o, preparedPalettes) {
   const captureSurfaceMotion=partView&&(!!o.captureSurfaceMotion||ArtPasses.needsSurfaceMotion(requestedPasses));
   const surfaceReset=o.resetRenderHistory||o.resetSurfaceMotion;
   if (partView&&!captureSurfaceMotion&&surfaceReset) o.surfaceMotionHistory?.clear();
-  const captureTexturedSurface=Boolean(deepPlan)||captureSurfaceMotion||temporal||filterSettings?.varied||['objectId','materialId','objectPosition','surfaceUV','surfaceUVValid',
+  const pixelSelection = o.pixelSelection && !o.reflectionPlane && !probeView ? PixelSelectionScope.create(world,W,H,o.pixelSelection) : null;
+  const isolate = pixelSelection?.filter;
+  const captureSourceSurface = passSelection.has('sourceSurface') && !o.reflectionPlane && !probeView;
+  const captureMeshTint = o.captureMeshTint===true && !o.reflectionPlane && !probeView;
+  const captureTexturedSurface=!!pixelSelection||captureSourceSurface||Boolean(deepPlan)||captureSurfaceMotion||temporal||filterSettings?.varied||['objectId','materialId','objectPosition','surfaceUV','surfaceUVValid',
     'surfaceKind','partId'].some(channel=>passSelection.has(channel));
   const captureStrandMotion = partView && (!!o.captureStrandMotion || ArtPasses.needsStrandMotion(requestedPasses));
   const strandReset = o.resetRenderHistory || o.resetStrandMotion;
@@ -933,6 +1001,8 @@ function renderFrame(world, o, preparedPalettes) {
       native.motionReference && { motionReference: native.motionReference },
       native.strandPixel && { strandPixel: native.strandPixel },
       native.pixelFragments && { pixelFragments:native.pixelFragments },
+      native.pixelSelection && { pixelSelection:native.pixelSelection },
+      native.pixelSourceTracking && { pixelSourceTracking:native.pixelSourceTracking },
       native.deep && { deep: native.deep },
       native.objectMattes && { objectMattes:native.objectMattes },
       native.silhouetteMask && { silhouetteMask:native.silhouetteMask },
@@ -946,7 +1016,9 @@ function renderFrame(world, o, preparedPalettes) {
   }
   const fragmentTrace = o.inspectFragmentPixel && (!o.samples || o.worked) && !o.reflectionPlane && !probeView
     ? PixelFragments.capture(world,o.inspectFragmentPixel,W,H) : null;
-  const paintStage = o.captureColorStages===true && !o.raw && !o.captureCoverage &&
+  const splatReview = o[SplatDiagnostics.scope] && (!o.samples || o.worked) && !o.reflectionPlane && !probeView
+    ? o[SplatDiagnostics.scope](world,W,H) : null;
+  const paintStage = (o.captureBasePaint===true || o.captureColorStages===true && !o.raw) && !o.captureCoverage &&
     (!o.samples || o.worked) && o[subjectFocusPass]!==false ? new Uint32Array(W*H) : undefined;
   function baseReference(i) {
     const packed = world.materialAlbedo?.[i];
@@ -978,7 +1050,9 @@ function renderFrame(world, o, preparedPalettes) {
   if(!o.reflectionPlane&&!probeView)o.cameraFrame?.({time:camera.time,pose:CameraLens.fromView(V),motion:camera.motion});
   if (!o.reflectionPlane && !probeView) o[captureCamera]?.({width: W, height: H, view: V, tangent: ortho ? oh : tangent, aspect: asp, ortho,
     clipNear: near, clipFar: 400, distance: eyeD, setback: eyeD - dist, depthRange: [eyeD - R, eyeD + R],
-    eye: [-(V[0]*V[12]+V[1]*V[13]+V[2]*V[14]), -(V[4]*V[12]+V[5]*V[13]+V[6]*V[14]), -(V[8]*V[12]+V[9]*V[13]+V[10]*V[14])]});
+    eye: [-(V[0]*V[12]+V[1]*V[13]+V[2]*V[14]), -(V[4]*V[12]+V[5]*V[13]+V[6]*V[14]), -(V[8]*V[12]+V[9]*V[13]+V[10]*V[14])]}, {
+    camera:shotCamera(),focal,fov,frame:{ time:sceneTime,poseTime:t,cameraTime:camera.time,skyTime:shotSkyTime() }
+  });
   const hex = i => {
       const h = world.pal[i];
       return [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
@@ -992,18 +1066,28 @@ function renderFrame(world, o, preparedPalettes) {
     -(V[4] * V[12] + V[5] * V[13] + V[6] * V[14]),
     -(V[8] * V[12] + V[9] * V[13] + V[10] * V[14])
   ];
+  const pbrView = ortho ? [V[2], V[6], V[10]] : null;
+  const pbrTargets = pbr && PbrMaterials.splatBindings(world, pbr);
+  const pbrFrames = pbr && sampleFrames(world, t);
+  const pbrRest = pbr?.hasBands && new Map();
+  function pbrRestPosition(id,i,position) {
+    if (!pbr.materials[id-1]?.readBand) return position;
+    if (!pbrRest.has(i)) pbrRest.set(i,PbrMaterials.restTransform(world,i,pbrFrames(i)));
+    return PbrMaterials.restPoint(pbrRest.get(i),position);
+  }
+  const pbrMatrices = pbr && require('../index.js').load().KIT.M;
   const nominalEye = ortho ? eye.map((value, i) => value - depthOffset * V[2 + i * 4]) : eye;
   const spriteLOD = world.spriteReconstruction && require('../index.js').load().KIT.sprite.reconstruction;
   const spritePlan = spriteLOD && spriteLOD.resolve(world, {
     eye, back:[V[2],V[6],V[10]], ortho, focal:focal/(o.artGridScale||1),
     setback:depthOffset, time:t, mode:o.spriteReconstruction, impostorBlend:o.impostorBlend,
-    atlasTime:shutterRows?.atlasTime
+    atlasTime:shutterRows?.atlasTime, retainGeometry:SplatFit.editedSubjects(world,fitted), protectedLOD:o.protectedLOD
   });
   const spriteAtlases = AtlasSprites.placements(world.spriteAtlases, o.spriteAtlases);
   const reconstructed = spritePlan?.rows.length ? new Map(spritePlan.rows.map(row => [row.placement,row])) : null;
   if (reconstructed) spriteAtlases.push(...reconstructed.keys());
   const geometryMask = spritePlan?.mask;
-  if (spriteLOD && !reflectionPlane && !probeView) o.spriteReconstructionFrame?.(spritePlan ?? { geometryRows:world.count, states:[] });
+  if (spriteLOD && !reflectionPlane && !probeView && (!o.samples || o.worked)) o.spriteReconstructionFrame?.(spritePlan ?? { geometryRows:world.count, states:[] });
   const deep = DeepComposite.capture(W, H, deepPlan, world.renderMetadata, o[deepReflection], spriteAtlases,
     deepPlan && {view:Array.from(V), focal, ortho, setback:depthOffset});
   const mattes = ObjectMattes.capture(W,H,o[matteScope],world.renderMetadata);
@@ -1103,7 +1187,7 @@ function renderFrame(world, o, preparedPalettes) {
     previous:o.motionFrom?.strandMotion ?? o.strandMotionHistory?.previous()
   });
   const art = createArtPasses([...passSelection].filter(name => name !== 'target' && name !== 'mask' && name !== 'paletteOwner' && name !== 'inkShadow' &&
-    !ArtPasses.environment.includes(name) && !ArtPasses.strands.includes(name) && !ArtPasses.proxies.includes(name)), W, H, trackGlow && emissive?.slots, partCapture, surfaceCapture, temporal);
+    !ArtPasses.environment.includes(name) && !ArtPasses.strands.includes(name) && !ArtPasses.proxies.includes(name)), W, H, trackGlow && emissive?.slots, partCapture, surfaceCapture, temporal, captureMeshTint);
   const environmentPasses = createEnvironmentPasses(passSelection, W, H, world);
   const skyPass = environmentPasses?.passes.sky, fogPass = environmentPasses?.passes.fogTransmittance;
   const reflectPass = environmentPasses?.passes.reflections;
@@ -1129,22 +1213,28 @@ function renderFrame(world, o, preparedPalettes) {
     }, report).filter(Boolean);
     if (active.length) spriteSurfaces = [spriteSurfaces, ...active];
   }
-  const proxies = SceneMeshes.proxyPlan(world,o.splatDepthProxies,o.splatProxyTolerance);
+  const proxies = SceneMeshes.proxyPlan(world,o.splatDepthProxies,o.splatProxyTolerance,brickFrames.flatMap(row=>row.assets.depthProxies));
   const proxyDepth = proxies && SurfaceRaster.rasterize(proxies.meshes.map(mesh=>mesh.layer), {
-    V,W,H,focal,ortho,near,far:camera.clipFar,clip:geometryClip,depthOnly:true
+    V,W,H,focal,ortho,near,far:camera.clipFar,clip:geometryClip,allow:isolate?.matches,depthOnly:true
   });
   const proxyRejected = passSelection.has('proxyRejected') && new Uint32Array(W*H);
   const proxyRemoved = passSelection.has('proxyRemovedCoverage') && new Float32Array(W*H);
   const proxyDepthPass = passSelection.has('proxyDepth');
   const reliefGrid=o.artGridScale || 1;
   const reliefMeshes=world.reliefLOD!==undefined ? require('../index.js').load().KIT.procedural.lod.relief.frame(world,o,{
-    view:V,width:W/reliefGrid,height:H/reliefGrid,focal:focal/reliefGrid,ortho:Boolean(ortho),near,far:camera.clipFar
+    view:V,width:W/reliefGrid,height:H/reliefGrid,focal:focal/reliefGrid,ortho:Boolean(ortho),near,far:camera.clipFar,setback:camera.setback
   },!reflectionPlane&&!probeView&&(!o.samples||o.worked)?o.reliefLODFrame:undefined) : [];
-  const meshLayers = SceneMeshes.layers(world,o.meshes,reliefMeshes);
+  const meshLayers = SceneMeshes.layers(world,o.meshes,reliefMeshes,o.scanPaint);
   const brickLayers=brickFrames.length ? brickAPI.layers(brickFrames) : [];
-  const decals = o.surfaceDecals !== false && world.surfaceDecals?.sample(sceneTime,o).layers;
+  const sampledDecals=o.surfaceDecals!==false && world.surfaceDecals?.sample(sceneTime,o);
+  const decals=sampledDecals?.layers;
   const surfaceLayers = meshLayers.length || brickLayers.length || decals?.length ?
     [spriteSurfaces].flat().concat(meshLayers,brickLayers,decals || []) : spriteSurfaces;
+  if(pbr) pbr.shadows=PbrMaterials.shadows.prepare(pbr,world,pbrFrames,{
+    layers:[surfaceLayers],enabled:o.pbrShadows!==false,curveMode:curves?'curves':'splats',shadowArt:o.shadowArt,footprint:shadowFootprint,
+    surfaceOptions:{time:t,interfaceTime:o.interfaceTime,enabled:o.cutoutShadows!==false,shadowShells:o.shadowShells,
+      surfaces:o.spriteSurfaces===false?false:spriteSurfaces,sprites:spriteAtlases,atlasMode:o.spriteAtlasMode}
+  });
   const simulationLayers=o.simulationMaterialLayers===false ? undefined : SimulationMaterialLayers.frame(
     [surfaceLayers].flat(),{time:sceneTime,session:lookInputs||undefined,
       query:()=>world.lookSnapshot?.query??world.surfaceEffects?.query??require('../index.js').load().KIT.world.query.fromScene(world,sceneTime),
@@ -1155,23 +1245,48 @@ function renderFrame(world, o, preparedPalettes) {
   const localProjection=reflectionPlane || probeView || o.captureCoverage ? null :
     Multiprojection.frame(Multiprojection.prepare(o.multiprojection ?? look.multiprojection),surfaceLayers,
       {V,ortho,near,w:W,h:H,focal,time:t});
-  const surfaceFragments = SurfaceRaster.rasterize(surfaceLayers, { V, W, H, focal, ortho, near,simulationLayers,
-      far:camera.clipFar, clip: geometryClip,multiprojection:localProjection,
-      paletteSampling: o.paletteSampling, semanticMipmaps:o.semanticMipmaps, surfaceNormals: o.surfaceNormals, artScale: o.artGridScale || 1,
-      capture:captureTexturedSurface, motion:!!temporal||captureSurfaceMotion, meshMask:geometryMask?.meshCodes, spriteLOD,
-      captureFogOwners,
+  const decalProbe=boundaryView && o.decalDepthProbe;
+  if (decalProbe) {
+    const layer=decals?.find(row=>row.surfaceDecalId===decalProbe.id);
+    const depth=new Float32Array(W*H).fill(Infinity);
+    for (const {p,z} of SurfaceRaster.rasterize(layer,{V,W,H,focal,ortho,near,far:camera.clipFar,
+      clip:geometryClip,multiprojection:localProjection,surfaceNormals:false}))
+      depth[(H-1-Math.floor(p/W))*W+p%W]=z;
+    decalProbe.capture({w:W,h:H,depth,projection:sampledDecals?.report?.find(row=>row.id===decalProbe.id)});
+  }
+  const trackMeshes = isolate && o.trackPixelSources ? new Map() : null;
+  const trackFields = trackMeshes && new Map();
+  const materialReview=boundaryView && o.materialCoverageReview;
+  const surfaceOptions={V,W,H,focal,ortho,near,far:camera.clipFar,simulationLayers,
+    clip:geometryClip,multiprojection:localProjection,
+    paletteSampling:o.paletteSampling,semanticMipmaps:o.semanticMipmaps,artScale:o.artGridScale||1,
+    allow:isolate?.matches,meshMask:geometryMask?.meshCodes,spriteLOD,
+    omit:useSdf && sdfBrickFrames.length ? (object,material,point)=>sdfBrickObjects.has(object) && sdfSettings.allows({object,entity:object,material},point) : undefined};
+  if (materialReview) {
+    materialReview.begin(W,H,(targetOnly,footprint)=>SurfaceRaster.rasterize(surfaceLayers,
+      {...surfaceOptions,reviewTarget:materialReview.target,targetOnly,footprint,surfaceNormals:false}));
+  }
+  const surfaceFragments = SurfaceRaster.rasterize(surfaceLayers, { ...surfaceOptions,
+      pbr,paintIndex:fragmentTrace?.pixel,captureMeshTint,reviewTarget:materialReview?.target,
+      captureRestNormal:passSelection.has('sourceRestNormal'),trackMesh:trackMeshes && ((source,triangle,project)=>trackMeshes.set(PixelSourceTracking.meshKey(source,triangle),project)),
+      surfaceNormals:o.surfaceNormals,capture:captureTexturedSurface,sourceBinding:captureSourceSurface,
+      motion:!!temporal||captureSurfaceMotion,captureFogOwners,
       lightingTargets:artLighting || o.bounceProbes!==false &&
-        (o.bounceProbes===true?world.bounceProbes:o.bounceProbes??world.bounceProbes)?.geometry,
-      omit:useSdf && brickFrames.length ? (object,material,point)=>sdfSettings.allows({object,entity:object,material},point) : undefined });
+        (o.bounceProbes===true?world.bounceProbes:o.bounceProbes??world.bounceProbes)?.geometry });
   const localProjectionHits=surfaceFragments.some(sample=>sample.localProjection) && new Uint8Array(W*H);
   if (localProjectionHits) for (const sample of surfaceFragments) if (sample.localProjection) localProjectionHits[sample.p]=1;
   const sdf = useSdf ? SdfRaster.rasterize(world,d,sdfSettings,{w:W,h:H,rayAt,near,clip:geometryClip,
-    editable:brickFrames,visible:geometryMask ? (row,x,y)=>spriteLOD.geometry(geometryMask.codes[row],x,y) : undefined}) : null;
+    editable:sdfBrickFrames,sourceBinding:captureSourceSurface || !!pixelSelection,allow:isolate?.matches,coverage:fittedCoverage,
+    capturePaintFinish,
+    overrideRows:sdfOverrides.length ? sdfOverrides : undefined,
+    captureRestNormal:passSelection.has('sourceRestNormal'),trackSdf:trackFields && ((field,point)=>trackFields.set(JSON.stringify(field),point)),
+    visible:geometryMask ? (row,x,y)=>spriteLOD.geometry(geometryMask.codes[row],x,y) : undefined}) : null;
   for (const sample of sdf?.samples ?? []) surfaceFragments.push(sample);
-  const emitterHits = areaLights.length && AreaRaster.rasterize(areaLights, { w:W, h:H, rayAt, near, capture:!!(reflectionPlane || probeView), clip:geometryClip });
+  const emitterHits = (!isolate || pixelSelection?.review && o.reviewEmitters !== false) && areaLights.length && AreaRaster.rasterize(areaLights, { w:W, h:H, rayAt, near, capture:!!(reflectionPlane || probeView), clip:geometryClip });
   if (emitterHits) for (const hit of emitterHits) if (hit) surfaceFragments.push(hit);
   const surfaceDepth=surfaceFragments.length?new Float32Array(W*H).fill(Infinity):null;
-  for (const sample of surfaceFragments) if (selectiveEnabled ? sample.alpha >= 1 && !sample.effect : !deep || sample.alpha >= 1)
+  for (const sample of surfaceFragments) if (sample.tilesetMaterial?.alphaMode === 'blend' ? sample.alpha>=1 :
+    selectiveEnabled ? sample.alpha >= 1 && !sample.effect : !deep || sample.alpha >= 1)
     surfaceDepth[sample.p] = Math.min(surfaceDepth[sample.p], sample.z);
   const sprites=AtlasRaster.rasterize(spriteAtlases,{
     eye,V,W,H,focal,ortho,near,rayAt,time:t,interfaceTime:o.interfaceTime,override:o.spriteAtlasMode,sun,
@@ -1179,8 +1294,8 @@ function renderFrame(world, o, preparedPalettes) {
     objectDither: anchorSpaces.has('object'), shutterTime: shutterRows?.atlasTime,
     subject: pictureFocus ? target=>focusedRule(target,protection?.match(target)) : protection?.match,
     visibility:(position)=>(cloudShadow?.(...position)??1)*(exposure?.light?.(...position)??1),
-    clip:geometryClip, captureIds:Boolean(deep || captureFogOwners || passSelection.has('objectId') || passSelection.has('materialId')),
-    captureUV:passSelection.has('surfaceUV') || passSelection.has('surfaceUVValid'), artScale:o.artGridScale || 1,
+    clip:geometryClip, allow:isolate?.matches, captureIds:Boolean(pixelSelection || deep || captureFogOwners || passSelection.has('objectId') || passSelection.has('materialId')),
+    sourceBinding:captureSourceSurface,captureUV:passSelection.has('surfaceUV') || passSelection.has('surfaceUVValid'), artScale:o.artGridScale || 1,
     budgets:!reflectionPlane && !probeView && (o.spriteAtlasBudgets === true ? world.spriteAtlasBudgets :
       o.spriteAtlasBudgets ?? world.spriteAtlasBudgets),
     budgetTime:o.interfaceTime ?? sceneTime,
@@ -1241,14 +1356,15 @@ function renderFrame(world, o, preparedPalettes) {
     ...depthBands.filter(band=>band.density>0).map(band=>band.depth[1]+depthOffset));
   const volumeLighting = o.volumeLighting ?? world.volumeLighting ?? (areaLights.length?{}:undefined);
   let localLighting;
-  const cutoutsForLight = areaLights.length || volumeLighting ? ShadowCutouts.prepare(world, {
+  const paintedSpills = o.areaLights !== false && world.renderMetadata?.paintSpills;
+  const cutoutsForLight = areaLights.length || volumeLighting || paintedSpills?.length ? ShadowCutouts.prepare(world, {
     time: t, interfaceTime: o.interfaceTime, enabled: o.cutoutShadows !== false, shadowShells: o.shadowShells,
     surfaces: o.spriteSurfaces === false ? false : spriteSurfaces,
     sprites: spriteAtlases, atlasMode: o.spriteAtlasMode
   }) : [];
   const cutoutShadow = cutoutsForLight.length ? (origin, direction, stop) =>
     ShadowCutouts.occludes(cutoutsForLight, origin, direction, stop) : undefined;
-  const lightCasters=areaLights.some(l=>l.shadows)?AreaLights.staticSources(world,d):[];
+  const lightCasters=areaLights.some(l=>l.shadows)?AreaLights.staticSources(world,d,undefined,brickCasters):[];
   const volumeSource=volumeLighting&&!volumeLighting.shadow&&lightCasters.length?{...volumeLighting,shadow:(x,y,z,direction,distance)=>AreaLights.occludes(lightCasters,[x,y,z],direction,distance)}:volumeLighting;
   const prepareVolumeLight = () => volumeSource ? (localLighting ??= SceneOptics.lighting(volumeSource, world.pal,
     { time: t, localLights: o.volumeLocalLights, localShadows: o.volumeLocalShadows, celestialSun: celestial?.sun,
@@ -1348,8 +1464,8 @@ function renderFrame(world, o, preparedPalettes) {
       bg,counters) : null;
   let live, transmissionOccluder;
   function transmissionOccluded(point, direction, distance, bias) {
-    if (!world.renderSdfs?.length || distance <= bias) return false;
-    if (transmissionOccluder === undefined) transmissionOccluder = AreaRaster.sceneOccluder(world, d, AL);
+    if (distance<=bias || !(world.renderSdfs?.length || brickCasters.length || world.brickSnapshot?.assets?.shadow)) return false;
+    if (transmissionOccluder === undefined) transmissionOccluder = AreaRaster.sceneOccluder(world, d, occluderAlpha, brickCasters);
     return transmissionOccluder?.(point.map((value, axis) => value + direction[axis] * bias), direction, distance - bias);
   }
   const sunGains = sun && [0, 0, 0];
@@ -1482,7 +1598,7 @@ function renderFrame(world, o, preparedPalettes) {
       al = d[q + 3],
       sc = 1;
     const footprintScale=fitted?.[i];
-    if (footprintScale===0) continue;
+    if (footprintScale===0 || fittedCoverage?.[i]===0) continue;
     const kraw = Math.round(d[q + 11]),
       kind = kraw % 16,
       ph = d[q + 12],
@@ -1629,7 +1745,14 @@ function renderFrame(world, o, preparedPalettes) {
     return CurveSplat.prepare(replacement?.data ?? d, replacement ? 0 : i * 16, position, replacement ? 1 : SC[i], opacity, camera, clips, window,
       forShadow ? undefined : curveWidthAt?.(i), pattern, !forShadow && strandTrace);
   }
-  const spillLights = o.areaLights === false ? [] : EmissiveFinishes.spillLights(emissive, { x:X, y:Y, z:Z, alpha:AL });
+  const fitAlpha = (alpha,row)=>fittedCoverage?.[row]<1 ? Math.min(1,alpha)*fittedCoverage[row] : alpha;
+  const occluderAlpha = fittedCoverage ? AL.map(fitAlpha) : AL;
+  const spillPose = { x:X, y:Y, z:Z, alpha:AL };
+  const spillLights = o.areaLights === false ? [] : EmissiveFinishes.spillLights(emissive, spillPose);
+  if (paintedSpills?.length) {
+    const frames = sampleFrames(world, t);
+    spillLights.push(...PaintFinish.spillLights(paintedSpills, spillPose, i => frames(i).normal));
+  }
   const probes = ProbeLighting.create(world, o.bounceProbes, baseSky, sun, o[reconstructionSource], {
     time: t, emissiveTime: motion.emissive, lights: [...areaLights, ...spillLights], dynamic: o.dynamicBounce,
     bounceScale:shotLighting?.bounceScale, lighting:artLighting, spill:spillLights
@@ -1659,21 +1782,24 @@ function renderFrame(world, o, preparedPalettes) {
       const opacity=optics ? (2-optics)*Math.min(1,active/d[i*16+3]) : active;
       if (opacity>0) return prepareCurve(i,camera,carrier,true,undefined,opacity);
     } : undefined;
-    live = LiveSun.create(sun, world, { x: X, y: Y, z: Z, alpha: AL, scale: SC }, normalAt, cloudShadow, exposure?.light,
+    live = LiveSun.create(sun, world, { x: X, y: Y, z: Z, alpha: occluderAlpha, scale: SC }, normalAt, cloudShadow, exposure?.light,
       { shadowArt: o.shadowArt, footprint: shadowFootprint, curveAt, curveData:d, artLighting, traced,
+        paintShadowBands:o.shadowBandPaint !== false,
         curveProxyAt:shadowProxies?.size ? (i,camera,opacity)=>prepareCurve(i,camera,world,true,undefined,opacity) : undefined,
         curveStats:counters && !reflectionPlane && !probeView ? stats=>{counters.strandShadows=stats;} : undefined,
         probes: probes && ((i,x,y,z,n) => n && probeReceiver(i) ? probes.sample([x,y,z],n) : null) });
   }
-  const contact = contactSettings && ContactDepth.create(contactSettings, world, d, { x:X, y:Y, z:Z, alpha:AL, scale:SC },
+  const contact = contactSettings && ContactDepth.create(contactSettings, world, d, { x:X, y:Y, z:Z, alpha:occluderAlpha, scale:SC },
     sampleFrames(world, t), coverageMode, rayAt, surface?.reveals);
   const optical = world.opticalSplats && OpticalMaterials.frame(world, { view: V, eye, ortho },
     sampleFrames(world, t), { x: X, y: Y, z: Z });
   const spotLighting = Array.isArray(volumeLighting?.spots) && volumeLighting.spots.some(light => light?.surfaceIntensity !== undefined)
     ? prepareVolumeLight() : undefined;
   const scanFrame = SemanticMipmaps.scanFrame(o.scanDaylight,o.scanAppearance);
-  const directLight = AreaRaster.createLighting(areaLights,world,d,AL,
-      { spots:spotLighting?.surfaceSpots, shadow:spotLighting?.shadow, cutoutShadow, shot:shotLighting, art:artLighting, spill:spillLights });
+  const scanSplatView=scanFrame.appearance && world.gaussianHarmonics?.degree && world.gaussianAppearanceDelta &&
+    {eye,back:[V[2],V[6],V[10]],ortho};
+  const directLight = AreaRaster.createLighting(areaLights,world,d,occluderAlpha,
+      { spots:spotLighting?.surfaceSpots, shadow:spotLighting?.shadow, cutoutShadow, shot:shotLighting, art:artLighting, spill:spillLights, derived:brickCasters });
   const diffuseFrames = (directLight || probes) && sampleFrames(world,t), diffuseNormals = [];
   function diffuseNormal(i) {
     return diffuseNormals[i] ?? (diffuseNormals[i] = receivesDiffuse(i) && diffuseFrames(i).normal || false);
@@ -1690,7 +1816,8 @@ function renderFrame(world, o, preparedPalettes) {
   const strandLod = useCurveLod && !reflectionPlane && !probeView && !cutaway &&
     StrandLod.coverageFrame(world,curveCamera,{data:d,positionAt:i=>[X[i],Y[i],Z[i]],alphaAt:i=>AL[i],scaleAt:i=>SC[i],
       keep:i=>(!qualityRows || qualityRows.keep[i]) && !spriteLOD?.hidden(geometryMask?.codes[i]),
-      partitionAt:geometryMask && (i=>geometryMask.codes[i]),
+      partitionAt:geometryMask && (i=>geometryMask.codes[i]), protectedLOD:o.protectedLOD,
+      report:!o.samples || o.worked ? o.strandLODFrame : undefined,
       forbidden:i=>curveWidthAt?.(i) || optical?.[i*OpticalMaterials.STRIDE+3] });
   if (strandLod) {
     for (const [row,opacity] of strandLod.opacity) AL[row]=opacity;
@@ -1755,7 +1882,7 @@ function renderFrame(world, o, preparedPalettes) {
     const { depthTolerance: tolerance } = transparency;
     const depthAt = i => depth[i];
     const back = world.back?.length ? new Set(world.back) : null;
-    const transparentAt = i => SplatOrder.isTransparent(d, i, AL[i], optical?.[i * OpticalMaterials.STRIDE + 3], back);
+    const transparentAt = i => SplatOrder.isTransparent(d, i, fitAlpha(AL[i],i), optical?.[i * OpticalMaterials.STRIDE + 3], back);
     // Keep atlas sprites as depth barriers in the center-order path.
     let spriteSpans;
     if (sprites.length) {
@@ -1846,10 +1973,15 @@ function renderFrame(world, o, preparedPalettes) {
         : null;
   if(PIX){
     let copy=false;
-    for(let i=0;i<baseCount;i++)if(Math.round(d[i*16+11])&32768){if(!copy){PIX=PIX.slice();copy=true;}PIX[i*8]=0;}
+    for(let i=0;i<baseCount;i++){
+      if ((Math.round(d[i*16+11])&32768) || PIX[i*8] && pbrTargets && pbrTargets(i)) {
+        if(!copy){PIX=PIX.slice();copy=true;}
+        PIX[i*8]=0;
+      }
+    }
   }
   const win = PIX ? new Int32Array(W * H).fill(-1) : null;
-  const footprintPlan = (o.splatFootprints ?? world.look?.splatFootprints) === false ? null : SplatFootprints.plan(world);
+  const footprintPlan = footprintsEnabled ? SplatFootprints.plan(world) : null;
   const engraved=o.engraving!==false&&world.engraving?Engraving.validate(world):null;
   if(PIX&&engraved){PIX=PIX.slice();for(let i=0;i<engraved.indices.length;i++)if(engraved.indices[i])PIX[i*8]=0;}
   const materialStyles = o.raw ? null : world.materialPixelStyles;
@@ -1941,6 +2073,7 @@ function renderFrame(world, o, preparedPalettes) {
   function composite(p, i, z, dn, a, pr, pg, pb, wd, emits, highlight, paletteId, detailParticle, projected, coat, glass, mark,
     opticalDepth = z, sprite, haze = 0, rule, reflected, filteredEdge = false, refraction = 1, sectionEdge = false, claim, baseColor, surfaceMatte, emissionTint, strandHit) {
     if (surfaceDepth && (!sprite?.surface || sdf) && opticalDepth > surfaceDepth[p]+1e-5) {
+      if (!sprite) splatReview?.cull(p,i);
       if (mattes?.projectHidden) mattes.projectHidden(p, i, sprite, a);
       return;
     }
@@ -1953,8 +2086,10 @@ function renderFrame(world, o, preparedPalettes) {
       if (fallingCoverage) fallingCoverage[p] = (kind === 2 || kind === 15 ? a : 0)+fallingCoverage[p]*(1-a);
     }
     const p3 = p * 3, ia = 1 - a;
+    if (materialReview) materialReview.fragment(p,a,sprite?.coverageTarget);
     if (strandTrace) strandTrace.fragment(p, a, opticalDepth, strandHit);
     if (fragmentTrace?.pixel === p) fragmentTrace.add(i,opticalDepth,a,sprite,glass,sectionEdge);
+    splatReview?.fragment(p,i,opticalDepth,a,sprite);
     if (counters) {
       counters.fragments++;
       if (!wd && a < 1) counters.translucentFragments++;
@@ -1987,7 +2122,8 @@ function renderFrame(world, o, preparedPalettes) {
     col[p3 + 2] = pb * a + col[p3 + 2] * ia;
     if (captured) captured[p] = a + captured[p] * ia;
     if (hazeCoverage) hazeCoverage[p] = haze*a + hazeCoverage[p]*ia;
-    const owned = art?.fragment(p, i, a, wd, z, emits, pr, pg, pb, sprite, emissionTint);
+    pixelSelection?.fragment(p,i,sprite,a,wd,opticalDepth);
+    const owned = art?.fragment(p, i, a, wd, z, emits, pr, pg, pb, sprite, emissionTint,opticalDepth);
     if (owned && paintStage) paintStage[p] = baseColor ?? 0;
     if (owned && paletteCapture) paletteCapture.claim(p,claim?.[0] ?? selectSlot(i,paletteId),claim);
     if (owned && p === paletteTrace?.bottom) paletteTrace.fragment = claim?.[4] ?? [];
@@ -2029,15 +2165,43 @@ function renderFrame(world, o, preparedPalettes) {
   const localTransparency = selectiveEnabled ? LocalTransparency.create(selectiveOptions,W,H,fragmentBudget,opaqueDepth,composite) : null;
   let spriteIndex=0;
   const normalizedDepth=z=>clamp((z-(eyeD-R))/(2*R),0,1);
+  const fitPigment = fitted?.pigment && (row=>{
+    const value=fitted.pigment[row];
+    return value ? RenderStages.unpack(value-1) : undefined;
+  });
+  const emissionEdits = fitted?.emission ?? world.splatBakedEmission;
+  const splatEmission = emissionEdits && new Map();
+  for (const [i,linear] of emissionEdits ?? []) {
+    const display=texelEmissionDisplay(linear.map(n=>Math.min(1,n)));
+    const tint=emissionCurve ? LightingChannels.emission(emissionCurve,display) : display;
+    if (!world.renderMetadata?.muteEmission?.[i] && tint.some(Boolean))
+      splatEmission.set(i,{linear:emissionCurve ? toLinearSrgb(tint) : linear,tint});
+  }
+  function pbrPlaneSamples(x,y,position,normal,shadowNormal,z){
+    if(!pbr.specularSampling)return undefined;
+    const plane=shadowNormal ?? normal;
+    return PbrMaterials.footprint(x,y,artScale,(u,v)=>{
+      const ray=rayAt(u,v);
+      const point=plane?.some(Boolean) ? surfacePoint(ray,plane,...position,z,R) : position;
+      if(geometryClip && !geometryClip(point))return null;
+      return {position:point,normal,shadowNormal,view:ray.direction.map(n=>-n),coverage:1};
+    });
+  }
   function spriteSample(sprite) {
     const {z,alpha,position,protection} = sprite, i = sprite.sdf ? sprite.row.i : -1;
     const rule = i<0 ? protection : subject?.(i);
     const dn=normalizedDepth(z), fogMix=world.fog.max>0&&world.fog.start<1 ?
       targetFog(sstep(world.fog.start,1,dn)*world.fog.max*(exposure?.fog?.(...position)??1),rule) : 0;
-    let scanLight, color=sprite.color, highlight=0, paletteId=spritePalettes.get(sprite.swatches) ?? 0, reflected, claim, stageBase, surfaceMatte;
+    const emitted=splatEmission?.get(i);
+    let scanLight, color=sprite.color, highlight=0, paletteId=spritePalettes.get(sprite.swatches) ?? 0, reflected, claim, surfaceMatte;
+    let stageBase = paintStage && sprite.surface && !sprite.effect && i < 0 ? color : undefined;
     if (i>=0) {
-      const packed=d[i*16+7];
-      color=live?.albedo(i) ?? [(packed&255)/255, (packed>>8&255)/255, (packed>>16)/255];
+      const pbrMaterial = pbrTargets && pbrTargets(i);
+      const paintedFinish = PaintFinish.at(renderMeta?.paintFinish, i);
+      const finishEmission = !renderMeta?.muteEmission?.[i] && PaintFinish.emission(paintedFinish);
+      const packed=sprite.row.baseColor ?? d[i*16+7];
+      color=live?.albedo(i) ?? fitPigment?.(i) ?? [(packed&255)/255, (packed>>8&255)/255, (packed>>16)/255];
+      if (pbrMaterial) color=baseReference(i) ?? color;
       const staged=stages && stages.at(i);
       const sample=(staged?.material || staged?.lit) && (stageMasks ? stageSample(i,position,sprite.p) : undefined);
       const reference = paintStage && baseReference(i);
@@ -2046,17 +2210,20 @@ function renderFrame(world, o, preparedPalettes) {
       if (staged?.material) color=stagedMaterial(i,staged.material,color,sample,paintedAlbedo,
         choices && paletteTrace.forStage(choices));
       stageBase = reference && (paintedAlbedo?.slice() ?? reference);
+      if (sprite.materialTint) color=sprite.materialTint(color);
+      const physicalPigment=pbrMaterial && color;
       if (live?.normal(i)) {
-        live.gains(i,...position,sunGains,sprite.normal);
+        live.gains(i,...position,sunGains,sprite.normal,sprite.inkControls?.[0]);
         color=color.map((v,k)=>v*sunGains[k]);
       }
-      if (directLight?.receives(i) && diffuseNormal(i)) color = directLight(sprite.p, position, sprite.normal, color, undefined, 0, i);
+      if (directLight?.receives(i) && diffuseNormal(i))
+        color = directLight(sprite.p, position, sprite.normal, color, undefined, 0, i, undefined, sprite.inkControls?.[3]);
       if (!live?.normal(i) && probeReceiver(i))
         color = probes.shade(position,shadeNormal(i,sprite.normal),color,undefined,0,probeAlbedo(i));
       if (!live?.normal(i) && traced?.at(i)) color=traced.add(i,color,paintedAlbedo ?? probeAlbedo(i));
       if (surface?.has(i) && !PIX?.[i*8]) {
         const value=surface.shade(i,...position,X[i],Y[i],Z[i],...color,sprite.p%W+.5,Math.floor(sprite.p/W)+.5,
-          undefined,fragmentReflection,paintedAlbedo,stageBase,planarMatte);
+          undefined,fragmentReflection,paintedAlbedo,stageBase,planarMatte,sprite.inkControls);
         if (planarMatte?.some(Boolean)) surfaceMatte = planarMatte.slice();
         color=value.slice(0,3);
         highlight=value[4]; paletteId=value[5];
@@ -2067,6 +2234,17 @@ function renderFrame(world, o, preparedPalettes) {
         const gain = contact.sample(receiver, sprite.p, position, sprite.normal);
         color = color.map(value => value*gain);
       }
+      if (pbrMaterial) {
+        color=PbrMaterials.shade(pbr,pbrMaterial,{
+        color:physicalPigment,position,restPosition:pbrRestPosition(pbrMaterial,i,position),normal:sprite.normal,roughness:world.splatRoughness?.[i],
+        receiveShadow:pbr.shadows?.receives?.(i),
+        highlightSamples:pbrPlaneSamples(sprite.p%W+.5,Math.floor(sprite.p/W)+.5,position,sprite.normal,undefined,z),
+        view:pbrView ?? eye.map((value,k)=>value-position[k]), paintedFinish, finishEmission
+        });
+        if (sprite.normal && directLight?.finishSpill)
+          color = directLight.finishSpill(position, sprite.normal, color, i, sprite.inkControls?.[3]);
+      } else if (paintedFinish) color = PaintFinish.display(paintedFinish, color, finishEmission);
+      if (emitted) color=addLinearTint(color,emitted.linear);
       claim = paletteClaim?.(sprite.p,i,paletteId,color[0],color[1],color[2],choices);
       if (contribution?.applies(i, paletteId)) {
         const anchor = fragmentRule(i);
@@ -2076,7 +2254,7 @@ function renderFrame(world, o, preparedPalettes) {
       }
       if (staged?.lit) color=RenderStages.apply(staged.lit,color,sample,undefined,claim?.[4] && paletteTrace.forStage(claim[4]));
     }
-    if(i<0&&sprite.surface&&!sprite.emission&&sprite.normal){
+    if(i<0&&sprite.surface&&!sprite.emission&&sprite.normal&&sprite.tilesetMaterial?.lighting!=='unlit'){
       const target=sprite.sdf?sprite.row.target:sprite.lightingTarget;
       const directTarget=artLighting ? target : undefined;
       if(directLight?.receives(directTarget)) {
@@ -2090,19 +2268,40 @@ function renderFrame(world, o, preparedPalettes) {
       color=LightingChannels.emission(emissionCurve,color);
       sprite={...sprite,emission:color.some(Boolean)?color:undefined};
     }
-    if(sprite.semantic)color=SemanticMipmaps.shade(color,sprite.normal,sprite.semanticView,sprite.semantic,sprite.semanticRule,
+    if (sprite.tilesetMaterial?.lighting!=='unlit' && sprite.pbrMaterial) {
+      color = PbrMaterials.shade(pbr, sprite.pbrMaterial, {
+        color: sprite.color, position, restPosition:sprite.objectPosition, normal: sprite.normal, tangent: sprite.pbrTangent,
+        shadowNormal:sprite.biasNormal,receiveShadow:sprite.pbrReceives,
+        highlightSamples:pbrPlaneSamples(sprite.p%W+.5,Math.floor(sprite.p/W)+.5,position,sprite.normal,sprite.biasNormal,z),
+        view: pbrView ?? eye.map((value, k) => value - position[k]), roughness: sprite.semantic?.roughness,
+        metalness: sprite.semantic?.metalness, emission: sprite.semantic?.emission
+      });
+      if (sprite.normal && directLight?.finishSpill)
+        color = directLight.finishSpill(position, sprite.normal, color, artLighting ? sprite.lightingTarget : undefined);
+    } else if(sprite.semantic && sprite.tilesetMaterial?.lighting!=='unlit')color=SemanticMipmaps.shade(color,sprite.normal,sprite.semanticView,sprite.semantic,sprite.semanticRule,
       sprite.scan ? {...scanFrame,scan:sprite.scan,position,...scanLight} :
-        sprite.objectTexels ? {sun,...scanLight} : undefined);
-    const texelEmission=art && sprite.objectTexels && sprite.semantic.emission.some(Boolean) ?
-      texelEmissionDisplay(sprite.semantic.emission.map(value=>Math.min(1,value))) : undefined;
+        sprite.objectTexels || sprite.liveLight ? {sun,...scanLight} : undefined);
+    let tileEmission;
+    if (sprite.tilesetMaterial) {
+      const {lighting,emissiveGain}=sprite.tilesetMaterial;
+      const light=sun ?? SpriteSurface.tilesetLight;
+      const diffuse=lighting==='lit' && !sprite.semantic && !sprite.pbrMaterial ?
+        light.ambient+light.intensity*Math.max(0,sprite.normal.reduce((n,v,k)=>n+v*light.direction[k],0)) : 1;
+      if (emissiveGain) tileEmission=toLinearSrgb(sprite.color).map(value=>value*emissiveGain);
+      if (diffuse!==1 || tileEmission) color=texelEmissionDisplay(toLinearSrgb(color).map((value,k)=>
+        clamp(value*diffuse+(tileEmission?.[k]??0),0,1)));
+    }
+    const meshEmission=tileEmission ?? (sprite.objectTexels ? sprite.semantic.emission : undefined);
+    const texelEmission=art && meshEmission?.some(Boolean) ?
+      texelEmissionDisplay(meshEmission.map(value=>Math.min(1,value))) : undefined;
     const ink = cutaway?.edge ? Cutaway.edgeWeight(cutaway.edge,sectionAt(position)) : 0;
     const rgb=color.map((value,c)=>{
       const shaded=value+(fog[c]-value)*fogMix;
       return ink ? shaded+(cutaway.edge.color[c]-shaded)*ink : shaded;
     });
-    return [i,z,dn,alpha,...rgb,!sprite.effect&&alpha>=.5,false,highlight,paletteId,false,false,
+    return [i,z,dn,alpha,...rgb,!sprite.effect&&(sprite.tilesetMaterial?.alphaMode==='blend' ? alpha>=1 : alpha>=.5),Boolean(emitted),highlight,paletteId,false,false,
       Boolean(sprite.effect)||alpha<.5,false,undefined,z,sprite,fogMix,
-      rule,reflected,false,1,ink>0,claim,paintStage && paintColor(stageBase),surfaceMatte,texelEmission];
+      rule,reflected,false,1,ink>0,claim,paintStage && paintColor(stageBase),surfaceMatte,emitted?.tint ?? texelEmission];
   }
   function playSprites(through,queued) {
     while (spriteIndex<sprites.length && sprites[spriteIndex].z>=through) {
@@ -2180,9 +2379,11 @@ function renderFrame(world, o, preparedPalettes) {
       x = coarse?.center[0] ?? X[i],
       y = coarse?.center[1] ?? Y[i],
       z = coarse?.center[2] ?? Z[i];
+    const fitCoverage=fittedCoverage?.[i]??1;
     const opt = i * OpticalMaterials.STRIDE, opticalActive = optical?.[opt + 3];
     if (al <= 0 || (y < -30 && !world.gltfParts) || opticalActive && !optical[opt]) continue;
     if (probeView?.allow && (i >= baseCount || !probeView.allow(i))) continue;
+    if (isolate && !isolate.row(i)) continue;
     if (
       reflectionPlane &&
       (SceneOptics.planeDistance(reflectionPlane, x, y, z) <= reflectionPlane.bias ||
@@ -2214,8 +2415,11 @@ function renderFrame(world, o, preparedPalettes) {
       kind = kraw % 16,
       flags = Math.floor(kraw / 16),
       s2 = SC[i] * SC[i],
-      pk = d[q + 7];
+      pk = sdf?.rows[i]?.baseColor ?? d[q + 7];
     const fieldParticle = i >= baseCount;
+    const pbrMaterial = !fieldParticle && pbrTargets && pbrTargets(i);
+    const pbrReceives = pbrMaterial && pbr.shadows?.receives?.(i);
+    const pbrNormal = pbrMaterial && !curve && PbrMaterials.splatNormal(world, i, pbrFrames(i), pbrMatrices);
     const correction = paint && d[q + 14] === paint.marker;
     const translucent = al < 1 && d[q+3] < 1 || opticalActive || (kraw & 16) && (kraw & 256);
     const silhouette = silhouetteAt && !fieldParticle && !correction && !(kraw & (64 | 2048)) &&
@@ -2245,14 +2449,19 @@ function renderFrame(world, o, preparedPalettes) {
     const litNormal = litMask ? stageFrame(i).normal : null;
     const liveNormal = live?.normal(i), liveAlbedo = liveNormal && live.albedo(i);
     const lightSlot = i * 4, relit = relight?.[lightSlot + 3];
-    let r = liveAlbedo ? liveAlbedo[0] : (pk % 256) / 255,
-      g = liveAlbedo ? liveAlbedo[1] : (Math.floor(pk / 256) % 256) / 255,
-      b = liveAlbedo ? liveAlbedo[2] : Math.floor(pk / 65536) / 255;
+    const pigment=fitPigment?.(i);
+    const basePigment = pbrMaterial && !correction ? baseReference(i) ?? pigment ?? liveAlbedo : liveAlbedo || pigment;
+    const directional=scanSplatView ? world.gaussianAppearanceDelta(world,i,scanSplatView) : undefined;
+    const scanResidual=directional?.map(value=>value*scanFrame.appearance);
+    let r = basePigment ? basePigment[0] : (pk % 256) / 255,
+      g = basePigment ? basePigment[1] : (Math.floor(pk / 256) % 256) / 255,
+      b = basePigment ? basePigment[2] : Math.floor(pk / 65536) / 255;
     const reference = paintStage && baseReference(i);
     const paintedAlbedo = staged?.material && (surface?.paintsBase(i) || reference) ? [] : undefined;
     const centerChoices = paletteTrace && staged?.material?.some(rule=>rule.palette) ? [] : undefined;
     if (staged?.material) [r, g, b] = stagedMaterial(i, staged.material, [r, g, b], materialSample,
       paintedAlbedo,centerChoices && paletteTrace.forStage(centerChoices));
+    const pbrPigment = pbrMaterial && [r, g, b];
     const stageBase = reference && (paintedAlbedo?.slice() ?? reference);
     r += add[i];
     g += add[i];
@@ -2274,7 +2483,15 @@ function renderFrame(world, o, preparedPalettes) {
     const hasSurface = surface?.has(i);
     const hasEmission=(flags & 2)!==0&&!world.renderMetadata?.muteEmission?.[i];
     if(hasEmission&&emissionCurve)[r,g,b]=LightingChannels.emission(emissionCurve,[r,g,b]);
-    const emits = art && (Boolean(curveEmission) || hasEmission && (!emissionCurve || r>0 || g>0 || b>0));
+    const painted = art && !renderMeta?.muteEmission?.[i] && renderMeta?.paintedEmission?.subarray(i*3,i*3+3);
+    const paintedFinish = PaintFinish.at(renderMeta?.paintFinish, i);
+    const finishEmission = !renderMeta?.muteEmission?.[i] && PaintFinish.emission(paintedFinish);
+    const finishColor = (paintedFinish?.[0] & 1) || finishEmission;
+    const emitted=splatEmission?.get(i);
+    const inkEmission = painted && painted.some(Boolean) ? (emissionCurve ? LightingChannels.emission(emissionCurve,painted) : painted) : null;
+    const oldEmissionTint = emitted && inkEmission ? addLinearTint(inkEmission,emitted.linear) : emitted?.tint ?? inkEmission;
+    const emissionTint = finishEmission ? addLinearTint(oldEmissionTint ?? [0,0,0],finishEmission) : oldEmissionTint;
+    const emits = art && (emissionTint?.some(Boolean) || Boolean(curveEmission) || hasEmission && (!emissionCurve || r>0 || g>0 || b>0));
     const automatic = kind === LightSchedule.emissionKind && d[q + 15] === LightSchedule.emissionMarker;
     const sourceScale = automatic ? LightSchedule.emissionScale(dusk) : 1;
     const scheduled = lamps.length && !(flags & 22) && al >= 1 ? LightSchedule.transfer(lamps, x, y, z) : null;
@@ -2338,7 +2555,7 @@ function renderFrame(world, o, preparedPalettes) {
     const geometryWeight = geometryDetail ? StableDetail.weight(stableDetail.geometry,
       StableDetail.geometryPixels(projectedA,Bq,projectedC,artScale)) : 1;
     if (!geometryWeight) continue;
-    const frame=shaped&&SplatFootprints.posedFrame(shutterRows?.pose(i) ?? world,i,t,SC[i]);
+    const frame=shaped&&SplatFootprints.posedFrame((!fitted?.rowAttributes?.has(i) && shutterRows?.pose(i)) || world,i,t,SC[i]);
     const planeFrame=shaped?.depth==='plane'&&frame;
     const projectedFrame=frame&&[a0*frame[0]+a1*frame[1]+a2*frame[2],b0*frame[0]+b1*frame[1]+b2*frame[2],a0*frame[3]+a1*frame[4]+a2*frame[5],b0*frame[3]+b1*frame[4]+b2*frame[5]];
     // Scale has already been applied in posedFrame for native particle kinds.
@@ -2353,7 +2570,7 @@ function renderFrame(world, o, preparedPalettes) {
     const engravingId=(kraw&(32|256|32768))?0:(engraved?.indices[i]??0),engravingStyle=engravingId&&engraved.styles[engravingId-1];
     let engrave;
     if(engravingStyle&&(!engravingStyle.screenPrint||o.screenPrint!==false)&&(!engravingStyle.brushwork||o.brushwork!==false)){
-      const f=SplatFootprints.posedFrame(shutterRows?.pose(i) ?? world,i,t,SC[i]);
+      const f=SplatFootprints.posedFrame((!fitted?.rowAttributes?.has(i) && shutterRows?.pose(i)) || world,i,t,SC[i]);
       if(f){const map=SplatFootprints.frameTransform({matrix:[1,0,0,1]},a0*f[0]+a1*f[1]+a2*f[2],b0*f[0]+b1*f[1]+b2*f[2],a0*f[3]+a1*f[4]+a2*f[5],b0*f[3]+b1*f[4]+b2*f[5]);
         if(map){const at=i*6,ru=engraved.restFrames.subarray(at,at+3),rv=engraved.restFrames.subarray(at+3,at+6),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],ex=Array.from(ru,(n,j)=>n*map[0]+rv[j]*map[2]),ey=Array.from(ru,(n,j)=>n*map[1]+rv[j]*map[3]);
           engrave={point:engraved.anchors.subarray(i*3,i*3+3),ex,ey,normal:cross(f.slice(0,3),f.slice(3)),restNormal:cross(ru,rv),
@@ -2445,20 +2662,22 @@ function renderFrame(world, o, preparedPalettes) {
     const reflectInRaster = (planar || localProbeReflection || reflectedSky) && !pixelSurface;
     const finishBeforeFog = !!engrave || reflectInRaster || !pixelSurface && surface?.finishBeforeFog(i);
     const normal = fragmentSurface ? surface.surfaceNormal(i) : null;
-    const centerFog = !opticalActive && !finishBeforeFog && !staged?.lit && !liveNormal && !splatFlash && !relit && coverGain === 1;
+    const finishBeforeHaze = finishColor && !pbrMaterial && !pixelSurface;
+    const centerFog = !finishBeforeHaze && !scanResidual && !emitted && !opticalActive && !finishBeforeFog && !staged?.lit && !liveNormal && !splatFlash && !relit && coverGain === 1;
     if (fogMix && centerFog) {
       r += (fog[0] - r) * fogMix;
       g += (fog[1] - g) * fogMix;
       b += (fog[2] - b) * fogMix;
     }
     const solid = al >= 1,
-      writesDepth = !opticalActive && solid && coverage === 1 && (!(flags & 1) || curve?.group) &&
+      writesDepth = !opticalActive && solid && fitCoverage === 1 && coverage === 1 && (!(flags & 1) || curve?.group) &&
         mode !== ContributionRules.softCoverage,
       glass = (flags & 16) !== 0,
       x0 = curveBounds?.[0] ?? Math.max(0, Math.floor(sx - ex)),
       x1 = curveBounds?.[1] ?? Math.min(W - 1, Math.ceil(sx + ex)),
       y0 = curveBounds?.[2] ?? Math.max(0, Math.floor(sy - ey)),
       y1 = curveBounds?.[3] ?? Math.min(H - 1, Math.ceil(sy + ey));
+    if (!curve && i<baseCount) splatReview?.project(i,x0,y0,x1,y1);
     let glassLook;
     if (glass && glassIndex) {
       const target = glassIndex.row(i);
@@ -2466,7 +2685,7 @@ function renderFrame(world, o, preparedPalettes) {
       glassLook = glassLooks.get(target);
     }
     const coat = !retainLayers && PIX && (curveStrength || curve?.pattern?.dash || curve?.projectedWidth?.fade ||
-      opticalActive || correction || fieldParticle ||
+      opticalActive || correction || fieldParticle || fitCoverage<1 ||
       hasSurface && (!writesDepth || reflectInRaster || surface.reveals(i)));
     if (coat && !surfaceOverlay) surfaceOverlay = new Float32Array(W * H * 4);
     if (audit && (r > 1 || g > 1 || b > 1)) audit.sample('splat', Math.max(0, r), Math.max(0, g), Math.max(0, b));
@@ -2482,7 +2701,7 @@ function renderFrame(world, o, preparedPalettes) {
       i10 = 0,
       i11 = 0,
       fineWeight = 1;
-    if (!(kraw & 32768) && !liveNormal && FN && FN[i * 12 + 11] && (budgetAt?.(i)?.fine ?? defaultFine) &&
+    if (!(kraw & 32768) && !pigment && !liveNormal && FN && FN[i * 12 + 11] && (budgetAt?.(i)?.fine ?? defaultFine) &&
         FN[i * 12 + 7] === pk && !add[i] && kind !== 5 && kind !== 12 && kind !== 13) {
       const f = i * 12,
         sc = SC[i],
@@ -2506,7 +2725,7 @@ function renderFrame(world, o, preparedPalettes) {
     const shadeMode = styleKey & 7;
     const shadeFraction = (styleKey - Math.floor(styleKey)) * 2;
     const shadeRaster = (fi < 0 || fineWeight < 1) && (styleKey & MaterialPixelStyle.PAIR) && !pixelSurface &&
-      !liveNormal && !staged?.material && !add[i] && !wet[i] && pk === (shadeFraction >= .5 ? highStyle : lowStyle);
+      !pigment && !liveNormal && !staged?.material && !add[i] && !wet[i] && pk === (shadeFraction >= .5 ? highStyle : lowStyle);
     const wantsDepth = probe || deferred || localTransparency || aerial || cloudView || sdf;
     const probeNormal = !fieldParticle && (wantsDepth || bakedCloud) ? geometrySample(i).normal : null;
     const probeCenter = wantsDepth && [x, y, z];
@@ -2524,7 +2743,7 @@ function renderFrame(world, o, preparedPalettes) {
     const geometryCode = geometryMask?.codes[i];
     const strandCode = strandLod?.codes?.get(i);
     const lightingCurveNormal = curveReceives || (curveLight ? curveLight.needsNormal : roughness !== undefined);
-    const curveNormal = lightingCurveNormal || probe && o.curveSurfaceNormals;
+    const curveNormal = lightingCurveNormal || !!pbrMaterial || probe && o.curveSurfaceNormals;
     for (let iy = y0; iy <= y1; iy++) {
       const dy = iy + 0.5 - sy;
       for (let ix = x0; ix <= x1; ix++) {
@@ -2579,7 +2798,7 @@ function renderFrame(world, o, preparedPalettes) {
         }
         const filteredEdge = (edgeStrength > 0 || coverageWeight > 0 || curveFootprint) &&
           Math.abs(a - (curveFootprint ? curveFootprint.centerAlpha : centerAlpha)) >= edgeCoverageThreshold;
-        a *= geometryWeight;
+        a *= geometryWeight * fitCoverage;
         if (a < minimumAlpha) continue;
         const sdfRow = sdf?.rows[i], sdfHit = sdf?.hits[p];
         const preciseDepth = sdfHit || emitterHits?.[p] || localProjectionHits?.[p];
@@ -2603,8 +2822,11 @@ function renderFrame(world, o, preparedPalettes) {
         }
         const surfaceZ = sectionZ ?? exact?.z ?? planeDepth ?? (wantsDepth ?
           sampledDepth(rayAt(ix + .5, iy + .5), probeNormal, probeCenter, -cz, probeReach) : -cz);
-        if (localTransparency?.occluded(p, flags & 4 || backRows?.has(i) ? Infinity : surfaceZ)) continue;
-        if (preciseDepth && surfaceDepth && surfaceZ>surfaceDepth[p]+1e-5) continue;
+        if (localTransparency?.occluded(p, flags & 4 || backRows?.has(i) ? Infinity : surfaceZ) ||
+            preciseDepth && surfaceDepth && surfaceZ>surfaceDepth[p]+1e-5) {
+          splatReview?.cull(p,i);
+          continue;
+        }
         lookPass?.begin(centerMark);
         let pr = r,
           pg = g,
@@ -2613,6 +2835,16 @@ function renderFrame(world, o, preparedPalettes) {
           highlight = glint,
           paletteId = centerPalette;
         let samplePaint = stageBase;
+        let physicalPigment = pbrPigment;
+        if (exact?.materialTint) {
+          const haze = centerFog ? fogMix : 0, visible = 1-haze;
+          if (visible>1e-6) {
+            const tint = exact.materialTint([pr,pg,pb].map((n,k)=>(n-fog[k]*haze)/visible));
+            [pr,pg,pb]=tint.map((n,k)=>n*visible+fog[k]*haze);
+          }
+          if (samplePaint) samplePaint=exact.materialTint(samplePaint);
+          if (physicalPigment) physicalPigment=exact.materialTint(physicalPigment);
+        }
         if (curve?.pattern?.pigment) {
           const [u, v] = curveFootprint?.offset ?? [0, 0], sx = ix + .5 + u, sy = iy + .5 + v;
           const ray = rayAt(sx, sy), pattern = curve.pattern;
@@ -2620,6 +2852,7 @@ function renderFrame(world, o, preparedPalettes) {
           let pigment = pattern.paint(site, curvePigmentSample);
           if (pigment && staged?.material) pigment = stagedMaterial(i, staged.material, pigment, materialSample);
           const haze = centerFog ? fogMix : 0, visible = 1 - haze, gain = curvePigmentSample[0];
+          if (physicalPigment) physicalPigment = (pigment ?? physicalPigment).map(n => Math.min(1, n * gain));
           pr = Math.min(1, (pigment ? pigment[0] * visible : pr - fog[0] * haze) * gain + fog[0] * haze);
           pg = Math.min(1, (pigment ? pigment[1] * visible : pg - fog[1] * haze) * gain + fog[1] * haze);
           pb = Math.min(1, (pigment ? pigment[2] * visible : pb - fog[2] * haze) * gain + fog[2] * haze);
@@ -2656,7 +2889,7 @@ function renderFrame(world, o, preparedPalettes) {
         }
         if (liveNormal) {
           const point = exact?.position ?? surfacePoint(rayAt(ix + .5, iy + .5), liveNormal, x, y, z, -cz, R);
-          live.gains(i, ...point, sunGains, exact?.normal);
+          live.gains(i, ...point, sunGains, exact?.normal, exact?.inkControls?.[0]);
           pr *= sunGains[0];
           pg *= sunGains[1];
           pb *= sunGains[2];
@@ -2678,7 +2911,7 @@ function renderFrame(world, o, preparedPalettes) {
           hit = exact?.position ?? surfacePoint(rayAt(ix + 0.5, iy + 0.5), normal, x, y, z, -cz, R);
           if (stageBase && surface.paintsBase(i)) samplePaint=stageBase.slice();
           [pr, pg, pb, alpha, highlight, paletteId] = surface.shade(i, ...hit, x, y, z, pr, pg, pb, ix + 0.5, iy + 0.5,
-            lookPass?.surface, fragmentReflection, paintedAlbedo, samplePaint, planarMatte);
+            lookPass?.surface, fragmentReflection, paintedAlbedo, samplePaint, planarMatte, exact?.inkControls);
           if (planarMatte?.some(Boolean)) surfaceMatte = planarMatte.slice();
           reflected = fragmentReflection;
         }
@@ -2697,7 +2930,7 @@ function renderFrame(world, o, preparedPalettes) {
         if (directReceiver || localProbe) {
           const n = exact?.normal ?? (directReceiver || localProbe);
           const point = exact?.position ?? surfacePoint(rayAt(ix+.5,iy+.5),n,x,y,z,-cz,3*Math.sqrt(c00+c11+c22));
-          if (directReceiver) [pr,pg,pb] = directLight(p,point,n,[pr,pg,pb],fog,centerFog ? fogMix : 0,i);
+          if (directReceiver) [pr,pg,pb] = directLight(p,point,n,[pr,pg,pb],fog,centerFog ? fogMix : 0,i,undefined,exact?.inkControls?.[3]);
           if (localProbe) [pr,pg,pb] = probes.shade(point,shadeNormal(i,n),[pr,pg,pb],fog,centerFog ? fogMix : 0,localAlbedo);
         }
         if (!liveNormal && traced?.at(i))
@@ -2726,6 +2959,33 @@ function renderFrame(world, o, preparedPalettes) {
             visibility * (shine * (tint?.[2] ?? 1) + scatter * (transmission?.[2] ?? 0) + (curveEmission?.[2] ?? 0)));
           highlight = Math.max(highlight, shine);
         }
+        if (pbrMaterial) {
+          const [u, v] = curveFootprint?.offset ?? [0, 0];
+          const ray = rayAt(ix + .5 + u, iy + .5 + v);
+          const normal = exact?.normal ?? curveHit?.normal ?? pbrNormal;
+          const position = exact?.position ?? (curveHit || planeHit ?
+            ray.origin.map((value, k) => value + ray.direction[k] * surfaceZ / ray.axial) :
+            normal?.some(Boolean) ? surfacePoint(ray, normal, x, y, z, -cz, R) : [x, y, z]);
+          const highlightSamples = pbr.specularSampling && curveHit ?
+            PbrMaterials.footprint(ix+.5,iy+.5,artScale,(sx,sy)=>{
+              const tap=CurveSplat.sampleAt(curve,rayAt,sx,sy,near,true);
+              if(!tap)return null;
+              const ray=rayAt(sx,sy), at=ray.origin.map((value,k)=>value+ray.direction[k]*tap.depth/ray.axial);
+              if(geometryClip && !geometryClip(at))return null;
+              return {position:at,normal:tap.normal,view:ray.direction.map(n=>-n),
+                coverage:Math.min(1,tap.alpha/Math.max(1e-5,curveHit.alpha))};
+            }) : pbrPlaneSamples(ix+.5,iy+.5,position,normal,undefined,surfaceZ);
+          let rgb = PbrMaterials.shade(pbr, pbrMaterial, {
+            color: physicalPigment, position, restPosition:pbrRestPosition(pbrMaterial,i,position), normal, tangent: curve?.axis,
+            receiveShadow:pbrReceives,highlightSamples,
+            view: ray.direction.map(n => -n), roughness: roughness ?? world.splatRoughness?.[i],
+            emission: curveEmission ? toLinearSrgb(Array.from(curveEmission)) : undefined,
+            paintedFinish, finishEmission
+          });
+          if (normal && directLight?.finishSpill)
+            rgb = directLight.finishSpill(position, normal, rgb, i, exact?.inkControls?.[3]);
+          [pr, pg, pb] = rgb.map((value, k) => value + (fog[k] - value) * fogMix);
+        } else if (finishBeforeHaze) [pr,pg,pb] = PaintFinish.display(paintedFinish, [pr,pg,pb], finishEmission);
         const scoped = contribution?.applies(i, paletteId);
         if (opticalActive) {
           const scatter = optical[opt + 1], reflection = optical[opt + 2], tint = optical[opt + 4] >= 0;
@@ -2741,6 +3001,8 @@ function renderFrame(world, o, preparedPalettes) {
             restNormal:engrave.restNormal,restTangent:engrave.restTangent,screen:[ix+.5,iy+.5]
           });
         }
+        if (!pbrMaterial && scanResidual && !pixelSurface) [pr,pg,pb]=addLinearTint([pr,pg,pb],scanResidual);
+        if (emitted && !pixelSurface) [pr,pg,pb]=addLinearTint([pr,pg,pb],emitted.linear);
         const claim = paletteClaim?.(p,i,paletteId,pr,pg,pb,materialChoices);
         if (staged?.lit || scoped || glassLook) {
           let sample;
@@ -2773,7 +3035,7 @@ function renderFrame(world, o, preparedPalettes) {
           pg = Lightning.shade(pg, splatFlash[1]);
           pb = Lightning.shade(pb, splatFlash[2]);
         }
-        if (engrave || opticalActive || staged?.lit || (fragmentSurface && finishBeforeFog) || liveNormal || splatFlash || relit || coverGain < 1) {
+        if (finishBeforeHaze || scanResidual || emitted || engrave || opticalActive || staged?.lit || (fragmentSurface && finishBeforeFog) || liveNormal || splatFlash || relit || coverGain < 1) {
           pr += (fog[0] - pr) * fogMix;
           pg += (fog[1] - pg) * fogMix;
           pb += (fog[2] - pb) * fogMix;
@@ -2789,6 +3051,7 @@ function renderFrame(world, o, preparedPalettes) {
         const wd = writesDepth && alpha === 1 && !exact &&
           (!curve?.group || curveFootprint?.depths || curveHit.alpha === 1);
         if (proxyDepth && (sectionZ ?? exact?.z ?? planeDepth ?? -cz) > proxyDepth[p]+proxies.tolerance+1e-6) {
+          splatReview?.cull(p,i,true);
           if (proxyRejected) proxyRejected[p]++;
           if (proxyRemoved) proxyRemoved[p]=a+proxyRemoved[p]*(1-a);
           continue;
@@ -2806,7 +3069,7 @@ function renderFrame(world, o, preparedPalettes) {
               sectionZ !== undefined || exact || planeHit ? normalizedDepth(surfaceZ) : dn,
               a,pr,pg,pb,wd,emits,highlight,paletteId,detailParticle,projected,coat,glass,lookPass && { ...lookPass.mark },
               surfaceZ,undefined,fogMix,rule,reflected?.slice(),filteredEdge,1,sectionTint>0,claim,
-              paintStage && paintColor(samplePaint),surfaceMatte,curveEmission]);
+              paintStage && paintColor(samplePaint),surfaceMatte,curveEmission ?? emissionTint]);
         } else if (deferred && (sortedSurfaces || preciseDepth)) {
           if (wantStation && !curveSpan) {
             const frame = curveFrames && curveFrames(i);
@@ -2820,7 +3083,7 @@ function renderFrame(world, o, preparedPalettes) {
             sample: [i, surfaceZ, normalizedDepth(surfaceZ), a, pr, pg, pb,
               wd, emits, highlight, paletteId, detailParticle, projected, coat, glass, lookPass && { ...lookPass.mark },
               opticalDepth, undefined, fogMix, rule, reflected?.slice(), filteredEdge, 1, sectionTint>0, claim,
-              paintStage && paintColor(samplePaint), surfaceMatte, curveEmission, strandHit] };
+              paintStage && paintColor(samplePaint), surfaceMatte, curveEmission ?? emissionTint, strandHit] };
           if (!deferred.has(p)) deferred.set(p, []);
           const layers = deferred.get(p);
           if (entry.curveGroup) {
@@ -2832,7 +3095,7 @@ function renderFrame(world, o, preparedPalettes) {
           layers.push(entry);
         } else composite(p, i, sectionZ ?? exact?.z ?? planeDepth ?? -cz, sectionZ !== undefined || exact || planeHit ? normalizedDepth(surfaceZ) : dn,
           a, pr, pg, pb, wd, emits, highlight, paletteId, detailParticle, projected, coat, glass, lookPass?.mark, opticalDepth,
-          undefined, fogMix, rule, reflected, filteredEdge, 1, sectionTint>0, claim, paintStage && paintColor(samplePaint),surfaceMatte, curveEmission);
+          undefined, fogMix, rule, reflected, filteredEdge, 1, sectionTint>0, claim, paintStage && paintColor(samplePaint),surfaceMatte, curveEmission ?? emissionTint);
       }
     }
   }
@@ -2960,7 +3223,8 @@ function renderFrame(world, o, preparedPalettes) {
           dzw = ortho ? -R22 : R02 * vx + R12 * vy - R22,
           den = nx * dxw + ny * dyw + nz * dzw,
           sd = Math.abs(den) > 1e-6 ? (nx * (X[i] - ox0) + ny * (Y[i] - oy0) + nz * (Z[i] - oz0)) / den : 0,
-          exact = sdf?.hits[p]?.row.i===i ? sdf.hits[p].position : null,
+          exactHit = sdf?.hits[p]?.row.i===i ? sdf.hits[p] : null,
+          exact = exactHit?.position,
           px = exact ? exact[0] : sd ? ox0 + dxw * sd : X[i],
           py = exact ? exact[1] : sd ? oy0 + dyw * sd : Y[i],
           pz = exact ? exact[2] : sd ? oz0 + dzw * sd : Z[i],
@@ -2975,9 +3239,10 @@ function renderFrame(world, o, preparedPalettes) {
         HZ[p] = pz;
         if (live?.normal(i)) {
           if (bounceTints) {
-            lit[p] = live.rampLevel(i, px, py, pz, sunGains, sdf?.hits[p]?.row.i===i ? sdf.hits[p].normal : undefined);
+            lit[p] = live.rampLevel(i, px, py, pz, sunGains, exactHit?.normal, exactHit?.inkControls?.[0]);
             bounceTints.set(sunGains, p * 3);
-          } else lit[p] = live.level(i, px, py, pz);
+          } else lit[p] = exactHit?.inkControls ? live.level(i,px,py,pz,exactHit.normal,exactHit.inkControls[0]) :
+            live.level(i,px,py,pz);
         }
         const styleKey = materialStyles?.[i * 4 + 1];
         if (styleKey) lit[p] = MaterialPixelStyle.pixelShade(lit[p], styleKey,
@@ -3050,9 +3315,11 @@ function renderFrame(world, o, preparedPalettes) {
           else if (differs(k, kAt(x - 1, y))) ci = cLeft[p];
           else if (differs(k, kAt(x, y + 1))) ci = cAbove[p];
         }
+        const exactInk = sdf?.hits[p]?.row.i===i ? sdf.hits[p].inkControls : undefined;
+        const outlineWeight = 1-(exactInk?.[2] ?? paintedInk?.[i*4+2] ?? 0);
         if (OL) {
           const rid = PIX[i * 8];
-          if (!OFF[rid - 1]) {
+          if (outlineWeight > 0 && !OFF[rid - 1]) {
             let edge = false,
               sky = false;
             for (const [dx, dy] of N4) {
@@ -3105,7 +3372,9 @@ function renderFrame(world, o, preparedPalettes) {
               /* (a rim in the light takes a softer line than one in shade, or none against another thing, as on the page: so the outline
                  does not darken a shape all round, whichever way it faces, which is pillow shading) */
               const k2 = b * 2 >= ramp.length ? (sky ? 1 : 0) : olK;
-              if (b >= 0) ci = ramp[Math.max(0, Math.min(ramp.length - 1, edge ? b - k2 : b + crease))];
+              const shift = edge ? -k2 : crease;
+              if (b >= 0) ci = ramp[Math.max(0, Math.min(ramp.length - 1,
+                b + (outlineWeight === 1 ? shift : Math.sign(shift)*Math.round(outlineWeight*Math.abs(shift)))))];
             }
           }
           pixed[p] = 1;
@@ -3119,8 +3388,9 @@ function renderFrame(world, o, preparedPalettes) {
         const reference = paintStage && baseReference(i);
         const paintedAlbedo = staged?.material && (surface?.paintsBase(i) || reference) ? [] : undefined;
         const choices = p === paletteTrace?.bottom ? [] : undefined;
-        let base = staged?.material ? stagedMaterial(i, staged.material, PALC[ci], sample, paintedAlbedo,
-          choices && paletteTrace.forStage(choices)) : PALC[ci];
+        const sourceColor=fitPigment?.(i) ?? PALC[ci];
+        let base = staged?.material ? stagedMaterial(i, staged.material, sourceColor, sample, paintedAlbedo,
+          choices && paletteTrace.forStage(choices)) : sourceColor;
         const stageBase = reference && (paintedAlbedo?.slice() ?? reference);
         if (exposure?.light && !live?.normal(i) && !(Math.round(d[i*16+11]) & (32 | 64))) {
           const gain = .24 + .76 * exposure.light(HX[p],HY[p],HZ[p]);
@@ -3131,13 +3401,13 @@ function renderFrame(world, o, preparedPalettes) {
         const receiverNormal = (receivesDirect || !live?.normal(i) && probeReceiver(i)) && diffuseNormal(i);
         if (receiverNormal) {
           const exact = sdf?.hits[p], point = exact?.position ?? [HX[p],HY[p],HZ[p]], n = exact?.normal ?? receiverNormal;
-          if (receivesDirect) base = directLight(p,point,n,base,undefined,0,i);
+          if (receivesDirect) base = directLight(p,point,n,base,undefined,0,i,undefined,exactInk?.[3]);
           if (!live?.normal(i) && probeReceiver(i)) base = probes.shade(point,shadeNormal(i,n),base,undefined,0,probeAlbedo(i));
         }
         if (!live?.normal(i) && traced?.at(i)) base=traced.add(i,base,paintedAlbedo ?? probeAlbedo(i));
         const finishedSurface = surface?.has(i);
         const c = finishedSurface ? surface.shade(i, HX[p], HY[p], HZ[p], X[i], Y[i], Z[i], ...base, x + 0.5, y + 0.5,
-          lookPass?.surface, fragmentReflection,undefined,stageBase,planarMatte) : base;
+          lookPass?.surface, fragmentReflection,undefined,stageBase,planarMatte,exactInk) : base;
         if (paintStage) paintStage[p]=paintColor(stageBase);
         if (finishedSurface && reflectPass) environmentPasses.pattern(p,fragmentReflection);
         let rgb = c;
@@ -3150,6 +3420,13 @@ function renderFrame(world, o, preparedPalettes) {
           const gain = exact ? contact.sample(receiver, p, exact.position, exact.normal) : contact.sample(receiver, p, point);
           if (gain < 1) rgb = rgb.slice(0, 3).map(value => value*gain);
         }
+        const directional=scanSplatView ? world.gaussianAppearanceDelta(world,i,scanSplatView) : undefined;
+        if (directional) rgb=addLinearTint(rgb,directional.map(value=>value*scanFrame.appearance));
+        const emitted=splatEmission?.get(i);
+        const paintedFinish = PaintFinish.at(renderMeta?.paintFinish, i);
+        if (paintedFinish) rgb = PaintFinish.display(paintedFinish, rgb,
+          !renderMeta?.muteEmission?.[i] && PaintFinish.emission(paintedFinish));
+        if (emitted) rgb=addLinearTint(rgb,emitted.linear);
         const claim = paletteClaim?.(p,i,c[5],rgb[0],rgb[1],rgb[2],choices);
         if (contribution?.applies(i, c[5])) {
           const rule = fragmentRule(i);
@@ -3241,12 +3518,13 @@ function renderFrame(world, o, preparedPalettes) {
         A = AN.data,
         sprD = new Float32Array(W * H).fill(9),
         sprC = new Int16Array(W * H).fill(-1),
-        sprOwner = art || foreground || subject || relight || deep || fogOwners ? new Int32Array(W * H) : null;
+        sprOwner = art || pixelSelection || foreground || subject || relight || deep || fogOwners ? new Int32Array(W * H) : null;
       for (let a = 0; a < AN.n; a++) {
         const q0 = a * 12,
           ed = EP[A[q0 + 8]];
         if (!ed || A[q0 + 7] >= keep * (ed.share === undefined ? 0.7 : ed.share)) continue;
         const i = A[q0 + 3];
+        if (isolate && !isolate.row(i)) continue;
         if(Math.round(d[i*16+11])&32768)continue;
         const ax = A[q0] + X[i] - d[i * 16],
           ay = A[q0 + 1] + Y[i] - d[i * 16 + 1],
@@ -3350,6 +3628,7 @@ function renderFrame(world, o, preparedPalettes) {
         if (edgePixels) edgePixels[q] = 0;
         if (axialDepth) axialDepth[q] = eyeD - R + sprD[q] * 2 * R;
         if (fogOwners) fogOwners[q] = fogOwner(sprOwner[q]);
+        pixelSelection?.fragment(q,sprOwner[q],undefined,1,true,depth);
         if (art) art.sprite(q, sprOwner[q], eyeD - R + sprD[q] * 2 * R);
         if (deep) {
           const depth = eyeD - R + sprD[q] * 2 * R;
@@ -3358,6 +3637,7 @@ function renderFrame(world, o, preparedPalettes) {
           deep.reflect(q, rayMedia?.reflected(), 1);
         }
         mattes?.fragment(q,sprOwner[q],undefined,1,rayMedia?.visibility() ?? 1,rayMedia?.matte());
+        if (materialReview) materialReview.fragment(q,1);
         if (paintStage) paintStage[q]=paintColor(baseReference(sprOwner[q]));
         if (q === paletteTrace?.bottom) paletteTrace.fragment = [];
         if (counters) counters.fragments++;
@@ -3377,7 +3657,13 @@ function renderFrame(world, o, preparedPalettes) {
   contributions?.refract(gls, dep, blendDepth > 0, deep && ((p, source, depth, sourceDepth, weight) =>
     deep.transmit(p, source, eyeD - R + depth * 2 * R, eyeD - R + sourceDepth * 2 * R, weight)));
   const deepFrame = deep?.finish();
-  const objectMattes = mattes?.finish();
+  const objectMattes = mattes?.finish(), selectionCoverage = pixelSelection?.finish();
+  const pixelSourceTracking = trackMeshes && PixelSourceTracking.capture(world,trackMeshes,trackFields,sampleFrames(world,t),{
+    X,Y,Z,AL,rayAt,V,W,H,focal,ortho,near,far:camera.clipFar,splatGroups:(o.splatFit ?? look.splatFit)?.groups
+  });
+  if (selectionCoverage?.depth) selectionCoverage.view = {
+    matrix:Array.from(V),focal,orthographic:ortho,near,far:camera.clipFar,time:sceneTime,poseTime:t
+  };
   let atmosphere, volumeStats = mediaOptions?.stats ? rayMedia.stats : undefined;
   const captureFog = ink?.ramps.has('fog') || o.captureFog;
   const effectMedia = trackMedia && axialDepth && new Float32Array(W * H * 3);
@@ -3415,8 +3701,17 @@ function renderFrame(world, o, preparedPalettes) {
   }
   const effectSignals = effectRules && { rules: effectRules, sky: showSky && !!sky, backdropCloud, media: effectMedia,
     haze: hazeCoverage, darkAt: EffectPalettes.bindDarks(effectRules,world) };
+  function reviewPaintFinish(i, position, hit) {
+    const curve = i >= 0 ? world.curveMaterials?.[i * CurveSplat.materialStride] : 0;
+    const roughness = hit?.semantic?.roughness ?? hit?.paintFinish?.roughness ??
+      (curve ? curve - 1 : i >= 0 ? world.splatRoughness?.[i] ?? surface?.reviewRoughness(i) : undefined);
+    const metalness = hit?.semantic?.metalness ?? hit?.paintFinish?.metalness;
+    const material = hit?.pbrMaterial ?? (i >= 0 ? pbrTargets?.(i) : undefined);
+    return PbrMaterials.finish(pbr, material, position, roughness, metalness);
+  }
   let passes = art?.finalize(world, t, { x: X, y: Y, z: Z, scale:SC, rayAt, span: R,
     detail, sprM, surfaceGlint, centers, ditherView, motionFrom:o.resetRenderHistory ? undefined : o.surfaceMotionFrom ?? motionFrom,
+    paintFinish:capturePaintFinish && reviewPaintFinish,
     emissionMotionFrom:motionFrom, motionReference, ditherPixelStep: spatialFade ? artScale : 0,
     surfaceLabels:captureTexturedSurface ? SurfaceRaster.labels(surfaceLayers,brickFrames) : undefined,
     representationLabels:captureTexturedSurface && spriteLOD ? spriteLOD.labels(world) : undefined });
@@ -3575,6 +3870,8 @@ function renderFrame(world, o, preparedPalettes) {
       ...(fragmentTrace && { pixelFragments:fragmentTrace.finish() }),
       ...(deepFrame && { deep: deepFrame }),
       ...(objectMattes && {objectMattes}),
+      ...(selectionCoverage && {pixelSelection:selectionCoverage}),
+      ...(pixelSourceTracking && {pixelSourceTracking}),
       ...(o.resolveDetailCleanup && cleanupFlags && cleanupFlags.some(DetailBudgets.changesCleanup) &&
         { cleanDetail: cleanPixels }),
       ...(localAt && { localAt, localPalettes, localConstraints }), ...(detail && { detail }), ...(passes && { passes }), ...(motionReference && { motionReference }),
@@ -3672,7 +3969,8 @@ function renderFrame(world, o, preparedPalettes) {
       // part lines (look.lines), as on the page: the near side of a break in depth, darker, or lighter toward the light
       // (not where an outline was already worked out per pixel)
       const filteredEdge = edgePixels?.[p] >= edgeCoverageThreshold;
-      if (!filteredEdge && lines && !(pixed && pixed[p])) {
+      const outlineWeight = passes?.outlineWeight?.[q/3] ?? 1;
+      if (!filteredEdge && lines && outlineWeight && !(pixed && pixed[p])) {
         const dl = D(x - 1, y),
           dr = D(x + 1, y),
           du = D(x, y + 1),
@@ -3680,18 +3978,19 @@ function renderFrame(world, o, preparedPalettes) {
           sx = dl + dr - 2 * dc,
           sy = du + dd - 2 * dc;
         if (Math.max(sx, sy) > lineGap) {
-          const k = (sx >= sy ? dl > dr : du > dd) ? lineLit : lineK;
+          const gain = (sx >= sy ? dl > dr : du > dd) ? lineLit : lineK;
+          const k = outlineWeight === 1 ? gain : 1+(gain-1)*outlineWeight;
           r *= k;
           g *= k;
           b *= k;
         }
       }
-      const outlined = !filteredEdge && !ink && edge > 0 && dc - dm > edge;
+      const outlined = !filteredEdge && !ink && outlineWeight && edge > 0 && dc - dm > edge;
       if (outlined) {
         if (paletteOutlines) paletteOutlines[p] = 1;
-        r = line[0];
-        g = line[1];
-        b = line[2];
+        r = outlineWeight === 1 ? line[0] : r+(line[0]-r)*outlineWeight;
+        g = outlineWeight === 1 ? line[1] : g+(line[1]-g)*outlineWeight;
+        b = outlineWeight === 1 ? line[2] : b+(line[2]-b)*outlineWeight;
       }
       if (effectColor) {
         const at = p*3;
@@ -3750,7 +4049,7 @@ function renderFrame(world, o, preparedPalettes) {
       }
       let bd = 1e9,
         bi = 0;
-      if (exactLine && outlined) bi = outlineIndex;
+      if (exactLine && outlined && outlineWeight === 1) bi = outlineIndex;
       else for (let i = 0; i < np; i++) {
         const e = pal[i],
           dr = r - e[0],
@@ -3937,6 +4236,8 @@ function renderFrame(world, o, preparedPalettes) {
       ...(fragmentTrace && { pixelFragments:fragmentTrace.finish() }),
     ...(deepFrame && { deep: deepFrame }),
     ...(objectMattes && {objectMattes}),
+    ...(selectionCoverage && {pixelSelection:selectionCoverage}),
+    ...(pixelSourceTracking && {pixelSourceTracking}),
     ...(lightPlate && {lightPlate}),
     ...((localOutput || tone || evaluatedPalette) && { palette: localOutput?.packed || tone?.palette || evaluatedPalette }),
     ...(detail && { detail }), ...(motionReference && { motionReference }),
@@ -4046,4 +4347,16 @@ function grid(imgs, cols, labels) {
   });
   return out;
 }
-module.exports = { render, resize, pixelIndex, upscale, grid, label, viewMatrix, FOV, cameraCapture, sequenceHistory, sequenceOutput };
+function inspectEffectPixel(world, { at, ...view } = {}) {
+  if (!Array.isArray(at) || at.length !== 2 || !Array.from(at).every(n => Number.isSafeInteger(n) && n >= 0))
+    throw new TypeError('Effect pixel needs [x, y] in nonnegative output pixels');
+  const t = view.t ?? view.time ?? world.lookSnapshot?.time ?? 0;
+  if (!Number.isFinite(t)) throw new RangeError('Effect pixel inspection time must be finite');
+  const frame = render(world, { ...view, t, samples: false, captureCoverage: false, cameraGuides: false,
+    inspection: false, renderGrid: false, effectPixel: at });
+  if (!frame.effectPixel?.passes.length) throw new RangeError('Effect inspection needs a visible material-response render graph');
+  return frame.effectPixel;
+}
+
+module.exports = { render, inspectEffectPixel, resize, pixelIndex, upscale, grid, label, viewMatrix, FOV,
+  cameraCapture, sequenceHistory, sequenceOutput };

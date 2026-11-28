@@ -16,7 +16,33 @@
   .paint { min-width:0; background:#172126; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
   aside { display:grid; gap:15px; align-content:start; }
   section { background:#1a262b; border:1px solid var(--line); border-radius:10px; padding:15px; }
+  .row[hidden] { display:none; }
   .row { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
+  #tilemap-controls { margin-bottom:16px; }
+  #tilemap-workspace { margin-bottom:16px; }
+  #tilemap-options { margin-bottom:12px; }
+  #tilemap-sharing { margin:12px 0; }
+  #tilemap-sharing output { margin-right:5px; }
+  #tilemap-viewport { overflow:auto; max-height:66vh; background:#141d21; padding:8px; }
+  #tilemap-plane { position:relative; width:max-content; }
+  #tilemap-canvas { display:block; image-rendering:pixelated; touch-action:none; cursor:crosshair;
+    background:repeating-conic-gradient(#263539 0% 25%,#36464a 0% 50%) 0 / 12px 12px; }
+  #tilemap-grid { position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(to right,#a5bcbc50 1px,transparent 1px),
+      linear-gradient(to bottom,#a5bcbc50 1px,transparent 1px);
+    background-size:var(--tile-w) var(--tile-h); }
+  #tilemap-cursor, #tilemap-picked { position:absolute; top:0; left:0; pointer-events:none; width:var(--tile-w); height:var(--tile-h);
+    outline:1px solid #d7f0ba; outline-offset:-1px; }
+  #tilemap-picked { outline:2px solid #ffd38e; outline-offset:-2px; }
+  #tilemap-position { margin:8px 0 0; min-height:1.4em; }
+  #tilemap-choice { max-width:min(100%,22rem); }
+  #tile-neighbor-controls { display:grid; gap:8px; }
+  #tile-neighbor-controls[hidden] { display:none; }
+  #tile-neighbor-cells { margin:7px 0 0; padding-inline-start:22px; }
+  #tile-neighbor-resolved { image-rendering:pixelated; width:max-content; max-width:100%; max-height:128px;
+    background:repeating-conic-gradient(#263539 0% 25%,#36464a 0% 50%) 0 / 12px 12px; }
+  #tile-neighbor-edges { font:12px/1.45 ui-monospace,monospace; }
+  #pixel-workspace[hidden] { display:none; }
   .side-label { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:12px; }
   .side-label span, .muted, output { color:var(--quiet); }
   input, button, select { font:inherit; color:inherit; accent-color:#a8ccb0; }
@@ -42,10 +68,22 @@
   .guide-controls > label { display:grid; gap:4px; color:var(--quiet); font-size:13px; }
   .guide-controls select { max-width:100%; color:#e6eeea; }
   .guide-controls[hidden], .guide-controls [hidden], #pencil-rgba[hidden] { display:none; }
+  #slice-panel summary { cursor:pointer; font-weight:600; }
+  #export-preset-panel summary { cursor:pointer; font-weight:600; }
+  #export-preset-form { margin-top:12px; }
+  #export-preset-form fieldset { margin:0; padding:0; border:0; }
+  #export-preset-form input[type=text] { min-width:0; width:100%; }
+  #slice-form { margin-top:12px; }
+  #slice-form input[type=text] { min-width:0; width:100%; }
+  #slice-form fieldset { border:0; padding:0; margin:0; }
+  #slice-form legend { color:var(--quiet); margin-bottom:4px; }
+  #slice-key-status { font-size:13px; }
+  #canvas-view[data-slice-pick] .ink-grid-main { cursor:crosshair; }
   #shape-controls { margin-top:12px; }
   #shape-controls textarea, #shape-lengths { width:100%; }
   #shape-controls textarea, #shape-lengths { font:inherit; color:inherit; border:1px solid #476062; border-radius:5px; background:#253437; padding:6px 10px; }
   #shape-hint { font-size:13px; margin:0; }
+  #tag-form input[type=text], #tag-form select, #tag-select { max-width: 65%; }
   #cleanup-diff { overflow:auto; max-height:240px; }
   #cleanup-diff table { width:100%; border-collapse:collapse; font:12px/1.4 ui-monospace,monospace; }
   #cleanup-diff th, #cleanup-diff td { padding:4px; border-bottom:1px solid var(--line); text-align:left; }
@@ -70,15 +108,69 @@
       <button id="export-png">Save PNG frame</button>
     </div>
   </header>
-  <div class="layout">
+  <div id="tilemap-controls" class="row">
+    <button id="tilemap-new" type="button" aria-expanded="false">New tilemap</button>
+    <form class="row" id="tilemap-create" hidden>
+      <label>Columns <input id="tilemap-cols" type="number" min="1" max="256" value="8" required></label>
+      <label>Rows <input id="tilemap-rows" type="number" min="1" max="256" value="6" required></label>
+      <button type="submit">Create</button>
+    </form>
+    <div class="row" id="tilemap-modes" role="group" aria-label="Tilemap workspace" hidden>
+      <button id="tilemap-place" type="button" aria-pressed="false">Placements</button>
+      <button id="tilemap-pixels" type="button" aria-pressed="true">Tile pixels</button>
+      <output id="tilemap-editing"></output>
+    </div>
+  </div>
+  <section id="tilemap-workspace" aria-label="Tile placements" hidden>
+    <div class="row" id="tilemap-options">
+      <label>Tile <select id="tilemap-choice"></select></label>
+      <button id="tilemap-edit-tile" type="button">Edit every instance</button>
+      <output id="tilemap-instance-count"></output>
+      <button id="tilemap-add-tile" type="button">New tile</button>
+      <label>Tool <select id="tilemap-tool"><option value="paint">Place</option><option value="erase">Erase</option><option value="pick">Pick</option></select></label>
+      <label>Zoom <select id="tilemap-zoom"><option value="1">1×</option><option value="2">2×</option><option value="3" selected>3×</option><option value="4">4×</option><option value="8">8×</option></select></label>
+      <label><input id="tilemap-lines" type="checkbox" checked> Grid</label>
+      <button id="tilemap-undo" type="button">Undo</button>
+    </div>
+    <div class="row" id="tilemap-sharing">
+      <output id="tilemap-pick-label">Use Pick on an occupied cell</output>
+      <button id="tilemap-variant" type="button" disabled>Make a local variant</button>
+      <label>Exact tile <select id="tilemap-exact" disabled></select></label>
+      <button id="tilemap-reuse" type="button" disabled>Reuse an exact match</button>
+    </div>
+    <div id="tilemap-viewport"><div id="tilemap-plane">
+      <canvas id="tilemap-canvas" tabindex="0" aria-label="Tilemap. Arrow keys move and Enter uses the current tool."></canvas>
+      <div id="tilemap-grid" aria-hidden="true"></div><div id="tilemap-picked" aria-hidden="true" hidden></div>
+      <div id="tilemap-cursor" aria-hidden="true" hidden></div>
+    </div></div>
+    <p id="tilemap-position" class="muted"></p>
+  </section>
+  <div class="layout" id="pixel-workspace">
     <div class="paint">
       <div id="canvas-view"></div>
+      <div class="timeline" id="tile-neighbor-controls" hidden>
+        <div class="row">
+          <label><input id="tile-neighbor-show" type="checkbox" checked> Actual neighbors</label>
+          <label>Preview time <input id="tile-neighbor-time" type="number" min="0" step=".001" value="0"> s</label>
+          <button id="tile-neighbor-play" type="button">Play tiles</button>
+          <button id="tile-neighbor-edit" type="button" hidden>Edit resolved frame</button>
+        </div>
+        <output id="tile-neighbor-summary"></output>
+        <canvas id="tile-neighbor-resolved" aria-label="Resolved center tile at native size" hidden></canvas>
+        <output id="tile-neighbor-edges"></output>
+        <details><summary>Cells and variants</summary><ul id="tile-neighbor-cells"></ul></details>
+      </div>
+      <div class="row timeline" id="art-shot-control" hidden>
+        <label>Art shot <select id="art-shot"></select></label>
+      </div>
       <div id="craft-diagnostics"></div>
+      <div id="motion-checks"></div>
       <div id="pixel-inspection"></div>
       <div class="row timeline">
-        <button id="play">Play</button><input id="scrub" type="range" aria-label="Frame" min="1" value="1" step="1">
+        <button id="play">Play canvas</button><input id="scrub" type="range" aria-label="Frame" min="1" value="1" step="1">
         <output id="current" for="scrub"></output>
       </div>
+      <div id="onion-skin"></div>
     </div>
     <aside>
       <section>
@@ -377,6 +469,83 @@
         </div>
       </section>
       <section>
+        <details id="slice-panel">
+          <summary>Slices</summary>
+          <form class="guide-controls" id="slice-form">
+            <label>Slice <select id="slice-list"></select></label>
+            <label>Stable ID <input type="text" id="slice-id" maxlength="64" pattern="[a-z][a-z0-9\-]{0,63}" required></label>
+            <label>Name <input type="text" id="slice-label"></label>
+            <fieldset>
+              <legend>Bounds</legend>
+              <div class="canvas-size">
+                <label>X <input type="number" id="slice-x" min="0" step="1" required></label>
+                <label>Y <input type="number" id="slice-y" min="0" step="1" required></label>
+                <label>Width <input type="number" id="slice-width" min="1" step="1" required></label>
+                <label>Height <input type="number" id="slice-height" min="1" step="1" required></label>
+              </div>
+            </fieldset>
+            <button id="slice-draw" type="button" aria-pressed="false">Draw bounds</button>
+            <div class="row"><label><input id="slice-use-pivot" type="checkbox"> Pivot</label>
+              <button id="slice-pick-pivot" type="button" aria-pressed="false">Pick pivot</button></div>
+            <div class="canvas-size" id="slice-pivot-fields" hidden>
+              <label>Local X <input type="number" id="slice-pivot-x" step=".5" value="0"></label>
+              <label>Local Y <input type="number" id="slice-pivot-y" step=".5" value="0"></label>
+            </div>
+            <div class="row"><label><input id="slice-use-nine" type="checkbox"> Nine-slice</label>
+              <button id="slice-draw-stretch" type="button" aria-pressed="false">Draw stretch area</button></div>
+            <div class="canvas-size" id="slice-nine-fields" hidden>
+              <label>Left <input type="number" id="slice-left" min="0" step="1" value="0"></label>
+              <label>Top <input type="number" id="slice-top" min="0" step="1" value="0"></label>
+              <label>Right <input type="number" id="slice-right" min="0" step="1" value="0"></label>
+              <label>Bottom <input type="number" id="slice-bottom" min="0" step="1" value="0"></label>
+            </div>
+            <output id="slice-key-status"></output>
+            <div class="row">
+              <button type="submit">Save key</button>
+              <button type="button" id="slice-remove-key" disabled>Remove key</button>
+              <button type="button" id="slice-remove" disabled>Remove slice</button>
+            </div>
+          </form>
+        </details>
+      </section>
+      <section>
+        <details id="export-preset-panel">
+          <summary>Export presets</summary>
+          <form class="guide-controls" id="export-preset-form">
+            <label>Preset ID <input id="export-preset-id" type="text" value="pixel-asset" required></label>
+            <fieldset class="guide-controls">
+              <legend>Outputs</legend>
+              <label class="row"><input type="checkbox" name="export-target" value="png" checked> Single PNG</label>
+              <label class="row"><input type="checkbox" name="export-target" value="document"> Ink document</label>
+              <label class="row"><input type="checkbox" name="export-target" value="layer-deck"> Layer deck</label>
+              <label class="row"><input type="checkbox" name="export-target" value="frames"> Animation frames</label>
+              <label class="row"><input type="checkbox" name="export-target" value="atlas"> Packed atlas</label>
+            </fieldset>
+            <label>PNG color<select id="export-preset-color">
+              <option value="indexed">Indexed</option><option value="auto">Auto</option><option value="rgba">RGBA</option>
+            </select></label>
+            <label>Frame selection<select id="export-preset-frames"></select></label>
+            <label>Slice<select id="export-preset-slice"></select></label>
+            <label>Pivot guide ID <input id="export-preset-pivot" type="text"></label>
+            <label>Registered atlas path <input id="export-preset-auxiliary" type="text" placeholder="Optional"></label>
+            <fieldset id="export-preset-atlas" hidden>
+              <legend>Atlas packing</legend>
+              <div class="canvas-size">
+                <label>Max width <input id="export-preset-width" type="number" min="1" max="8192" value="1024"></label>
+                <label>Max height <input id="export-preset-height" type="number" min="1" max="8192" value="1024"></label>
+                <label>Padding <input id="export-preset-padding" type="number" min="0" max="128" value="1"></label>
+                <label>Extrusion <input id="export-preset-extrude" type="number" min="0" max="128" value="0"></label>
+              </div>
+              <label><input id="export-preset-trim" type="checkbox"> Trim transparent edges</label>
+            </fieldset>
+            <div class="row">
+              <button type="submit">Save preset JSON</button>
+              <button id="export-source-deck" type="button">Save source deck</button>
+            </div>
+          </form>
+        </details>
+      </section>
+      <section>
         <h2>Guides</h2>
         <form class="guide-controls" id="guide-form">
           <label>Guide<select id="guide-item"></select></label>
@@ -590,6 +759,25 @@
         <label class="side-label"><span>Hold, seconds</span><input id="duration" type="number" min="0.01" max="60" step="0.01"></label>
         <label class="side-label"><span>Playback</span><select id="playback"><option value="loop">Loop</option><option value="once">Once</option></select></label>
         <div class="row" style="margin-top:12px"><button id="duplicate">Duplicate</button><button id="remove">Remove</button></div>
+        <details>
+          <summary>Playback tags</summary>
+          <label class="side-label">Tag <select id="tag-select"></select></label>
+          <form id="tag-form">
+            <label class="side-label">ID <input id="tag-id" type="text" maxlength="64" pattern="[a-z][a-z0-9\-]{0,63}" required></label>
+            <label class="side-label">Name <input id="tag-label" type="text"></label>
+            <label class="side-label">Start <select id="tag-start"></select></label>
+            <label class="side-label">End <select id="tag-end"></select></label>
+            <label class="side-label">Direction <select id="tag-direction">
+              <option value="forward">Forward</option><option value="reverse">Reverse</option><option value="ping-pong">Ping-pong</option><option value="ping-pong-reverse">Reverse ping-pong</option>
+            </select></label>
+            <label class="side-label"><span>Finite passes</span><input id="tag-repeat" type="number" min="1" max="65535" step="1"></label>
+            <label class="side-label"><span>Loop tag</span><input id="tag-loop" type="checkbox" checked></label>
+            <div class="row" style="margin-top:12px">
+              <button type="submit" id="tag-save">Save tag</button>
+              <button type="button" id="tag-remove" disabled>Remove tag</button>
+            </div>
+          </form>
+        </details>
       </section>
     </aside>
   </div>

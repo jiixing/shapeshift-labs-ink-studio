@@ -146,12 +146,12 @@
           return n++;
         },
         /* tear: if given, the link breaks for good when it is stretched past tear times its length (cloth that rips, a rope that
-           snaps); sim.torn counts the broken, and o.onTear(index) hears of each. Gives back the link's index */
-        link(i, j, comp, tear, guards) {
+           snaps). A supplied rest length can be a number or a time-sampled actuator function. */
+        link(i, j, comp, tear, guards, restLength) {
           links.push([
             i,
             j,
-            Math.hypot(X[i * 3] - X[j * 3], X[i * 3 + 1] - X[j * 3 + 1], X[i * 3 + 2] - X[j * 3 + 2]),
+            restLength ?? Math.hypot(X[i * 3] - X[j * 3], X[i * 3 + 1] - X[j * 3 + 1], X[i * 3 + 2] - X[j * 3 + 2]),
             comp || 0,
             tear || 0,
             0,
@@ -305,12 +305,13 @@
                 dy = X[i + 1] - X[j + 1],
                 dz = X[i + 2] - X[j + 2],
                 d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
-              if (L[4] && d > L[2] * L[4]) {
-                sim.breakLink(c,d/L[2]);
+              const rest = typeof L[2] === 'function' ? L[2](ts) : L[2];
+              if (L[4] && d > rest * L[4]) {
+                sim.breakLink(c,d/rest);
                 continue;
               }
               if(!ws)continue;
-              const C = d - L[2],
+              const C = d - rest,
                 dl = -C / (ws + L[3] / h2),
                 gx = dx / d,
                 gy = dy / d,
@@ -372,6 +373,7 @@
                 X[k] -= (X[k] - P[k]) * fric;
                 X[k + 2] -= (X[k + 2] - P[k + 2]) * fric;
               }
+            o.projectBatch?.(X, P, W, ts);
             for (let i = 0; i < n; i++) {
               if (!W[i]) continue;
               const k = i * 3;

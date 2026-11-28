@@ -186,19 +186,38 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.attractors.families` | value | `array` |  |
 | `KIT.procedural.attractors.trace` | function | `({ family = 'lorenz', parameters = {}, start, steps, burnIn, dt, stride = 1, escape = 1e5, pose } = {})` | [guide](../math-fields.md#bounded-chaotic-dynamics), [guide](../orbit-attractors.md), [source](../../src/kit/p57-orbit-attractors.js) |
 
+## KIT.procedural.attributeAuthoring
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.attributeAuthoring` | namespace |  | [guide](../headless-authoring.md#named-attributes-by-domain) |
+| `KIT.procedural.attributeAuthoring.edit` | function | `(source, request)` | [guide](../headless-authoring.md#named-attributes-by-domain), [source](../../src/kit/pas-attribute-authoring.js) |
+| `KIT.procedural.attributeAuthoring.initialize` | function | `(geometry, request)` | [guide](../headless-authoring.md#named-attributes-by-domain), [source](../../src/kit/pas-attribute-authoring.js) |
+| `KIT.procedural.attributeAuthoring.inspect` | function | `(source, selection = {})` | [guide](../headless-authoring.md#named-attributes-by-domain), [source](../../src/kit/pas-attribute-authoring.js) |
+
 ## KIT.procedural.attributes
 
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
-| `KIT.procedural.attributes` | namespace |  |  |
-| `KIT.procedural.attributes.carrier` | function | `(carrier, channels)` | [source](../../src/kit/pap-attribute-domains.js) |
-| `KIT.procedural.attributes.mesh` | function | `(mesh, { vertex, face, maxDistance = Infinity } = {})` | [source](../../src/kit/pap-attribute-domains.js) |
-| `KIT.procedural.attributes.nearest` | function | `(source)` | [source](../../src/kit/pap-attribute-domains.js) |
-| `KIT.procedural.attributes.paths` | function | `(source, curves, options)` | [source](../../src/kit/pap-attribute-domains.js) |
-| `KIT.procedural.attributes.sdf` | function | `(field, channels, { interval = .012, steps = 6, reach = 2 } = {})` | [source](../../src/kit/pap-attribute-domains.js) |
-| `KIT.procedural.attributes.splats` | function | `(world, source, options)` | [source](../../src/kit/pap-attribute-domains.js) |
-| `KIT.procedural.attributes.table` | function | `(domain, entities, specifications = {})` | [source](../../src/kit/pap-attribute-domains.js) |
-| `KIT.procedural.attributes.transfer` | function | `(source, domain, entities, { maxDistance = Infinity, fallback = {} } = {})` | [source](../../src/kit/pap-attribute-domains.js) |
+| `KIT.procedural.attributes` | namespace |  | [guide](../headless-authoring.md#transfer-attributes-through-edits) |
+| `KIT.procedural.attributes.asset` | function | `(domain,entities,channels = {})` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attribute-domains.js) |
+| `KIT.procedural.attributes.blend` | function | `(channel,indices,weights)` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attribute-domains.js) |
+| `KIT.procedural.attributes.carrier` | function | `(carrier, channels)` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attribute-domains.js) |
+| `KIT.procedural.attributes.curveLineage` | function | `(report)` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attributes-remap.js) |
+| `KIT.procedural.attributes.domains` | value | `array` | [guide](../headless-authoring.md#transfer-attributes-through-edits) |
+| `KIT.procedural.attributes.entities` | function | `(domain,source)` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attribute-domains.js) |
+| `KIT.procedural.attributes.format` | value | `string = "ink-studio/geometry-attributes"` | [guide](../headless-authoring.md#transfer-attributes-through-edits) |
+| `KIT.procedural.attributes.mesh` | function | `(mesh, { vertex, face, edge, corner, maxDistance = Infinity, edgeMaxDistance = Infinity } = {})` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attribute-domains.js) |
+| `KIT.procedural.attributes.meshLineage` | function | `(domain,before,after,map,options={})` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attributes-remap.js) |
+| `KIT.procedural.attributes.nearest` | function | `(source)` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attribute-domains.js) |
+| `KIT.procedural.attributes.open` | function | `(source)` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attribute-domains.js) |
+| `KIT.procedural.attributes.paths` | function | `(source, curves, options)` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attribute-domains.js) |
+| `KIT.procedural.attributes.remap` | function | `(source,domain,entities,lineage=[],{retain=true}={})` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attributes-remap.js) |
+| `KIT.procedural.attributes.sdf` | function | `(field, channels, { interval = .012, steps = 6, reach = 2 } = {})` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attribute-domains.js) |
+| `KIT.procedural.attributes.splatLineage` | function | `(report)` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attributes-remap.js) |
+| `KIT.procedural.attributes.splats` | function | `(world, source, {identity='slot',...options}={})` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attribute-domains.js) |
+| `KIT.procedural.attributes.table` | function | `(domain, entities, specifications = {}, {allowMissing=false}={})` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attribute-domains.js) |
+| `KIT.procedural.attributes.transfer` | function | `(source, domain, entities, { maxDistance = Infinity, fallback = {}, sourceDomain } = {})` | [guide](../headless-authoring.md#transfer-attributes-through-edits), [source](../../src/kit/pap-attribute-domains.js) |
 
 ## KIT.procedural.audioCheckpoint
 
@@ -256,9 +275,23 @@ Members and callable signatures come from the public entry point. Guide links po
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
 | `KIT.procedural.brickMeshes` | namespace |  | [guide](../brick-meshes.md) |
-| `KIT.procedural.brickMeshes.create` | function | `({bricks:initial,bounds,objectId,materials,materialAt,normal,refine=3, maxBricks=512,maxCells=1600000,maxTriangles=400000}={})` | [guide](../brick-meshes.md), [source](../../src/kit/pcw-brick-meshes.js) |
+| `KIT.procedural.brickMeshes.clearance` | function | `(snapshots,solids=[])` | [guide](../brick-meshes.md), [source](../../src/kit/pcw-brick-meshes.js) |
+| `KIT.procedural.brickMeshes.create` | function | `({bricks:initial,bounds,objectId,materials,materialAt,normal,refine=3,protection,derived,sculptMasks, maxBricks=512,maxCells=1600000,maxTriangles=400000}={})` | [guide](../brick-meshes.md), [source](../../src/kit/pcw-brick-meshes.js) |
+| `KIT.procedural.brickMeshes.describeHit` | function | `(revision,hit)` | [guide](../brick-meshes.md), [source](../../src/kit/pcw-brick-meshes.js) |
 | `KIT.procedural.brickMeshes.frame` | function | `(world,enabled)` | [guide](../brick-meshes.md), [source](../../src/kit/pcw-brick-meshes.js) |
+| `KIT.procedural.brickMeshes.fullView` | function | `(revision)` | [guide](../brick-meshes.md), [source](../../src/kit/pcw-brick-meshes.js) |
 | `KIT.procedural.brickMeshes.layers` | function | `(snapshots)` | [guide](../brick-meshes.md), [source](../../src/kit/pcw-brick-meshes.js) |
+| `KIT.procedural.brickMeshes.splatWorld` | function | `(snapshot,options)` | [guide](../brick-meshes.md), [source](../../src/kit/pcw-brick-meshes.js) |
+
+## KIT.procedural.cableRoutes
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.cableRoutes` | namespace |  |  |
+| `KIT.procedural.cableRoutes.create` | function | `(raw)` | [source](../../src/kit/p46a-cable-routes.js) |
+| `KIT.procedural.cableRoutes.format` | value | `string = "ink-studio/socket-cable"` |  |
+| `KIT.procedural.cableRoutes.measureView` | function | `(frame,checks)` | [source](../../src/kit/p46a-cable-routes.js) |
+| `KIT.procedural.cableRoutes.plan` | function | `(input,{graph}={})` | [source](../../src/kit/p46a-cable-routes.js) |
 
 ## KIT.procedural.cameraPivots
 
@@ -285,6 +318,15 @@ Members and callable signatures come from the public entry point. Guide links po
 | --- | --- | --- | --- |
 | `KIT.procedural.chainJoins` | namespace |  |  |
 | `KIT.procedural.chainJoins.plan` | function | `(first, second, { tolerance = .3, firstEnd, secondEnd } = {})` | [source](../../src/kit/pa7-chain-joins.js) |
+
+## KIT.procedural.channelEraser
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.channelEraser` | namespace |  |  |
+| `KIT.procedural.channelEraser.revise` | function | `(source, id, patch)` | [source](../../src/kit/p26h-channel-eraser.js) |
+| `KIT.procedural.channelEraser.surface` | function | `(raw)` | [source](../../src/kit/p26h-channel-eraser.js) |
+| `KIT.procedural.channelEraser.temporal` | function | `(raw, span, controls, makeTrack)` | [source](../../src/kit/p26h-channel-eraser.js) |
 
 ## KIT.procedural.chunks
 
@@ -599,6 +641,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.data.clone` | function | `(value, path)` | [source](../../src/kit/p00-procedural.js) |
 | `KIT.procedural.data.freeze` | function | `(value)` | [source](../../src/kit/p00-procedural.js) |
 | `KIT.procedural.data.hash` | function | `(text, seed)` | [guide](../hyperbolic-mosaics.md#poincaré-tiling), [source](../../src/kit/p00-procedural.js) |
+| `KIT.procedural.data.hash01` | function | `(text, seed)` | [source](../../src/kit/p00-procedural.js) |
 | `KIT.procedural.data.isImmutable` | function | `(value)` | [source](../../src/kit/p00-procedural.js) |
 | `KIT.procedural.data.merge` | function | `(a, b)` | [source](../../src/kit/p00-procedural.js) |
 
@@ -919,6 +962,45 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.foldedRibbon` | namespace |  |  |
 | `KIT.procedural.foldedRibbon.compile` | function | `(faces,{origin=0,offset=0}={})` | [source](../../src/kit/p07-folded-ribbon.js) |
 
+## KIT.procedural.fontResources
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.fontResources` | namespace |  |  |
+| `KIT.procedural.fontResources.create` | function | `(input, { family, style } = {})` | [guide](../font-resources.md#use-text-in-a-material-graph), [guide](../font-resources.md), [source](../../src/font-resources.js) |
+| `KIT.procedural.fontResources.layout` | function | `(text, faces, settings = {})` | [guide](../font-resources.md#use-text-in-a-material-graph), [guide](../font-resources.md), [source](../../src/font-resources.js) |
+| `KIT.procedural.fontResources.operations` | namespace |  |  |
+| `KIT.procedural.fontResources.operations["draw.fontText"]` | namespace |  |  |
+| `KIT.procedural.fontResources.operations["draw.fontText"].description` | value | `string = "Lay out editable text with selected TrueType faces, ordered fallbacks and native raster coverage."` |  |
+| `KIT.procedural.fontResources.operations["draw.fontText"].inputs` | namespace |  |  |
+| `KIT.procedural.fontResources.operations["draw.fontText"].inputs.faces` | value | `string = "array<fontResource>"` |  |
+| `KIT.procedural.fontResources.operations["draw.fontText"].inputs.options` | namespace |  |  |
+| `KIT.procedural.fontResources.operations["draw.fontText"].inputs.options.default` | namespace |  |  |
+| `KIT.procedural.fontResources.operations["draw.fontText"].inputs.options.type` | value | `string = "record"` |  |
+| `KIT.procedural.fontResources.operations["draw.fontText"].inputs.text` | value | `string = "string"` |  |
+| `KIT.procedural.fontResources.operations["draw.fontText"].outputs` | namespace |  |  |
+| `KIT.procedural.fontResources.operations["draw.fontText"].outputs.anchors` | value | `string = "record"` |  |
+| `KIT.procedural.fontResources.operations["draw.fontText"].outputs.layout` | value | `string = "record"` |  |
+| `KIT.procedural.fontResources.operations["draw.fontText"].outputs.value` | value | `string = "raster"` |  |
+| `KIT.procedural.fontResources.operations["draw.fontText"].run` | function | `({ text, faces, options })` | [source](../../src/kit/paq-font-resources.js) |
+| `KIT.procedural.fontResources.operations["font.resolve"]` | namespace |  |  |
+| `KIT.procedural.fontResources.operations["font.resolve"].description` | value | `string = "Select a named font face from the embedded resources of a published graph."` |  |
+| `KIT.procedural.fontResources.operations["font.resolve"].inputs` | namespace |  |  |
+| `KIT.procedural.fontResources.operations["font.resolve"].inputs.name` | value | `string = "string"` |  |
+| `KIT.procedural.fontResources.operations["font.resolve"].inputs.resources` | value | `string = "record"` |  |
+| `KIT.procedural.fontResources.operations["font.resolve"].outputs` | namespace |  |  |
+| `KIT.procedural.fontResources.operations["font.resolve"].outputs.value` | value | `string = "fontResource"` |  |
+| `KIT.procedural.fontResources.operations["font.resolve"].run` | function | `({ name, resources })` | [source](../../src/kit/paq-font-resources.js) |
+| `KIT.procedural.fontResources.operations["font.stack"]` | namespace |  |  |
+| `KIT.procedural.fontResources.operations["font.stack"].description` | value | `string = "Collect named font resources in the order used for face selection."` |  |
+| `KIT.procedural.fontResources.operations["font.stack"].inputs` | namespace |  |  |
+| `KIT.procedural.fontResources.operations["font.stack"].inputs.names` | value | `string = "array<string>"` |  |
+| `KIT.procedural.fontResources.operations["font.stack"].inputs.resources` | value | `string = "record"` |  |
+| `KIT.procedural.fontResources.operations["font.stack"].outputs` | namespace |  |  |
+| `KIT.procedural.fontResources.operations["font.stack"].outputs.value` | value | `string = "array<fontResource>"` |  |
+| `KIT.procedural.fontResources.operations["font.stack"].run` | function | `({ names, resources })` | [source](../../src/kit/paq-font-resources.js) |
+| `KIT.procedural.fontResources.render` | function | `(text, faces, { width = 320, height = 128, color = '#ffffff', edges = 'smooth', ...settings } = {})` | [source](../../src/kit/paq-font-resources.js) |
+
 ## KIT.procedural.footprintCorridor
 
 | Member | Kind | Signature or value | Guides and source |
@@ -938,6 +1020,8 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.forms` | namespace |  |  |
 | `KIT.procedural.forms.fractal` | function | `({ family = 'mandelbulb', iterations = family === 'menger' ? 3 : 16, bounds, pose, ...options } = {})` | [guide](../fractal-forms.md), [source](../../src/kit/p59-sculptural-fields.js) |
 | `KIT.procedural.forms.loft` | function | `(sections, { pose } = {})` | [source](../../src/kit/p59-sculptural-fields.js) |
+| `KIT.procedural.forms.loft.mesh` | function | `(sections, options={})` | [source](../../src/kit/p59a-section-meshes.js) |
+| `KIT.procedural.forms.loft.point` | function | `([x,z], {y, center = [0,0], scale = 1, roll = 0})` | [source](../../src/kit/p59-sculptural-fields.js) |
 | `KIT.procedural.forms.periodic` | function | `({ bounds, type = 'gyroid', period = 1, phase = [0, 0, 0], mode = 'sheet', thickness = 0.09, level = 0, host, pose } = {})` | [source](../../src/kit/p59-sculptural-fields.js) |
 | `KIT.procedural.forms.shell` | function | `(host, { inner = 0.08, outer = 0, maxOuter } = {})` | [source](../../src/kit/p59-sculptural-fields.js) |
 | `KIT.procedural.forms.skeleton` | function | `(nodes, { blend = 0, pose } = {})` | [source](../../src/kit/p59-sculptural-fields.js) |
@@ -950,6 +1034,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.fracture` | namespace |  |  |
 | `KIT.procedural.fracture.crack` | function | `({ width, height, starts, stress, toughness = 0.16, mask, gain = 0.3, retention = 0.9, alignment = 0.25, steer = 0.65, roughness = 0.12, branching = 0.16, branchThreshold = 0.58, branchEnergy = 0.64, maxBranches = 18, seed = 0, maxNodes = 3000, maxChecks = 70000 } = {})` | [source](../../src/kit/p62-crack-propagation.js) |
 | `KIT.procedural.fracture.power` | function | `({ host, bounds: rawBounds = host?.bounds, seeds, stretch = [1, 1, 1], rotation = [0, 0, 0], gap = 0, cell, bond, maxWork = 30000000 } = {})` | [source](../../src/kit/p61-power-fracture.js) |
+| `KIT.procedural.fracture.prepare` | function | `(raw)` | [source](../../src/kit/p62a-fracture-preparation.js) |
 | `KIT.procedural.fracture.separate` | function | `(graph, { loads = {}, previous } = {})` | [source](../../src/kit/p61-power-fracture.js) |
 
 ## KIT.procedural.frameBanks
@@ -977,3 +1062,29 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.frameBanks.operations["anim.frameBank"].outputs.tick` | value | `string = "frames"` |  |
 | `KIT.procedural.frameBanks.operations["anim.frameBank"].outputs.value` | value | `string = "displayRaster"` |  |
 | `KIT.procedural.frameBanks.operations["anim.frameBank"].time` | value | `boolean = true` |  |
+
+## KIT.procedural.freeformSculpt
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.freeformSculpt` | namespace |  |  |
+| `KIT.procedural.freeformSculpt.controls` | value | `array` |  |
+| `KIT.procedural.freeformSculpt.modes` | value | `array` |  |
+| `KIT.procedural.freeformSculpt.prepare` | function | `({ mode,strength=1,depth,stamps:raw }={})` | [source](../../src/kit/p59d-freeform-sculpt.js) |
+| `KIT.procedural.freeformSculpt.radius` | function | `(size, worldPerPixel)` | [source](../../src/kit/p59d-freeform-sculpt.js) |
+| `KIT.procedural.freeformSculpt.reflect` | function | `(row, mirror)` | [source](../../src/kit/p59d-freeform-sculpt.js) |
+| `KIT.procedural.freeformSculpt.settings` | function | `(mode, raw)` | [source](../../src/kit/p59d-freeform-sculpt.js) |
+| `KIT.procedural.freeformSculpt.solid` | function | `(S,base,program,options)` | [source](../../src/kit/p59d-freeform-sculpt.js) |
+
+## KIT.procedural.fxMap
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.fxMap` | namespace |  |  |
+| `KIT.procedural.fxMap.compile` | function | `(source)` | [guide](../fx-map.md#vary-a-branch-or-stamp), [source](../../src/kit/par-fx-map.js) |
+| `KIT.procedural.fxMap.format` | value | `string = "ink-studio/fx-map"` |  |
+| `KIT.procedural.fxMap.operations` | namespace |  |  |
+| `KIT.procedural.fxMap.operations["image.fxMap"]` | namespace |  |  |
+| `KIT.procedural.fxMap.operations["image.fxMap"].description` | value | `string = "Draw hierarchical signed and image patterns with Quadrant, Iterate, Switch, and seeded local programs."` |  |
+| `KIT.procedural.fxMap.operations["image.fxMap"].specialize` | function | `(node)` | [source](../../src/kit/par-fx-map.js) |
+| `KIT.procedural.fxMap.version` | value | `number = 1` |  |

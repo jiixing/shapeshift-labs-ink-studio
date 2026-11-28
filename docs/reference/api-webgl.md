@@ -25,13 +25,15 @@ Members and callable signatures come from the public entry point. Guide links po
 | `webgl.createLtcDecoder` | function | `({ sampleRate, fps = 30, threshold = .08 } = {})` | [source](../../src/show/clocks.mjs) |
 | `webgl.createMidiBeatClock` | function | `({ timeout = 0.5 } = {})` | [source](../../src/show/clocks.mjs) |
 | `webgl.createMidiTimecode` | function | `()` | [source](../../src/show/clocks.mjs) |
+| `webgl.createObjectTexelEditor` | function | `(bake, options)` | [source](../../src/object-texels.mjs) |
+| `webgl.createPixelLightingPass` | function | `(gl, api, sharedResources)` | [guide](../pixel-lighting.md), [source](../../src/webgl/pixel-lighting.mjs) |
 | `webgl.createProjectionMapper` | function | `(canvas, definition = [])` | [source](../../src/show/projection.mjs) |
 | `webgl.createRenderer` | function | `(canvas, { toolkit, specialize = true, reuseOrder = true, resolve = 'auto', contextAttributes, input } = {})` | [source](../../src/webgl/renderer.mjs) |
 | `webgl.createSpatialAudioPlayer` | function | `(context, { resolveAsset, destination=context?.destination, destinations={}, panning='HRTF', maxVoices, smoothing=.025, captions }={})` | [source](../../src/webgl/spatial-audio-player.mjs) |
 | `webgl.createSplatInstances` | function | `(prototypes, instances)` | [source](../../src/webgl/instances.mjs) |
 | `webgl.createSplatMaskPainter` | function | `(renderer, world, grid)` | [source](../../src/webgl/splat-mask-painter.mjs) |
-| `webgl.createSplatPipeline` | function | `(gl, { ascii, specialize = true, sampleCoverage, coverageRules, stableDetail, cutaway, airflow, footprintGLSL, screenPrintGLSL, spriteReconstructionGLSL } = {})` | [source](../../src/webgl/pipeline.mjs) |
-| `webgl.createSurfacePipeline` | function | `(gl, { updatesSince, geometryUpdatesSince, cutaway, samplingPlan, samplingGLSL, projectionPlan, spriteLOD, sharedShaders, print } = {})` | [source](../../src/webgl/surfaces.mjs) |
+| `webgl.createSplatPipeline` | function | `(gl, { ascii, specialize = true, sampleCoverage, coverageRules, stableDetail, cutaway, airflow, footprintGLSL, screenPrintGLSL, spriteReconstructionGLSL, pbrGLSL } = {})` | [source](../../src/webgl/pipeline.mjs) |
+| `webgl.createSurfacePipeline` | function | `(gl, { updatesSince, geometryUpdatesSince, cutaway, samplingPlan, samplingGLSL, projectionPlan, spriteLOD, sharedShaders, print, pbrGLSL } = {})` | [source](../../src/webgl/surfaces.mjs) |
 | `webgl.createTransition` | function | `(id, options = {})` | [source](../../src/webgl/transition-presets.mjs) |
 | `webgl.createTransitionComposer` | function | `(canvasOrGl, { contextAttributes } = {})` | [source](../../src/webgl/transition-composer.mjs) |
 | `webgl.createTransitionPlayback` | function | `(transition, { onCue } = {})` | [source](../../src/webgl/transition-timeline.mjs) |
@@ -48,8 +50,9 @@ Members and callable signatures come from the public entry point. Guide links po
 | `webgl.encodeGaussianTurntableNormalPNG` | function | `({ width, height, normal })` | [source](../../src/webgl/gaussian-turntable.mjs) |
 | `webgl.encodeGaussianTurntablePNG` | function | `({ width, height, indices, metadata })` | [source](../../src/webgl/gaussian-turntable.mjs) |
 | `webgl.gaussianGltfWorld` | function | `(source, { toolkit, scene, clip, time = 0, maxSplats = maxPoints, decodeImage = browserImage } = {})` | [guide](../gaussian-gltf.md), [source](../../src/gaussian-gltf.mjs) |
-| `webgl.gaussianSplatWorld` | function | `(cloud, { size = 6, up = 'y', viewDirection, colorMode = 'baked', palette = defaultPalette } = {})` | [source](../../src/gaussian-splats.mjs) |
+| `webgl.gaussianSplatWorld` | function | `(cloud, { size = 6, up = 'y', viewDirection, colorMode = 'baked', palette = defaultPalette, objectId } = {})` | [source](../../src/gaussian-splats.mjs) |
 | `webgl.gaussianSwatchJump` | function | `(before, after)` | [source](../../src/webgl/gaussian-color-inspector.mjs) |
+| `webgl.gltfAssetPart` | function | `(source, instance, placement, { toolkit, decodeImage = browserImage } = {})` | [guide](../gaussian-gltf.md), [source](../../src/gaussian-gltf.mjs) |
 | `webgl.mountCausalInspection` | function | `(host,{ query, targets=[], selection, options={}, labels={}, controls={}, stylesheet='', defaultStyles=true, formatCondition=sampleValue, formatEvidence=describe }={})` | [source](../../src/webgl/causal-inspection-view.mjs) |
 | `webgl.mountComparisonView` | function | `(host,{ toolkit,session,left,right,labels={},controls={},stylesheet='',defaultStyles=true,input={} }={})` | [source](../../src/webgl/comparison-view.mjs) |
 | `webgl.mountLinkedViews` | function | `(host, { toolkit, session, chart, map={}, table={}, scene, title='Linked views', filterBy, timeRange=session?.timeRange, timeStep=.01, color, panels=allPanels, labels={}, controls={}, stylesheet='', defaultStyles=true, encoding,input={} }={})` | [guide](../linked-views.md), [source](../../src/webgl/linked-views.mjs) |
@@ -65,7 +68,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `webgl.requestRoomCaptureInput` | function | `({channels=1,deviceId,signal}={})` | [guide](../room-impulse-capture.md), [source](../../src/webgl/room-impulse-capture.mjs) |
 | `webgl.roomImpulseCapture` | alias | `Alias of node.roomImpulseCapture` |  |
 | `webgl.sampleLinkClock` | function | `(snapshot, now = Date.now(), { timeout = 500 } = {})` | [source](../../src/show/clocks.mjs) |
-| `webgl.splatShaderSources` | function | `(ascii, sampleCoverage, { water = false, airPockets = false, layered = false, atlas = false, portal = false, instances = false, contributions = false, masked = false, textured = false, layeredGlass = false, coverageRules, materialStyles = false, environment = false, emitterFog=false, relighting = false, optical = false, stableDetail, cutaway, airflow, footprints = false, footprintGLSL, engraving=false, marks=false, screenPrintGLSL, spriteReconstruction, facingColors = false, gaussianDegree, splatPaint = false, gaussianProxy = false, coverageVote = false, coverageFilter = false, gaussianMaterials = false, surfaceOrder = false, depthMeshProxy = false, gaussianFilter = false } = {})` | [source](../../src/webgl/shaders.mjs) |
+| `webgl.splatShaderSources` | function | `(ascii, sampleCoverage, { water = false, airPockets = false, layered = false, atlas = false, portal = false, instances = false, contributions = false, masked = false, textured = false, layeredGlass = false, coverageRules, materialStyles = false, environment = false, emitterFog=false, relighting = false, optical = false, stableDetail, cutaway, airflow, footprints = false, footprintGLSL, engraving=false, marks=false, screenPrintGLSL, spriteReconstruction, facingColors = false, gaussianDegree, splatPaint = false, gaussianProxy = false, coverageVote = false, coverageFilter = false, gaussianMaterials = false, surfaceOrder = false, depthMeshProxy = false, gaussianFilter = false, pbr, sharedContours = false } = {})` | [source](../../src/webgl/shaders.mjs) |
 | `webgl.timecodeAt` | function | `(frame, { fps, drop = false })` | [source](../../src/show/clocks.mjs) |
 | `webgl.transitionEasings` | value | `array` |  |
 | `webgl.transitionPresets` | value | `array` |  |

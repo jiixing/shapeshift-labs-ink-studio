@@ -1,10 +1,26 @@
 import { mountPixelGridCanvas } from '../src/pixel-grid-canvas.mjs';
+import { mountPixelOnionSkin } from '../src/pixel-onion-skin.mjs';
+import { mountPixelRangePlayer } from '../src/pixel-range-player.mjs';
+import * as playbackModule from '../src/pixel-playback-ranges.js';
+import * as directionalModule from '../src/pixel-directional-views.js';
+import * as slicesModule from '../src/pixel-slices.js';
+import * as exportPresetModule from '../src/pixel-export-preset.js';
+import * as tilemapModule from '../src/pixel-tilemap.js';
+import { mountTilemap } from './pixel-stamp-tilemap.mjs';
+import { mountSliceEditor } from './pixel-stamp-slices.mjs';
+import { mountTileNeighbors } from './pixel-stamp-neighbors.mjs';
+import { mountPixelMotionPanel } from '../src/pixel-motion-panel.mjs';
 import { mountPixelCraftPanel } from '../src/pixel-craft-panel.mjs';
 import { mountPixelInspector } from '../src/pixel-inspector.mjs';
 import * as paletteModule from '../src/pixel-palette.js';
-import { colors,openPNG,readPNG,savePNG } from './pixel-stamp-png.mjs';
+import { colors,openPNG,readPNG,savePNG,saveRasterPNG } from './pixel-stamp-png.mjs';
 
 const palettes = paletteModule.default ?? globalThis[Symbol.for('ink-studio.pixel-palette')];
+const ranges = playbackModule.default ?? globalThis[Symbol.for('ink-studio.pixel-playback-ranges')];
+const directional = directionalModule.default ?? globalThis[Symbol.for('ink-studio.pixel-directional-views')];
+const PixelSlices = slicesModule.default ?? globalThis[Symbol.for('ink-studio.pixel-slices')];
+const exportPresets = exportPresetModule.default ?? globalThis[Symbol.for('ink-studio.pixel-export-preset')];
+const Tilemap = tilemapModule.default ?? globalThis[Symbol.for('ink-studio.pixel-tilemap')];
 const stamp = KIT.pixelStamps, guideTool = KIT.pixelGuides, paintTools = KIT.pixelPaintTools;
 const brushes = KIT.pixelBrushes, selections = KIT.pixelSelections, transforms = KIT.pixelSelectionTransforms;
 const canvasTransforms = KIT.pixelCanvasTransforms, adjustments = KIT.pixelAdjustments;
@@ -12,10 +28,15 @@ const protection = KIT.pixelProtection, layerStack = KIT.pixelLayerStack, stackF
 const { stonePaint, flowingInk, bubble, glint, starTwinkle, line, rect } = InkPixelStudies;
 const $ = name => document.getElementById(name);
 const view = mountPixelGridCanvas($('canvas-view'),{ guideTool }), art = view.canvas;
+const tileNeighbors = mountTileNeighbors($('tile-neighbor-controls'),{ Tilemap,view,edit:openTileFrame });
+const onionSkin = mountPixelOnionSkin($('onion-skin'),view);
+const nativePlayer = mountPixelRangePlayer(view.playbackHost,view,ranges);
+let nativeSourceKey, tagFormKey, tagFormDoc;
+let placementSource, placementsByTile = new Map(), variantFrames = new Set(), neighborSource;
 let readInspection;
 const inspector = mountPixelInspector($('pixel-inspection'),view,at=>readInspection?.(at));
-const craft = KIT.pixelCraft, cleanup = KIT.pixelCleanup;
-const craftPanel = mountPixelCraftPanel($('craft-diagnostics'),view,craft.kinds,{
+const craft = KIT.pixelCraft, artRules = KIT.pixelArtRules, cleanup = KIT.pixelCleanup;
+const craftPanel = mountPixelCraftPanel($('craft-diagnostics'),view,artRules.kinds,{
   inspect(at) {
     stop();
     inspector.focus(at);
@@ -32,7 +53,27 @@ const craftPanel = mountPixelCraftPanel($('craft-diagnostics'),view,craft.kinds,
     drawSelection();
   }
 });
-let craftRevision = 0;
+const motion = KIT.pixelMotionChecks;
+let motionFrame;
+const motionPanel = mountPixelMotionPanel($('motion-checks'),{
+  showSample(index,at,finding) {
+    if (drawingPointer !== undefined) return;
+    stop();
+    resetStroke();
+    state.frame = index;
+    draw();
+    motionFrame = index;
+    view.setDiagnostic(finding,'motion');
+    view.focusRegion(finding.bounds,'motion');
+    inspector.focus(at);
+  },
+  clear() {
+    motionFrame = undefined;
+    view.setDiagnostic(null,'motion');
+  }
+});
+let craftRevision = 0, artRulePlan;
+$('art-shot').addEventListener('change',draw);
 const flatStack = layerStack.prepare([{ id:'paint',label:'Paint' }]);
 const state = { frame:0, swatch:0, tool:'pencil', points:[], undo:[] };
 let drawingPointer, pencilStroke, grid;
@@ -42,6 +83,15 @@ const maxPencilPixels = 4096;
 let sharedGuides, frameGuides, guideItems = [];
 const limit = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 const notify = message => { $('status').textContent = message; };
+const sliceEditor = mountSliceEditor($('slice-panel'),{ PixelSlices,view,commit:editSlice,notify,
+  preparePick() {
+    if (drawingPointer !== undefined) return false;
+    stop();
+    resetStroke();
+    draw();
+    return true;
+  }
+});
 const dragShapes = new Set(['line','rect','ellipse']);
 const vertexShapes = new Set(['curve','polygon']);
 const shapeType = () => $('shape-type').value;
@@ -108,15 +158,21 @@ function load(data) {
     const cels = Object.fromEntries(Object.entries(frame.cels ?? {}).map(([id,cel])=>{
       const layer = stack.rows.get(id);
       if (!layer || layer.kind === 'group') throw new RangeError('Invalid cel layer '+id);
+      if (cel.opacity !== undefined && (!Number.isInteger(cel.opacity) || cel.opacity < 0 || cel.opacity > 255))
+        throw new RangeError('Cel opacity needs a byte');
       stamp.prepare({ width,height,palette,frames:[cel] });
       return [id,validateCel(cel)];
     }));
     return { ...frame,cels };
   });
   const revised = { ...rest,swatchIds,frames:loaded };
+  directional.prepare(revised.directional,new Set(loaded.map(frame=>frame.id)),new Set(swatchIds));
+  if (revised.tilemap !== undefined && !stack) throw new TypeError('Open tilemaps as a pixel layer deck');
   if (stack) validateStackDeck(revised,stack);
-  else validateProtection(revised);
+  else { PixelSlices.prepare(revised.slices,loaded.map(frame=>frame.id),width,height); validateProtection(revised); workshopRules(revised); }
   stop();
+  sliceEditor.reset();
+  tileNeighbors.reset();
   if (state.doc) saveUndo();
   state.doc = revised;
   state.layer = stack && [...stack.rows.values()].reverse().find(row=>row.kind === 'paint' || row.kind === 'surface')?.id;
@@ -126,6 +182,7 @@ function load(data) {
   selection = undefined;
   resetStroke();
   update();
+  tilePanel.show(revised.tilemap ? 'map' : 'pixels',{ clearPick:true });
   showPaletteRamp();
 }
 
@@ -425,7 +482,7 @@ function renderStack(doc,stack,frame,palette = doc.palette,override,references =
     const cel = override?.id === id ? override.cel : Object.hasOwn(frame.cels,id) ? frame.cels[id] : {};
     const slots = stamp.paint(width,height,cel);
     for (const p of cel.knockouts ?? []) if (slots[p] === null) slots[p] = -2;
-    return { slots,alpha:cel.alpha };
+    return { slots,alpha:cel.alpha,celOpacity:cel.opacity };
   },{ references,capture });
   return { ...composite,packed };
 }
@@ -625,19 +682,29 @@ function inspectionReader(doc,frame,index,{ palette,swatchIds,slots,alpha,knocko
     if (x >= width || y >= height) return;
     const p = y*width+x;
     const trace = layerStack.inspect(stack,colors,id=>{
-      if (id === active) return { slot:slots[p] === null && erase.has(p) ? -2 : slots[p],alpha:alpha?.[p] };
+      if (id === active) return { slot:slots[p] === null && erase.has(p) ? -2 : slots[p],alpha:alpha?.[p],
+        celOpacity:frame.cels?.[id]?.opacity };
       if (!cached.has(id)) {
         const cel = Object.hasOwn(frame.cels,id) ? frame.cels[id] : {};
-        cached.set(id,{ slots:rasterSlots(width,height,cel),alpha:cel.alpha });
+        cached.set(id,{ slots:rasterSlots(width,height,cel),alpha:cel.alpha,celOpacity:cel.opacity });
       }
       const source = cached.get(id);
-      return { slot:source.slots[p],alpha:source.alpha?.[p] };
+      return { slot:source.slots[p],alpha:source.alpha?.[p],celOpacity:source.celOpacity };
     },{ references:$('layer-references').checked });
     const result = KIT.pixelInspection.document(trace,entries,id=>frame.cels?.[id]?.id ?? null);
     const display = isolated && { layer:active,color:slots[p] != null && (alpha?.[p] ?? 255) > 0 ? palette[slots[p]] : null,
       alpha:slots[p] == null ? 0 : alpha?.[p] ?? 255 };
     return { ...result,protection:protection.at(details,x,y),...(display && { display }) };
   };
+}
+
+function workshopRules(doc) {
+  if (doc.artRules === undefined) return;
+  const { swatchIds, palette, ramps, layers, frames, sharedSelections = [] } = doc;
+  return artRules.prepare(doc.artRules,{ swatches:swatchIds.map((id,i)=>({ id,color:palette[i] })),ramps,
+    layers:layers ?? [{ id:'paint' }],frames:frames.map(frame=>frame.id),
+    selections:[...sharedSelections,...frames.flatMap(frame=>
+      (frame.selections ?? []).map(row=>({ ...row,frame:frame.id })))] });
 }
 
 function craftFrame(doc,index,layer) {
@@ -648,8 +715,8 @@ function craftFrame(doc,index,layer) {
     return { width,height,...composite };
   const current = layer === undefined ? frame : frame.cels[layer] ?? {};
   const slots = rasterSlots(width,height,current);
-  return { width,height,slots,opacity:current.alpha,colors:composite.colors,locks:composite.locks,
-    ...(layer !== undefined && { layerIds:[null,layer],owners:Uint8Array.from(slots,slot=>Number(slot !== null && slot >= 0)) }) };
+  return { width,height,slots,opacity:current.alpha,colors:composite.colors,locks:composite.locks,swatches:doc.swatchIds,
+    layerIds:[null,layer ?? 'paint'],owners:Uint8Array.from(slots,slot=>Number(slot !== null && slot >= 0)) };
 }
 
 function draw() {
@@ -661,7 +728,8 @@ function draw() {
   let palette = preview?.palette ?? state.doc.palette, slots = preview?.slots ?? frameSlots(current);
   let alpha = preview?.alpha ?? current.alpha, swatchIds = preview?.swatchIds ?? state.doc.swatchIds;
   let knockouts = preview?.knockouts ?? current.knockouts;
-  const isolated = state.stack && $('layer-view').value === 'active';
+  const { stack } = state, isolated = stack && $('layer-view').value === 'active';
+  const references = $('layer-references').checked;
   if (!adjustmentDraft && !transformDraft && rgbaPencil() && pencilStroke?.tip()) {
     try { ({ palette,slots,alpha,swatchIds } = rgbaStroke(current)); }
     catch (error) { notify(error.message); }
@@ -674,10 +742,9 @@ function draw() {
     } catch (error) { notify(error.message); }
   }
   let image;
-  if (state.stack && !isolated) {
-    const references = $('layer-references').checked;
+  if (stack && !isolated) {
     try {
-      const composed = renderStack(state.doc,state.stack,frame,palette,{ id:state.layer,cel:{ slots,alpha,knockouts } },references);
+      const composed = renderStack(state.doc,state.stack,frame,palette,{ id:state.layer,cel:{ slots,alpha,knockouts,opacity:current.opacity } },references);
       image = layerStack.image(composed,composed.packed);
     } catch (error) {
       notify(error.message);
@@ -690,26 +757,92 @@ function draw() {
     }
   } else image = stamp.image({ width,height,palette,slots,alpha });
   view.setFrame(image);
-  const doc = state.doc, index = state.frame;
+  updateTileNeighbors(frame.id,()=>{
+    if (!isolated && !references) return image;
+    try {
+      const composite = renderStack(state.doc,state.stack,frame,palette,{ id:state.layer,cel:{ slots,alpha,knockouts,opacity:current.opacity } });
+      return layerStack.image(composite,composite.packed);
+    } catch (error) {
+      notify(error.message);
+      return workshopTileImage(frame.id);
+    }
+  });
+  const doc = state.doc, index = state.frame, activeLayer = state.layer;
+  const sourceKey = JSON.stringify([craftRevision,isolated ? activeLayer : null,references]);
+  function readFrame(i) {
+    const neighbor = doc.frames[i];
+    if (stack && !isolated) {
+      const composite = renderStack(doc,stack,neighbor,doc.palette,undefined,references);
+      return layerStack.image(composite,composite.packed);
+    }
+    const cel = isolated ? Object.hasOwn(neighbor.cels,activeLayer) ? neighbor.cels[activeLayer] : {} : neighbor;
+    const { rows,slots,strokes,alpha } = cel;
+    return stamp.image({ width,height,palette:doc.palette,rows,slots,strokes,alpha });
+  }
+  onionSkin.setSource({ key:sourceKey,index,count:doc.frames.length,rgba:image.rgba,readFrame:i=>readFrame(i).rgba });
+  if (nativeSourceKey !== sourceKey) {
+    nativeSourceKey = sourceKey;
+    const frames = doc.frames.map(({ id,label,duration })=>({ id,label,durationMs:1000*(duration ?? 1/(doc.fps ?? 12)) }));
+    const tags = ranges.resolve(doc.frames,doc.tags), loop = doc.playback !== 'once';
+    nativePlayer.setSource({ key:sourceKey,document:doc,timingKey:JSON.stringify([frames,tags,loop]),frames,tags,loop,readFrame });
+  }
   let reader;
   readInspection = at=>(reader ??= inspectionReader(doc,frame,index,{ palette,swatchIds,slots,alpha,knockouts,isolated }))(at);
   inspector.refresh();
-  const scopedLayer = isolated ? state.layer : undefined;
-  craftPanel.setSource(craftRevision+':'+index+':'+(scopedLayer ?? ''),()=>
-    craft.analyze(craftFrame(doc,index,scopedLayer)).diagnostics);
+  const scopedLayer = isolated ? state.layer : undefined, shot = $('art-shot').value || undefined;
+  craftPanel.setSource(JSON.stringify([craftRevision,index,scopedLayer,shot]),()=>{
+    const raster = craftFrame(doc,index,scopedLayer);
+    return artRules.audit(raster,craft.analyze(raster),artRulePlan,{ frame:frame.id,layer:scopedLayer,shot }).diagnostics;
+  });
+  if (motionFrame !== index) view.setDiagnostic(null,'motion');
+  motionPanel.setSource(JSON.stringify([craftRevision,scopedLayer]),()=>{
+    motion.budget(width,height,doc.frames.length);
+    let elapsed = 0;
+    const ids = new Set(doc.frames.map(row=>row.id).filter(Boolean));
+    const frames = doc.frames.map((row,i)=>{
+      const id = row.id ?? colors.uniqueId(ids,'frame-'+(i+1));
+      ids.add(id);
+      const durationMs = (row.duration ?? 1/(doc.fps ?? 12))*1000;
+      const sample = motion.fromRaster(craftFrame(doc,i,scopedLayer),{ id,label:row.label ?? id,
+        durationMs,time:elapsed/1000,anchor:motion.registration([...(doc.guides ?? []),...(row.guides ?? [])]),
+        gaps:frameProtection(doc,i).filter(row=>row.kind === 'gap').flatMap(row=>row.pixels) });
+      elapsed += durationMs;
+      return sample;
+    });
+    return motion.audit(frames);
+  });
   drawSelection();
   drawGuides(frame);
+  sliceEditor.setSource(doc,index);
   const count = state.doc.frames.length;
   $('scrub').max = count;
   $('scrub').value = state.frame+1;
   $('current').value = `Frame ${state.frame+1} / ${count}`;
-  $('duration').value = +(current.duration ?? 1/(state.doc.fps ?? 12)).toFixed(4);
+  $('duration').value = +(frame.duration ?? 1/(state.doc.fps ?? 12)).toFixed(4);
   $('width').disabled = !['brush','erase'].includes(state.tool);
   $('pixel-perfect').disabled = $('pencil-color-mode').disabled = state.tool !== 'pencil';
   $('pencil-rgba').hidden = !rgbaPencil();
   const boundFrame = frame.id !== undefined && ((state.doc.sceneBindings ?? []).some(row=>row.frame === frame.id) ||
-    (doc.protectedDetails ?? []).some(row=>row.frame === frame.id || row.frames?.includes(frame.id)));
-  $('remove').disabled = count === 1 || !!boundFrame;
+    (doc.protectedDetails ?? []).some(row=>row.frame === frame.id || row.frames?.includes(frame.id)) ||
+    (doc.artRules?.bindings ?? []).some(row=>row.frame === frame.id));
+  const boundSelection = doc.artRules?.profiles.some(profile=>profile.exceptions?.some(exception=>
+    exception.selection && frame.selections?.some(selection=>selection.id === exception.selection)));
+  const taggedEndpoint = !!frame.id && doc.tags?.some(tag=>tag.start === frame.id || tag.end === frame.id);
+  const registeredView = doc.directional?.views.some(view=>view.frame === frame.id);
+  if (placementSource !== doc.tilemap) {
+    placementSource = doc.tilemap;
+    placementsByTile = new Map();
+    for (const { tile } of doc.tilemap?.cells ?? []) placementsByTile.set(tile,(placementsByTile.get(tile) ?? 0)+1);
+    variantFrames = Tilemap.variantReferences(doc.tilemap?.variants);
+  }
+  const placements = placementsByTile.get(frame.id) ?? 0;
+  const variant = variantFrames.has(frame.id);
+  const sliceKey = sliceEditor.hasKey();
+  $('remove').disabled = count === 1 || !!boundFrame || !!boundSelection || !!taggedEndpoint || !!registeredView || placements > 0 || variant || sliceKey;
+  $('remove').title = placements ? 'Placed on the tilemap' : variant ? 'Used by a tile variant' :
+    registeredView ? 'Registered directional view' : sliceKey ? 'Contains a slice key' :
+      taggedEndpoint ? 'Used as a playback tag endpoint' : '';
+  if (doc.tilemap) tilePanel.editing(frame.label ?? frame.id ?? 'Unregistered frame',placements);
   $('duplicate').disabled = count >= 2048 || (count+1)*width*height > 2**20;
   showShapeControls();
   showAdjustmentPreview();
@@ -756,6 +889,12 @@ function updateDrawing() {
 
 function update() {
   craftRevision++;
+  artRulePlan = workshopRules(state.doc);
+  const shot = $('art-shot'), previousShot = shot.value;
+  const shots = [...new Set((state.doc.artRules?.bindings ?? []).flatMap(row=>row.shot ? [row.shot] : []))];
+  shot.replaceChildren(new Option('Base rules',''),...shots.map(id=>new Option(id,id)));
+  if (shots.includes(previousShot)) shot.value = previousShot;
+  $('art-shot-control').hidden = !shots.length;
   updateDrawing();
   updateLayers();
   $('palette').replaceChildren(...state.doc.palette.map((color,index) => {
@@ -778,14 +917,18 @@ function update() {
   donor.value = state.doc.swatchIds.includes(before) ? before : '';
   $('add-color').disabled = state.doc.palette.length >= colors.limit;
   $('playback').value = state.doc.playback ?? 'loop';
+  updateTagForm();
+  refreshExportPreset();
   selectSwatch(Math.min(state.swatch,state.doc.palette.length-1));
+  tilePanel.refresh();
 }
 
 function stop() {
   if (state.play === undefined) return;
   cancelAnimationFrame(state.play);
   state.play = undefined;
-  $('play').textContent = 'Play';
+  $('play').textContent = 'Play canvas';
+  onionSkin.setPlaying(false);
 }
 
 function edit(callback) {
@@ -1252,6 +1395,7 @@ function transformCanvas(operation,bindingPolicy) {
           trim.include(p%doc.width,Math.floor(p/doc.width));
     }
     for (const detail of doc.protectedDetails ?? []) for (const [x,y] of detail.pixels) trim.include(x,y);
+    PixelSlices.includeBounds(doc.slices,trim);
   }
   const map = canvasTransforms.plan(doc.width,doc.height,operation,trim), [width,height] = map.size;
   if (width*height*doc.frames.length > 2**20) throw new RangeError('Canvas size exceeds the stamp animation budget');
@@ -1282,6 +1426,8 @@ function transformCanvas(operation,bindingPolicy) {
         ...(saved && { selections:saved.map(row=>({ ...row,pixels:canvasTransforms.region(map,row.pixels).pixels })) }) };
     });
     if (mapping.rows) revised.protectedDetails = mapping.rows;
+    if (doc.directional) revised.directional = directional.remap(doc.directional,map);
+    if (doc.slices) revised.slices = PixelSlices.remap(doc.slices,map);
     if (doc.sharedSelections) revised.sharedSelections = doc.sharedSelections.map(row=>
       ({ ...row,pixels:canvasTransforms.region(map,row.pixels).pixels }));
     if (doc.guides) revised.guides = guideTool.prepare(canvasTransforms.guides(map,doc.guides));
@@ -1529,6 +1675,7 @@ $('canvas-size').addEventListener('submit',event => {
   } catch (error) { notify(error.message); }
 });
 function chooseTool(tool) {
+  sliceEditor.cancelPick();
   state.tool=tool;
   resetStroke();
   document.querySelectorAll('[data-tool]').forEach(button => button.setAttribute('aria-pressed',button.dataset.tool===tool));
@@ -1544,7 +1691,8 @@ $('play').addEventListener('click',() => {
   const { entries, at } = stamp.prepare(state.doc), start=performance.now();
   const elapsed=entries.slice(0,state.frame).reduce((sum, entry)=>sum+entry.duration,0);
   const stopAt=entries.reduce((sum, entry)=>sum+entry.duration,0);
-  $('play').textContent='Pause';
+  $('play').textContent='Pause canvas';
+  onionSkin.setPlaying(true);
   const step=now=>{
     const time=(now-start)/1000+elapsed;
     const frame=at(time-(state.doc.phase ?? 0));
@@ -1567,9 +1715,75 @@ $('duration').addEventListener('change',()=>edit(()=>{
   state.doc.frames[state.frame].duration=limit(Number($('duration').value) || .01,.01,60);
 }));
 $('playback').addEventListener('change',()=>edit(()=>{state.doc.playback=$('playback').value;}));
+
+function showTagFields() {
+  const { frames,tags = [] } = state.doc, choice = tags.find(tag=>tag.id === $('tag-select').value);
+  $('tag-id').value = choice?.id ?? '';
+  $('tag-id').readOnly = !!choice;
+  $('tag-label').value = choice?.label ?? '';
+  $('tag-start').value = choice ? frames.findIndex(frame=>frame.id === choice.start) : state.frame;
+  $('tag-end').value = choice ? frames.findIndex(frame=>frame.id === choice.end) : state.frame;
+  $('tag-direction').value = choice?.direction ?? 'forward';
+  $('tag-loop').checked = choice?.loop ?? true;
+  $('tag-repeat').value = choice?.repeat ?? '';
+  $('tag-loop').disabled = !!choice?.repeat;
+  $('tag-remove').disabled = !choice;
+}
+
+function updateTagForm() {
+  const { frames,tags = [] } = state.doc;
+  const key = JSON.stringify([frames.map(({ id,label })=>[id,label]),tags]);
+  if (key === tagFormKey && tagFormDoc === state.doc) return;
+  tagFormKey = key;
+  tagFormDoc = state.doc;
+  const menu = $('tag-select'), current = menu.value;
+  menu.replaceChildren(new Option('New tag',''),...tags.map(tag=>new Option(tag.label ?? tag.id,tag.id)));
+  if (tags.some(tag=>tag.id === current)) menu.value = current;
+  for (const endpoint of ['tag-start','tag-end'])
+    $(endpoint).replaceChildren(...frames.map(({ id,label },i)=>new Option((i+1)+' · '+(label ?? id ?? 'Frame'),i)));
+  showTagFields();
+}
+
+$('tag-select').addEventListener('change',showTagFields);
+$('tag-repeat').addEventListener('input',()=>{
+  $('tag-loop').disabled = !!$('tag-repeat').value;
+});
+$('tag-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  const doc = state.doc, tags = new Map((doc.tags ?? []).map(tag=>[tag.id,tag]));
+  const id = $('tag-id').value.trim(), label = $('tag-label').value.trim();
+  if (!$('tag-select').value && tags.has(id)) { notify('Choose the existing tag before editing it'); return; }
+  const frames = doc.frames.slice(), used = new Set(frameIds(doc));
+  function endpoint(index) {
+    const frame = frames[index];
+    if (frame.id !== undefined) return frame.id;
+    const id = colors.uniqueId(used,'frame-'+(index+1));
+    used.add(id);
+    frames[index] = { ...frame,id };
+    return id;
+  }
+  try {
+    const repeat = $('tag-repeat').valueAsNumber;
+    tags.set(id,{ id,...(label && { label }),start:endpoint(Number($('tag-start').value)),end:endpoint(Number($('tag-end').value)),
+      direction:$('tag-direction').value,loop:!repeat && $('tag-loop').checked,...(repeat && { repeat }) });
+    const revised = [...tags.values()], durations = frames.map(row=>row.duration ?? 1/(doc.fps ?? 12));
+    for (const tag of ranges.resolve(frames,revised)) ranges.plan(durations,tag);
+    edit(()=>{ doc.frames = frames; doc.tags = revised; });
+    $('tag-select').value = id;
+    showTagFields();
+    notify('Saved playback tag '+id);
+  } catch (error) { notify(error.message); }
+});
+$('tag-remove').addEventListener('click',()=>{
+  const id = $('tag-select').value;
+  if (!id) return;
+  edit(()=>{ state.doc.tags = state.doc.tags.filter(tag=>tag.id !== id); });
+  notify('Removed playback tag '+id);
+});
 $('duplicate').addEventListener('click',()=>edit(()=>{
   const copy=structuredClone(state.doc.frames[state.frame]);
   delete copy.id;
+  if (state.doc.tilemap) copy.id = colors.uniqueId(new Set(frameIds(state.doc)),'tile-'+(state.doc.frames.length+1));
   if (state.stack) for (const cel of Object.values(copy.cels)) delete cel.id;
   state.doc.frames.splice(++state.frame,0,copy);
   if (selection?.frame >= state.frame) selection = { ...selection,frame:selection.frame+1 };
@@ -1599,6 +1813,7 @@ $('pencil-color-mode').addEventListener('change',()=>{
   draw();
 });
 function validateStackDeck(doc,stack = layerStack.prepare(doc.layers)) {
+  workshopRules(doc);
   const { width,height,frames,sceneBindings = [],destinations = [] } = doc;
   const cells = frames.reduce((n,frame)=>n+Object.keys(frame.cels).length,0);
   if (width*height*Math.max(cells,doc.layers.length) > 4_000_000)
@@ -1614,6 +1829,9 @@ function validateStackDeck(doc,stack = layerStack.prepare(doc.layers)) {
   const frameIds = new Set(frames.flatMap(frame=>frame.id === undefined ? [] : [frame.id]));
   if (frameIds.size !== frames.filter(frame=>frame.id !== undefined).length)
     throw new RangeError('Layer deck frame IDs must be unique');
+  PixelSlices.prepare(doc.slices,frameIds,width,height);
+  const tilemap = Tilemap.prepare(doc.tilemap,frameIds,width,height);
+  if (tilemap?.variants.size) tilePresentation(doc,tilemap);
   validateSavedMasks(width,height,doc.sharedSelections);
   const details = doc.protectedDetails ?? [];
   const ids = frames.map(frame=>frame.id);
@@ -2041,8 +2259,10 @@ function paletteEdit(operation,selected) {
   const roles = doc.swatchRoles && swatchIds.map(id=>doc.swatchRoles[doc.swatchIds.indexOf(id)] ?? null);
   const next = { ...base,frames,palette:palette.swatches.map(row=>row.color),swatchIds,
     ...palettes.stampMetadata(palette),...(roles && { swatchRoles:roles }) };
+  directional.prepare(next.directional,new Set(next.frames.map(frame=>frame.id)),new Set(next.swatchIds));
   assertProtectionUnchanged(doc,next,state.stack);
   if (state.stack) validateStackDeck(next,state.stack);
+  else workshopRules(next);
   edit(()=>{
     state.doc = next;
     state.swatch = positions.get(selected ?? active) ?? positions.get(replacements?.get(active)) ?? 0;
@@ -2188,10 +2408,204 @@ function download(filename,blob) {
 function saveJson(filename,data) {
   download(filename,new Blob([JSON.stringify(data,null,2)],{ type:'application/json' }));
 }
+
+function workshopTileArt(frame) {
+  const doc = state.doc, layers = Object.entries(frame.cels).map(([id,cel])=>{
+    const [x,y] = state.stack.rows.get(id).offset ?? [0,0], [dx,dy] = cel.offset ?? [0,0];
+    return [id,{ slots:rasterSlots(doc.width,doc.height,cel),alpha:cel.alpha,opacity:cel.opacity,offset:[x+dx,y+dy] }];
+  });
+  const details = frameProtection(doc,doc.frames.indexOf(frame));
+  return { layers:new Map(layers),protection:Tilemap.protectionKey(details) };
+}
+
+function occupiedTile(doc,at) {
+  const grid = Tilemap.prepare(doc.tilemap,new Set(frameIds(doc)),doc.width,doc.height);
+  const id = Tilemap.pick(grid,at);
+  if (!id) throw new RangeError('Pick an occupied tilemap cell');
+  return doc.frames.find(frame=>frame.id === id);
+}
+
+function editableLayerDeck(doc,stem = 'frame') {
+  const used = new Set(frameIds(doc));
+  const frames = doc.frames.map((frame,i)=>{
+    const { id,label,guides,selections,duration,...cel } = frame;
+    const key = id ?? colors.uniqueId(used,stem+'-'+(i+1));
+    used.add(key);
+    const span = duration ?? 1/(doc.fps ?? 12);
+    if (doc.layers) return { ...frame,id:key,duration:span };
+    return { id:key,duration:span,...(label !== undefined && { label }),...(guides !== undefined && { guides }),
+      ...(selections !== undefined && { selections }),cels:{ paint:cel } };
+  });
+  return { ...doc,format:stackFormat,version:1,layers:doc.layers ?? [{ id:'paint' }],frames };
+}
+
+function editSlice(operation) {
+  const doc = editableLayerDeck(state.doc), frame = doc.frames[state.frame].id;
+  const scoped = operation.type === 'set-slice-key' ? { ...operation,key:{ frame,...operation.key } } :
+    operation.type === 'remove-slice-key' ? { ...operation,frame } : operation;
+  const { slices } = PixelSlices.edit(doc.slices,scoped,frameIds(doc),doc.width,doc.height);
+  const revised = { ...doc,slices };
+  validateStackDeck(revised);
+  edit(()=>{ state.doc = revised; resetStroke(); });
+  notify(operation.type === 'set-slice-key' ? 'Saved slice key for '+operation.id : 'Removed '+operation.id);
+}
+
+const presetForm = $('export-preset-form');
+const presetField = key=>$('export-preset-'+key);
+const exportTargets = ()=>[...presetForm.querySelectorAll('[name="export-target"]:checked')].map(input=>input.value);
+function exportPresetFields() {
+  presetField('atlas').hidden = !exportTargets().includes('atlas');
+  presetField('trim').disabled = !!presetField('slice').value;
+}
+function refreshExportPreset() {
+  if (!$('export-preset-panel').open) return;
+  const { doc } = state, select = presetField('frames'), old = select.value;
+  select.replaceChildren(new Option('All frames','all'),new Option('Current frame','current'),
+    ...(doc.tags ?? []).map(row=>new Option(row.label ?? row.id,'tag:'+row.id)));
+  if ([...select.options].some(option=>option.value === old)) select.value = old;
+  const slice = presetField('slice'), previous = slice.value;
+  slice.replaceChildren(new Option('Full canvas',''),...(doc.slices ?? []).map(row=>new Option(row.label ?? row.id,row.id)));
+  if ([...slice.options].some(option=>option.value === previous)) slice.value = previous;
+  exportPresetFields();
+}
+$('export-preset-panel').addEventListener('toggle',refreshExportPreset);
+presetForm.addEventListener('change',exportPresetFields);
+presetForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  try {
+    const id = presetField('id').value.trim(), targets = exportTargets(), selection = presetField('frames').value,
+      slice = presetField('slice').value, pivot = presetField('pivot').value.trim(), aux = presetField('auxiliary').value.trim();
+    const num = key=>presetField(key).valueAsNumber;
+    const preset = exportPresets.prepare({
+      format:exportPresets.format,version:1,id,outputs:targets,colorMode:presetField('color').value,
+      ...(selection === 'current' && { frames:[editableLayerDeck(state.doc).frames[state.frame].id] }),
+      ...(selection.startsWith('tag:') && { tag:selection.slice(4) }),...(slice && { slice }),...(pivot && { pivot }),
+      ...(aux && { auxiliary:{ atlas:aux } }),
+      ...(targets.includes('atlas') && { atlas:{ maxWidth:num('width'),maxHeight:num('height'),padding:num('padding'),
+        extrude:num('extrude'),trim:!slice && presetField('trim').checked } })
+    });
+    saveJson(preset.id+'-export.json',preset);
+  } catch (error) { notify(error.message); }
+});
+$('export-source-deck').addEventListener('click',()=>{
+  try {
+    const deck = editableLayerDeck(state.doc);
+    validateStackDeck(deck);
+    saveJson('layers.json',deck);
+  } catch (error) { notify(error.message); }
+});
+
+function tilePresentation(doc,grid) {
+  const durations = new Map(doc.frames.map(frame=>[frame.id,Math.max(1,Math.round((frame.duration ?? 1/(doc.fps ?? 12))*1000))]));
+  return Tilemap.presentation(grid,id=>durations.get(id),ranges.plan);
+}
+
+function workshopTileImage(id) {
+  const frame = state.doc.frames.find(frame=>frame.id === id), composed = renderStack(state.doc,state.stack,frame);
+  return layerStack.image(composed,composed.packed);
+}
+
+function openTileFrame(id) {
+  const index = state.doc.frames.findIndex(frame=>frame.id === id);
+  if (index < 0) return;
+  stop();
+  resetStroke();
+  state.frame = index;
+  draw();
+  $('canvas-view').querySelector('.ink-grid-viewport').focus({ preventScroll:true });
+}
+
+function updateTileNeighbors(frame,image) {
+  const doc = state.doc, at = tilePanel.selection();
+  if (tilePanel.active() || !at || !doc.tilemap || !frame) { tileNeighbors.setSource(); return; }
+  if (neighborSource?.revision !== craftRevision || neighborSource?.tilemap !== doc.tilemap) {
+    const grid = Tilemap.prepare(doc.tilemap,new Set(frameIds(doc)),doc.width,doc.height), images = new Map();
+    const read = id=>{
+      if (!images.has(id)) images.set(id,workshopTileImage(id));
+      return images.get(id);
+    };
+    neighborSource = { revision:craftRevision,tilemap:doc.tilemap,grid,resolver:tilePresentation(doc,grid),read };
+  }
+  if (!neighborSource.resolver.contains(at,frame)) { tileNeighbors.setSource(); return; }
+  tileNeighbors.setSource({ ...neighborSource,at,editing:{ frame,image:image() } });
+}
+
+const tilePanel = mountTilemap(document.querySelector('main'),{
+  Tilemap,segment:paintTools.segment,notify,
+  stop() { stop(); tileNeighbors.setSource(); },
+  read:()=>({ doc:state.doc,frame:state.doc.frames[state.frame].id,canUndo:state.undo.length > 0,time:tileNeighbors.time() }),
+  presentation:tilePresentation,readTile:workshopTileImage,
+  readTileArt:workshopTileArt,
+  create(width,height) {
+    const tilemap = { version:1,width,height,cells:[] }, revised = { ...editableLayerDeck(state.doc,'tile'),tilemap };
+    validateStackDeck(revised);
+    edit(()=>{ state.doc = revised; resetStroke(); });
+  },
+  place(points,id) {
+    const doc = state.doc;
+    const { tilemap,changes } = Tilemap.place(doc.tilemap,new Set(frameIds(doc)),doc.width,doc.height,points,id);
+    if (!changes.length) return;
+    stop();
+    saveUndo();
+    state.doc = { ...doc,tilemap };
+    $('undo').disabled = false;
+    tilePanel.refresh();
+    notify((id === null ? 'Erased ' : 'Placed ')+changes.length+(changes.length === 1 ? ' cell' : ' cells'));
+  },
+  edit:openTileFrame,
+  add() {
+    const doc = state.doc;
+    if ($('duplicate').disabled) throw new RangeError('Tile artwork exceeds the workshop frame budget');
+    const id = colors.uniqueId(new Set(frameIds(doc)),'tile-'+(doc.frames.length+1));
+    const frame = { id,duration:1/(doc.fps ?? 12),cels:{} };
+    edit(()=>{ state.doc = { ...doc,frames:[...doc.frames,frame] }; });
+    return id;
+  },
+  variant(at) {
+    const doc = state.doc, source = occupiedTile(doc,at);
+    if ($('duplicate').disabled) throw new RangeError('Tile artwork exceeds the workshop frame budget');
+    const ids = new Set(frameIds(doc)), reserved = new Set(ids);
+    for (const frame of doc.frames) for (const cel of Object.values(frame.cels))
+      if (cel.id?.includes('/')) reserved.add(cel.id.split('/')[0]);
+    const id = colors.uniqueId(reserved,source.id.slice(0,48)+'-variant');
+    const frame = structuredClone(source);
+    frame.id = id;
+    if (frame.label) frame.label += ' (variant)';
+    for (const cel of Object.values(frame.cels)) delete cel.id;
+    if (frame.guides?.length) frame.guides = Tilemap.cloneRecords(frame.guides,
+      [...(doc.guides ?? []),...doc.frames.flatMap(row=>row.guides ?? [])]);
+    if (frame.selections?.length) frame.selections = Tilemap.cloneRecords(frame.selections,
+      [...(doc.sharedSelections ?? []),...doc.frames.flatMap(row=>row.selections ?? [])]);
+    const locks = Tilemap.variantProtection(doc.protectedDetails,frameProtection(doc,doc.frames.indexOf(source)),id);
+    ids.add(id);
+    const { tilemap } = Tilemap.place(doc.tilemap,ids,doc.width,doc.height,[at],id);
+    const revised = { ...doc,tilemap,frames:[...doc.frames,frame],...(locks && { protectedDetails:locks }) };
+    validateStackDeck(revised,state.stack);
+    edit(()=>{ state.doc = revised; });
+    notify('Created '+id+' at '+at.join(', '));
+    return id;
+  },
+  reuse(at,id) {
+    const doc = state.doc, source = occupiedTile(doc,at), match = doc.frames.find(frame=>frame.id === id);
+    const grid = Tilemap.prepare(doc.tilemap,new Set(frameIds(doc)),doc.width,doc.height);
+    if (!Tilemap.sameBehavior(grid,source.id,id)) throw new RangeError('Reuse needs matching tile animation and neighbor rules');
+    if (!match || match === source || !Tilemap.sameArt(workshopTileArt(source),workshopTileArt(match)))
+      throw new RangeError('Choose a different tile with exactly matching artwork and protection');
+    const { tilemap } = Tilemap.place(doc.tilemap,new Set(frameIds(doc)),doc.width,doc.height,[at],id);
+    edit(()=>{ state.doc = { ...doc,tilemap }; });
+    notify('Reused '+id+' at '+at.join(', '));
+  },
+  undo:()=> $('undo').click()
+});
+
 $('export-png').addEventListener('click',async()=>{
   const { width,height,palette,swatchIds,swatchLabels,lockedSwatches,ramps,frames } = state.doc;
   const index = state.frame, current = frames[index], name = $('preset').value;
   try {
+    if (tilePanel.active()) {
+      download('tilemap.png',await saveRasterPNG(tilePanel.image()));
+      return;
+    }
     let paint = { palette,swatchIds,slots:stamp.paint(width,height,current),alpha:current.alpha,knockouts:current.knockouts };
     if (state.stack) {
       const raster = renderStack(state.doc,state.stack,current), editor = colors.paletteEditor(indexedPalette(),width*height+palette.length);

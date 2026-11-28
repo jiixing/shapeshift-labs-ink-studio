@@ -1,8 +1,9 @@
-// Rasterize opaque, cutout atlas triangles into the existing scene compositor.
+// Rasterize opaque, cutout and translucent atlas triangles into the existing scene compositor.
 const SpriteSurface = require('../src/sprite-surface.js');
 const Mips = require('../src/semantic-texture-mipmaps.js');
 const Simulation = require('../src/simulation-material-layers.js');
 const uvSlip=Symbol.for('ink-studio.spriteSurface.uvSlip');
+const clampTint = n=>Math.max(0,Math.min(1,n));
 const dot = (a, b) => a.reduce((sum, n, i) => sum + n * b[i], 0);
 const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
 const sub = (a, b) => a.map((n, i) => n-b[i]);
@@ -23,9 +24,30 @@ function triangleAxes([a,b,c]) {
   return [right,cross(normal,right),normal];
 }
 
-function rasterize(atlas,{V,W,H,focal,ortho,near,far=Infinity,clip,paletteSampling,surfaceNormals=true,semanticMipmaps=true,simulationLayers,artScale=1,capture=false,motion=false,depthOnly=false,meshMask,spriteLOD,omit,lightingTargets,captureFogOwners,multiprojection}) {
+function sampleRgba(pixels,stride,bounds,x,y,linear,opaque,wrap) {
+  const address=(n,k)=>wrap ? SpriteSurface.tileWrapIndex(n,wrap.start[k],wrap.size[k],wrap.modes[k]) :
+    Math.max(bounds[k],Math.min(bounds[k+2],n));
+  const texel=(u,v)=>4*(address(v,1)*stride+address(u,0));
+  if (!linear) {
+    const at=texel(Math.floor(x),Math.floor(y));
+    return [pixels[at]/255,pixels[at+1]/255,pixels[at+2]/255,opaque ? 1 : pixels[at+3]/255];
+  }
+  const u=Math.floor(x-.5), v=Math.floor(y-.5), fu=x-.5-u, fv=y-.5-v;
+  const result=[0,0,0,0];
+  for (let j=0;j<2;j++) for (let i=0;i<2;i++) {
+    const at=texel(u+i,v+j), weight=(i ? fu : 1-fu)*(j ? fv : 1-fv);
+    const a=opaque ? weight : weight*pixels[at+3]/255;
+    for (let k=0;k<3;k++) result[k]+=pixels[at+k]/255*a;
+    result[3]+=a;
+  }
+  if (result[3]>0) for (let k=0;k<3;k++) result[k]/=result[3];
+  return result;
+}
+
+function rasterize(atlas,{V,W,H,focal,ortho,near,far=Infinity,clip,paletteSampling,surfaceNormals=true,semanticMipmaps=true,simulationLayers,artScale=1,capture=false,motion=false,sourceBinding=false,captureRestNormal=false,trackMesh,allow,depthOnly=false,meshMask,spriteLOD,omit,lightingTargets,captureFogOwners,multiprojection,pbr,paintIndex,captureMeshTint,reviewTarget,targetOnly,footprint}) {
   if(!atlas)return [];
   const depth=depthOnly && new Float32Array(W*H).fill(Infinity);
+  const blended=[];
   const fragments=depthOnly ? null : new Array(W*H),eye=[0,1,2].map(k=>-(V[k*4]*V[12]+V[k*4+1]*V[13]+V[k*4+2]*V[14]));
   function transform(v, step, weights, local) {
     let x=V[0]*v[0]+V[4]*v[1]+V[8]*v[2]+V[12], y=V[1]*v[0]+V[5]*v[1]+V[9]*v[2]+V[13];
@@ -54,10 +76,13 @@ function rasterize(atlas,{V,W,H,focal,ortho,near,far=Infinity,clip,paletteSampli
     if (!layer) continue;
     const code=meshMask?.get(layer.sceneMeshId);
     if (code && spriteLOD.hidden(code)) continue;
-    const {vertices,pixels,normalPixels,width,height}=layer;
+    const {vertices,pixels,normalPixels,cornerNormals,cornerTints,tintBlend,width,height}=layer;
+    const tintStride = tintBlend===undefined ? 3 : 4;
     if(!(vertices instanceof Float32Array)||vertices.length%15||!Number.isSafeInteger(width)||width<1||
       !Number.isSafeInteger(height)||height<1||!(pixels instanceof Uint8Array)||pixels.length!==width*height*4||
       (normalPixels!==undefined&&(!(normalPixels instanceof Uint8Array)||normalPixels.length!==pixels.length))||
+      (cornerNormals!==undefined&&(!(cornerNormals instanceof Float32Array)||cornerNormals.length!==vertices.length/5*3))||
+      (cornerTints!==undefined&&(!(cornerTints instanceof Float32Array)||cornerTints.length!==vertices.length/5*tintStride))||
       !vertices.every(Number.isFinite))throw new RangeError('Invalid sprite surface atlas');
     const plan=depthOnly ? null : layer[uvSlip];
     const ranges=plan?.vertices===vertices&&plan.width===width&&plan.height===height ? plan.ranges : [];
@@ -67,16 +92,22 @@ function rasterize(atlas,{V,W,H,focal,ortho,near,far=Infinity,clip,paletteSampli
     const lightingMesh=lightingTargets && layer.sceneMeshId;
     const sampleCharts=capture || omitLayer || simulationLayers?.size;
     const semantic=depthOnly ? [] : layer.semanticMipmaps??[];
-    const charts=(sampleCharts || lightingMesh || captureFogOwners || multiprojection ||
+    const charts=(allow || reviewTarget || sampleCharts || lightingMesh || captureFogOwners || multiprojection || pbr ||
       semantic.some(row=>row.objectTexels)) && layer.surfaceCharts;
-    let rangeIndex=0, filterIndex=0, projectionIndex=0, chartIndex=0, semanticIndex=0;
+    const materials=layer.tilesetMaterials, wraps=layer.tileWraps;
+    let rangeIndex=0, filterIndex=0, projectionIndex=0, chartIndex=0, semanticIndex=0, materialIndex=0, wrapIndex=0;
     for(let offset=0;offset<vertices.length;offset+=15){
       const first=offset/5;
+      while(wraps?.[wrapIndex]?.end<=first)wrapIndex++;
+      const wrap=wraps?.[wrapIndex]?.first<=first ? wraps[wrapIndex].mapping : null;
+      while(materials?.[materialIndex]?.end<=first)materialIndex++;
+      const entry=materials?.[materialIndex]?.first<=first ? materials[materialIndex] : null;
+      const settings=entry?.settings, frontOnly=layer.frontOnly || settings?.sidedness==='front';
       while(ranges[rangeIndex]?.end<=first)rangeIndex++;
       const range=ranges[rangeIndex];
       const shifted=range&&range.first<=first;
       while(filtered?.[filterIndex]?.end<=first)filterIndex++;
-      const filter = filtered?.[filterIndex]?.filter;
+      const filter = !wrap && filtered?.[filterIndex]?.filter;
       while(semantic[semanticIndex]?.end<=first)semanticIndex++;
       const mip=semantic[semanticIndex]?.first<=first ? semantic[semanticIndex] : null;
       const driven=mip?.simulation && simulationLayers?.get(mip.simulation);
@@ -85,22 +116,55 @@ function rasterize(atlas,{V,W,H,focal,ortho,near,far=Infinity,clip,paletteSampli
       const affine = style?.affine, linearUV = affine || ortho;
       while(charts?.[chartIndex]?.end<=first)chartIndex++;
       const chart=charts?.[chartIndex]?.first<=first ? charts[chartIndex] : null;
+      const coverageTarget=reviewTarget?.(chart,layer.featureFaces?.[first/3]);
+      if (targetOnly!==undefined && coverageTarget!==targetOnly) continue;
+      const pbrMaterial = pbr?.surface(chart);
+      const pbrReceives = pbrMaterial && pbr.shadows?.receivesSurface(chart);
+      if (allow && !allow({object:chart?.objectId,part:chart?.partId})) continue;
       const local=multiprojection?.project(layer,chart);
       const step=local ? 0 : (style?.vertexSnap ?? 0)*artScale;
       const fogObject=captureFogOwners ? chart?.objectId : undefined;
       const lightingTarget=lightingMesh && chart && {
         object:chart.objectId,entity:chart.objectId,material:chart.materialId,part:chart.partId
       };
+      const authored = !depthOnly && surfaceNormals && cornerNormals?.subarray(first * 3, first * 3 + 9);
+      const cornerColor = !depthOnly && cornerTints?.subarray(first*tintStride,(first+3)*tintStride);
+      const tint = cornerColor && (tintBlend || cornerColor.some(value=>value!==1)) ? cornerColor : null;
+      const trackWeights=authored || tint || sourceBinding || motion || chart && (sampleCharts || pbr?.materials[pbrMaterial-1]?.readBand);
       const input=identity.map((weights,i)=>transform(Array.from(vertices.subarray(offset+i*5,offset+i*5+5)),step,
-        motion || chart && sampleCharts ? weights : undefined,local));
+        trackWeights ? weights : undefined,local));
       const mesh=capture && {object:chart?.objectId,material:chart?.materialId,part:chart?.partId,
         ...(motion && {key:JSON.stringify(['mesh',layer.surfaceMotionKey ?? layer.sceneMeshId ?? slot,chart?.id ?? chart?.first ?? 0,
           chart?.objectId ?? null,chart?.materialId ?? null,(chart?.end ?? vertices.length/5)-(chart?.first ?? 0),
           driven?.amounts??null]),
           triangle:(first-(chart?.first ?? 0))/3,points:input.map(v=>v.p),step, ...(local && {localProjection:local})})};
+      const source = sourceBinding && {
+        key:JSON.stringify([slot,chart?.first ?? 0]),
+        identity:{ kind:'mesh',asset:layer.sceneMeshId ?? layer.surfaceMotionKey ?? null,
+          chart:chart?.id ?? null,stageSlot:slot,primitive:chart?.first ?? 0,object:chart?.objectId,part:chart?.partId },
+        triangle:(first-(chart?.first ?? 0))/3,
+        face:layer.featureFaces?.[first/3]
+      };
+      const rest = source && chart?.rest?.subarray(source.triangle*9,source.triangle*9+9);
+      if (source) {
+        const at = source.triangle*6, uv = chart?.uv?.subarray(at,at+6);
+        source.topology = JSON.stringify([rest ? Array.from(rest) : input.flatMap(v=>v.p),
+          uv ? Array.from(uv) : input.flatMap(v=>v.uv)]);
+      }
+      const restNormal = captureRestNormal && rest && triangleAxes([0,3,6].map(i=>Array.from(rest.subarray(i,i+3))))[2];
+      if (trackMesh && source?.identity.object) {
+        const signature = JSON.stringify([(chart?.end ?? vertices.length/5)-(chart?.first ?? 0),
+          input.map(row=>row.uv),rest ? Array.from(rest) : null]);
+        trackMesh(source.identity,source.triangle,{ signature,project(weights) {
+          const component = key=>input.reduce((total,row,i)=>total+row[key]*weights[i],0);
+          const z = component('z'), w = component('w');
+          return w > 0 && z >= near && z <= far ?
+            [W/2+focal*component('x')/w,H/2-focal*component('y')/w,z] : null;
+        } });
+      }
       const uvTransform = shifted ? range.transform : [1,1,0,0];
       const axes = !depthOnly && surfaceNormals && !mip?.objectTexels &&
-        (normalPixels || mip?.chain.normal) && textureAxes(input, uvTransform);
+        (normalPixels || mip?.chain.normal || pbrMaterial) && textureAxes(input, uvTransform);
       let restAxes, posedAxes;
       if (mip?.objectTexels && surfaceNormals) {
         const at=(first-chart.first)*3;
@@ -118,15 +182,16 @@ function rasterize(atlas,{V,W,H,focal,ortho,near,far=Infinity,clip,paletteSampli
         if(Math.abs(area)<1e-10)continue;
         const loX=Math.max(0,Math.ceil(Math.min(a.sx,b.sx,c.sx)-.5)),hiX=Math.min(W-1,Math.floor(Math.max(a.sx,b.sx,c.sx)-.5));
         const loY=Math.max(0,Math.ceil(Math.min(a.sy,b.sy,c.sy)-.5)),hiY=Math.min(H-1,Math.floor(Math.max(a.sy,b.sy,c.sy)-.5));
-        const face=(!depthOnly||layer.frontOnly) && cross(sub(b.p,a.p),sub(c.p,a.p));
-        if (layer.frontOnly && (local ? area : dot(face,ortho ? [V[2],V[6],V[10]] : sub(eye,a.p)))<=0) continue;
+        const face=(!depthOnly||frontOnly) && cross(sub(b.p,a.p),sub(c.p,a.p));
+        if (frontOnly && (local ? area : dot(face,ortho ? [V[2],V[6],V[10]] : sub(eye,a.p)))<=0) continue;
         const normal=!depthOnly && unit(face);
-        const facing=mip?.objectTexels && ortho ? [V[2],V[6],V[10]] : sub(eye,a.p);
+        const facing=(settings || mip?.objectTexels) && ortho ? [V[2],V[6],V[10]] : sub(eye,a.p);
         if(normal && dot(normal,facing)<0)for(let k=0;k<3;k++)normal[k]=-normal[k];
         const bitangent = axes && cross(normal, axes.right);
         if (bitangent && dot(bitangent, axes.up)<0) for(let k=0;k<3;k++)bitangent[k]=-bitangent[k];
         const row=[a,b,c], transform=uvTransform;
-        const bounds = shifted ? range.bounds : filter ? [filter.rect.x,filter.rect.y,
+        const region=entry?.region;
+        const bounds = shifted ? range.bounds : region ? [region.x,region.y,region.x+region.width-1,region.y+region.height-1] : filter ? [filter.rect.x,filter.rect.y,
           filter.rect.x + filter.rect.width - 1,filter.rect.y + filter.rect.height - 1] : style?.bounds ?? [0,0,width-1,height-1];
         let gradients, worldWeights, restTriangle, maskTriangle;
         if(driven?.active){
@@ -136,7 +201,7 @@ function rasterize(atlas,{V,W,H,focal,ortho,near,far=Infinity,clip,paletteSampli
               (corner.uv[1]-region.y-.5)/Math.max(1,region.height-1)]);
           maskTriangle=row.map(v=>[0,1].map(k=>v.weights.reduce((n,w,i)=>n+w*original[i][k],0)));
         }
-        if (filter || mip) {
+        if (filter || mip || entry) {
           const edges=[[b.sy-c.sy,c.sy-a.sy,a.sy-b.sy],[c.sx-b.sx,a.sx-c.sx,b.sx-a.sx]];
           gradients=edges.map(edge=>{
             const dw=edge.map((n,k)=>n*artScale/(area*(linearUV?1:row[k].w)));
@@ -149,10 +214,14 @@ function rasterize(atlas,{V,W,H,focal,ortho,near,far=Infinity,clip,paletteSampli
             restTriangle=row.map(v=>[0,1,2].map(k=>v.weights.reduce((n,w,i)=>n+w*chart.rest[(at+i)*3+k],0)));
           }
         }
+        const blend=settings?.alphaMode==='blend';
+        const sharedEdges=blend && [[b,c],[c,a],[a,b]].map(([u,v])=>area<0 ?
+          v.sy<u.sy || v.sy===u.sy && v.sx>u.sx :
+          u.sy<v.sy || u.sy===v.sy && u.sx>v.sx);
         for(let y=loY;y<=hiY;y++)for(let x=loX;x<=hiX;x++){
           if (code && !spriteLOD.geometry(code,x,y)) continue;
           const weights=[edge(b,c,x+.5,y+.5)/area,edge(c,a,x+.5,y+.5)/area,edge(a,b,x+.5,y+.5)/area];
-          if(weights.some(n=>n < -1e-7))continue;
+          if(weights.some((n,i)=>n < -1e-7 || blend && Math.abs(n)<=1e-7 && !sharedEdges[i]))continue;
           const w=weights.map((n,k)=>ortho?n:n/row[k].w),sum=w[0]+w[1]+w[2];
           const z=local ? w.reduce((s,n,k)=>s+n*row[k].z,0)/sum :
             ortho ? weights.reduce((s,n,k)=>s+n*row[k].z,0) : 1/sum;
@@ -163,54 +232,117 @@ function rasterize(atlas,{V,W,H,focal,ortho,near,far=Infinity,clip,paletteSampli
               depth[p]=z;
             continue;
           }
-          if (fragments[p] && z>=fragments[p].z) continue;
+          if (footprint) {
+            const point=(clip || omitLayer) && [0,1,2].map(k=>row.reduce((s,n,i)=>s+n.p[k]*w[i]/sum,0));
+            if ((!clip || clip(point)) && (!omitLayer || !omit(omitLayer,chart?.materialId,point))) footprint(p,z);
+          }
+          const previous=fragments[p];
+          // Preserve decal order when independent triangles differ only by depth roundoff.
+          if (previous && (z>=previous.z ||
+              layer.surfaceDecalId && previous.z-z<=1e-7*Math.max(1,z))) continue;
           const uvWeights = linearUV ? weights : w, uvSum = linearUV ? 1 : sum;
           const sample=k=>row.reduce((s,n,i)=>s+n.uv[k]*uvWeights[i]/uvSum,0);
           const s=sample(0),t=sample(1);
           const S = s * transform[0] + transform[2], T = t * transform[1] + transform[3];
-          const tx = Math.max(bounds[0], Math.min(bounds[2], Math.floor(S)));
-          const ty = Math.max(bounds[1], Math.min(bounds[3], Math.floor(T)));
+          let tx, ty, sampleX=S, sampleY=T;
+          if (wrap) {
+            [sampleX,sampleY]=SpriteSurface.tileWrapPoint(wrap,S,T);
+            tx=SpriteSurface.tileWrapIndex(Math.floor(sampleX),wrap.start[0],wrap.size[0],wrap.modes[0]);
+            ty=SpriteSurface.tileWrapIndex(Math.floor(sampleY),wrap.start[1],wrap.size[1],wrap.modes[1]);
+          } else {
+            tx=Math.max(bounds[0],Math.min(bounds[2],Math.floor(S)));
+            ty=Math.max(bounds[1],Math.min(bounds[3],Math.floor(T)));
+          }
           const texel = (ty * width + tx) * 4;
-          let ink, material;
-          if (filter || mip) {
+          let ink, material, filteredPaint, rgba, alpha=1, linear;
+          if (filter || mip || entry) {
             const [[dxU, dxV, dxZ], [dyU, dyV, dyZ]] = gradients;
             const dx=[transform[0]*(dxU-s*dxZ)/uvSum,transform[1]*(dxV-t*dxZ)/uvSum],
               dy=[transform[0]*(dyU-s*dyZ)/uvSum,transform[1]*(dyV-t*dyZ)/uvSum];
+            if (entry) {
+              const stretch=wrap?.scale ?? [1,1];
+              const span=Math.max(Math.hypot(dx[0]*stretch[0],dx[1]*stretch[1]),Math.hypot(dy[0]*stretch[0],dy[1]*stretch[1]));
+              linear=(span>1 ? settings.minFilter : settings.magFilter)==='linear';
+              rgba=sampleRgba(pixels,width,bounds,sampleX,sampleY,linear,settings.alphaMode==='opaque',wrap);
+              if (blend) {
+                alpha=rgba[3];
+                if (alpha<=0) continue;
+              } else if (settings.alphaMode==='mask' && rgba[3]+1e-9<settings.alphaCutoff) continue;
+            }
             if(mip){
               const {region,chain}=mip;
-              const span=semanticMipmaps===false?1:Math.max(Math.hypot(...dx),Math.hypot(...dy));
+              const span=semanticMipmaps===false||wrap?1:Math.max(Math.hypot(...dx),Math.hypot(...dy));
               const scale=[Math.max(1,region.width-1),Math.max(1,region.height-1)];
-              material=Mips.sample(chain,(S-region.x-.5)/scale[0],(T-region.y-.5)/scale[1],span);
-              if(!material.visible)continue;
-            } else {
+              material=Mips.sample(chain,(wrap ? tx-region.x : S-region.x-.5)/scale[0],
+                (wrap ? ty-region.y : T-region.y-.5)/scale[1],span);
+              if(!entry && !material.visible)continue;
+            } else if (filter && !entry) {
               ink=filter.sample(S,T,...dx,...dy);
               if(ink===null)continue;
+              filteredPaint=ink!==undefined;
             }
           }
-          if (ink === undefined && !material) {
+          if (!rgba && ink === undefined && !material) {
             if (pixels[texel+3] < 128) continue;
             ink = (pixels[texel] << 16) | (pixels[texel + 1] << 8) | pixels[texel + 2];
           }
           const position=[0,1,2].map(k=>row.reduce((s,n,i)=>s+n.p[k]*w[i]/sum,0));
           if(clip&&!clip(position) || omitLayer && omit(omitLayer,chart?.materialId,position))continue;
-          let mapped;
+          const weights3=trackWeights && identity.map((_,k)=>row.reduce((s,v,i)=>s+v.weights[k]*w[i]/sum,0));
+          const pigment = rgba?.slice(0,3) ?? material?.color ?? [ink>>>16,(ink>>>8)&255,ink&255].map(n=>n/255);
+          let tinted = pigment;
+          const channel = tint && (k=>clampTint(weights3[0]*tint[k]+weights3[1]*tint[tintStride+k]+weights3[2]*tint[2*tintStride+k]));
+          if (tint) {
+            if (tintBlend==='midpoint') tinted=pigment.map((base,k)=>{
+              const shift=2*channel(k)-1;
+              return base+shift*(shift<0 ? base : 1-base);
+            });
+            else if (tintBlend) {
+              const remain=1-channel(3);
+              tinted=pigment.map((base,k)=>clampTint(channel(k)+remain*base));
+            } else tinted=pigment.map((base,k)=>base*channel(k));
+          }
+          if (material && (tint || rgba)) material.color=tinted;
+          let meshTintInspection;
+          if (captureMeshTint && layer.featureFaces) {
+            // Tint-only displays the interpolated paint. Premultiplied modes use gray as the substrate.
+            const gray = tintBlend ? .5 : 1;
+            const remain = tint && tintBlend && tintBlend!=='midpoint' ? .5*(1-channel(3)) : 0;
+            const color = tint ? [0,1,2].map(k=>clampTint(channel(k)+remain)) : [gray,gray,gray];
+            meshTintInspection={texture:pigment,tint:color};
+          }
+          let base = normal, mapped;
+          if (authored) {
+            const mixed = unit(normal.map((_, k) => weights3.reduce((sum, weight, i) => sum + authored[i * 3 + k] * weight, 0)));
+            if (mixed.some(Boolean)) base = mapped = dot(mixed, normal) < 0 ? mixed.map(n => -n) : mixed;
+          }
           if (restAxes) {
             const weights=restAxes.map(axis=>dot(axis,material.normal));
             const sign=dot(posedAxes[2],normal)<0 ? -1 : 1;
             mapped=unit(normal.map((_,k)=>sign*weights.reduce((sum,n,i)=>sum+n*posedAxes[i][k],0)));
           } else if (bitangent && (material || normalPixels?.[texel+3]>=128)) {
-            const local = material?.normal ?? [0,1,2].map(k => Math.max(-127, normalPixels[texel+k]-128));
-            if (local.some(Boolean)) mapped = unit(normal.map((n,k) =>
-              local[0]*axes.right[k]+local[1]*bitangent[k]+local[2]*n));
+            const data = material?.normal ?? [0,1,2].map(k=>Math.max(-127,normalPixels[texel+k]-128));
+            const local = wrap ? data.map((n,k)=>wrap.modes[k]===3 &&
+              Math.abs(Math.floor(((k ? sampleY : sampleX)-wrap.start[k])/wrap.size[k])%2)===1 ? -n : n) : data;
+            if (local.some(Boolean)) {
+              let tangent = axes.right, up = bitangent;
+              if (base !== normal) {
+                const projection = dot(tangent, base);
+                tangent = unit(tangent.map((n, i) => n - projection * base[i]));
+                if (!tangent.some(Boolean)) tangent = unit(cross(bitangent, base));
+                up = cross(base, tangent);
+                if (dot(up, axes.up) < 0) up = up.map(n => -n);
+              }
+              mapped = unit(base.map((n,k) => local[0]*tangent[k]+local[1]*up[k]+local[2]*n));
+            }
           }
-          const weights3=(motion || chart && sampleCharts) && identity.map((_,k)=>row.reduce((s,v,i)=>s+v.weights[k]*w[i]/sum,0));
           const at=chart && first-chart.first;
           const value=(data,components,k)=>weights3.reduce((s,n,i)=>s+n*data[(at+i)*components+k],0);
           let uv;
           if (chart && sampleCharts) {
             const {x,y,width:w,height:h}=chart.region;
             uv=chart.uv ? [value(chart.uv,2,0),value(chart.uv,2,1)] :
-              [0,1].map(k=>(weights3.reduce((s,n,i)=>s+n*input[i].uv[k],0)-(k?y:x)-.5)/((k?h:w)-1));
+              [0,1].map(k=>(weights3.reduce((s,n,i)=>s+n*input[i].uv[k],0)-(k?y:x)-.5)/Math.max(1,(k?h:w)-1));
             uv=uv.map(n=>Math.max(0,Math.min(1,n)));
           }
           const objectPosition=chart?.rest && weights3 ? [0,1,2].map(k=>value(chart.rest,3,k)) : position;
@@ -234,19 +366,45 @@ function rasterize(atlas,{V,W,H,focal,ortho,near,far=Infinity,clip,paletteSampli
               }
             }
           }
-          fragments[p]={p,z,alpha:1,color:material?.color ?? [ink >>> 16, (ink >>> 8) & 255, ink & 255].map(n=>n/255),position,
-            ...(material && {semantic:material,semanticRule:mip.chain.rule,scan:mip.chain.scan,objectTexels:mip.objectTexels,
+          let paint;
+          const faceId = p===paintIndex && layer.featureFaces?.[first/3];
+          if (faceId && chart) {
+            const region = chart.region;
+            const mode = linear ? 'linear' : filteredPaint ? 'palette' : material?.lod>=.5 ? 'mip' : 'texel';
+            const uv = [(wrap ? tx-region.x : S-region.x-.5)/Math.max(1,region.width-1),
+              (wrap ? ty-region.y : T-region.y-.5)/Math.max(1,region.height-1)];
+            const at = material ? [region.width,region.height].map((n,k)=>Math.max(0,Math.min(n-1,
+              Math.floor(.5+uv[k]*(n-1))))) : [tx-region.x,ty-region.y];
+            paint = {face:faceId,mode,uv,...(mode==='texel' && {
+              at,drawTriangle:first/3,barycentric:weights3,mesh:layer.sceneMeshId,
+              ...(wrap && {wrapCrop:[wrap.start[0]-region.x,wrap.start[1]-region.y,...wrap.size]})
+            })};
+          }
+          const fragment={p,z,alpha,color:material?.color ?? tinted,position,
+            ...(coverageTarget!==undefined && {coverageTarget}),
+            ...(settings && {tilesetMaterial:settings}),
+            ...(pbrMaterial && {pbrMaterial,pbrReceives,pbrTangent:axes?.right}),
+            ...(material && {semantic:material,semanticRule:mip.chain.rule,scan:mip.chain.scan,objectTexels:mip.objectTexels,liveLight:mip.liveLight,
               semanticView:ortho ? [V[2],V[6],V[10]] : unit(sub(eye,position))}),
             normal:mapped??normal,...(mapped&&{biasNormal:normal}),objectPosition,surface:true,
             ...(local && {localProjection:true}),
             ...(lightingTarget&&{lightingTarget}),
             ...(fogObject!==undefined&&{fogObject}),
+            ...(paint && {paint}),...(meshTintInspection && {meshTintInspection}),
+            ...(source && {source:{ ...source,coordinate:weights3,
+              restNormal:restNormal && (dot(face,normal) < 0 ?
+                restNormal.map(n=>-n) : restNormal) }}),
             ...(mesh && {mesh,...(motion&&{weights:weights3}),...(uv&&{uv})})};
+          if (alpha<1) blended.push(fragment);
+          else fragments[p]=fragment;
         }
       }
     }
   }
-  return depthOnly ? depth : fragments.filter(Boolean);
+  if (depthOnly) return depth;
+  const opaque=fragments.filter(Boolean);
+  return blended.length ? opaque.concat(blended.filter(sample=>
+    !fragments[sample.p] || sample.z<fragments[sample.p].z)) : opaque;
 }
 function labels(atlas,bricks=[]) {
   const objects=new Set(), materials=new Set(), parts=new Map();

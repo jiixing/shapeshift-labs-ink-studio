@@ -148,6 +148,13 @@ and the indirect draw. The draw consumes the projected ellipses directly.
 The normal frame path transfers a 96-byte camera uniform and returns
 immediately after submitting commands.
 
+For moving geometry, reserve a resident buffer with
+`renderer.uploadChunk(rows, { order, capacity })`, where `capacity` is a
+number of splats. Call `renderer.updateChunk(handle, nextRows)` to replace its
+active rows. The stable order ID and allocation are reused. The method returns
+the number of splat bytes written. Pass an empty `Float32Array` to hide the
+chunk while retaining the buffer for a later update.
+
 Request `profile: true` for a diagnostic frame. It reads back the count and
 optional timestamps. `sortCapacity` is the active padded count in the sort.
 The report lists the cloud bytes uploaded since the previous frame and the
@@ -156,6 +163,40 @@ camera bytes separately with CPU enqueue timings. On a device created with
 sorting, and the raster pass including fragment shading and blending. Devices
 without timestamps return `gpuMs: null` with the same counts and upload data.
 Call `dispose()` when the renderer is no longer needed.
+
+### Share projection for Colored Contours
+
+Create the renderer with `{ contours: true }`. Supply a double-resolution
+color texture as the target and set `depth`, `nativeColor`, and `nativeDepth`
+on the frame. Both color textures use the renderer format. Both depth textures
+use `rgba8unorm`. Set `RENDER_ATTACHMENT | TEXTURE_BINDING` on all four
+textures when passing them to the palette resolve. The renderer projects and
+sorts once, then draws each grid with its own coverage and snapping. Profiling
+reports `highRaster` and `nativeRaster` as well as the full raster interval.
+
+```js
+const renderer = await createGaussianSplatRenderer(device, { contours: true });
+const resolve = await createGaussianContourResolve(device);
+renderer.setWorld(world);
+renderer.render(high, { depth, nativeColor: native, nativeDepth });
+resolve.resolve(output, { high, depth, native, nativeDepth }, { colors: world.pal });
+```
+
+Import both factories from `webgpu.mjs`. The resolve accepts packed
+`0xRRGGBB` palette colors and optional `grade` RGB triples in the range 0–1.
+Use `dither` to set ordered dithering and `ao` and `reach` for the native depth
+occlusion pass. The contour path uses affine projection and center-depth order.
+
+A host can change appearance, position, covariance, or visibility before
+projection through `pointAdapter`. Supply WGSL defining
+`fn adaptPoint(point: Point, order: u32) -> Point`. The point contains four
+`vec4f` fields named `position`, `covariance0`, `covariance1`, and `extra`.
+`position.w` holds opacity and `covariance0.w` holds packed pigment with red
+in the low byte. Set opacity to zero to cull a point. For optional frame uniforms,
+set `bytes` and provide `uniforms(frame)` returning a typed view of that length
+for group 0 binding 5. For optional sampled textures, provide `textureViews`
+in binding order starting at group 0 binding 6. The host owns those textures
+and can update their contents without re-uploading the splats.
 
 ### Filter Gaussian footprints on the art grid
 
@@ -211,14 +252,48 @@ node scripts/pack-gaussian-chunks.mjs scan.ply packs/scan 2 .2,.1,.05,0 6
 
 The arguments after the destination are the spatial cell size, nested
 voxel sizes, fitted world size, and optional up axis. A final voxel size
-of zero keeps the original records. The packer groups samples into
+of zero keeps the finest records. The packer groups samples into
 spatial chunks, matches the moments of each coarser voxel, and records the
 largest source-center displacement per tier. The `manifest.json` records
-bounds, levels, revisions, and chunk filenames. Its little-endian binary
-payloads contain the same 64-byte records as the imported Gaussian world.
+bounds, levels, revisions, and chunk filenames. The default `raw` encoding
+writes little-endian `.bin` payloads with 64 bytes per splat.
 Serve the manifest and its files together over HTTP. Code can use
 `packGaussianChunks(world, { layer: index => 'foliage', ...settings })`
 to assign layer IDs before writing a pack.
+
+Use `--encoding irc1` to write order-preserving `.irc` payloads. IRC1
+defaults to bounded position and covariance quantization. Add `--lossless`
+to preserve every packed float bit. The programmatic options are
+`{ encoding: 'irc1' }` and `{ encoding: 'irc1', lossless: true }`.
+
+```sh
+node scripts/pack-gaussian-chunks.mjs scan.ply packs/scan-irc --encoding irc1
+node scripts/pack-gaussian-chunks.mjs scan.ply packs/scan-exact --encoding irc1 --lossless
+```
+
+Each level declares its `encoding` and `payloadBytes`. This length
+describes the asset after any HTTP content encoding has been removed.
+Older manifests with implicit raw `.bin` levels still load, and a
+manifest can mix raw and IRC1 levels. Programmatic packing retains the
+unencoded rows in `level.data` and exposes the compressed bytes in
+`level.payload` for IRC1. Quantized packs derive chunk bounds from the
+decoded footprints and include any position drift in the LOD error.
+
+Pass an authored splat-fit asset to rebuild a pack with source edits.
+Use the same world size and up axis that you used while editing.
+
+```sh
+node scripts/pack-gaussian-chunks.mjs scan.ply packs/scan 2 .2,.1,.05,0 6 --splat-fit scan-fit.json
+```
+
+The pack carries baked RGB pigment, coverage and footprint trims,
+transforms, and added or retired rows. Edited rows stay intact across
+tiers while surrounding rows remain eligible for voxel merging. The
+streamed renderer supports covariance-based footprints with center depth.
+The WebGPU pack is a baked RGB derivative of the editable scan.
+Repacking the same directory keeps IDs tied to spatial cells, reuses
+unchanged files and revisions, and publishes the new manifest after its
+payloads are available.
 
 After creating a WebGPU renderer and loading Ink's browser toolkit:
 
@@ -242,11 +317,32 @@ console.log(report.stream);
 Advance by rendering frames as the camera moves and while the shot has
 pending loads. The renderer uploads each admitted chunk as it arrives,
 draws from the resident buffers, and sorts their visible splats together.
-The byte budget caps chunk buffers and in-flight reservations. The render
+The byte budget caps chunk buffers and in-flight reservations at decoded
+GPU size. The stream report includes `payloadBytes` and `decodeCpuMs`
+for successful loads since the previous render. The render
 report lists reusable projection and sort workspace separately as
 `workBytes`. The visible splat ceiling applies before GPU culling, so
-the profiled GPU visible count is at or below that ceiling. Call
-`stream.dispose()` before disposing the renderer.
+the profiled GPU visible count is at or below that ceiling. The optional
+footprint atlas is reported separately as `stream.footprintBytes`.
+
+Set `uploadBytesPerFrame` to spread uploads from completed loads across
+renders. One oversized chunk can upload alone so it always makes progress.
+Keep rendering while waiting for `ready()` with this option enabled.
+Set `decodedCacheBytes` to retain decoded chunks by revision after GPU
+eviction, so returning to an area can skip fetching and decoding those chunks.
+The stream reports queued uploads and cache usage when enabled.
+
+Refresh a running stream with the newly published manifest. The next
+render uses its revisions to reload changed visible chunks while retaining
+the existing handles for unchanged ones.
+
+```js
+const response = await fetch(url, { cache: 'no-cache' });
+if (!response.ok) throw new Error('Could not refresh the Gaussian pack');
+stream.updateManifest(await response.json());
+```
+
+Call `stream.dispose()` before disposing the renderer.
 
 Run the [Glasswater Transect demo](../examples/gaussian-stream/) with:
 
@@ -343,3 +439,5 @@ RGBA bytes in the same tile layout. Encode them with
 `encodeGaussianTurntableNormalPNG(sheet)`.
 
 Format references. [Graphdeco PLY implementation](https://github.com/graphdeco-inria/gaussian-splatting/blob/main/scene/gaussian_model.py) · [Niantic SPZ](https://github.com/nianticlabs/spz) · [WebGPU specification](https://www.w3.org/TR/webgpu/)
+
+See [Pixel Processor](pixel-processor.md) to run a portable typed image program on CPU and WebGPU and compare its samples.

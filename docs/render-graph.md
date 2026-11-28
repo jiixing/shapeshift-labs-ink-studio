@@ -1,5 +1,8 @@
 # Editable render graph
 
+See [headless image and scene graphs](headless-scene-graphs.md) for software
+evaluation, typed texture capture, and graph-driven mesh materials.
+
 Set `look.renderGraph` on a scene or pass `renderGraph` to either renderer. The graph starts from the resolved scene image, including any world and screen-layer composition already configured on the frame. To place a screen layer anywhere in the graph, give it its own composite pass. The CPU and WebGL use the same pass definitions.
 
 The graph contains an ordered `passes` list of up to 32 entries and an optional `output` image ID. Each pass has a unique `id` and a `type`. The built-in image ID `scene` names the starting image. An image pass takes its `input` from the preceding image by default. Named inputs, sources and masks must refer to earlier outputs of the right type. The last image is the default output. Branches that do not contribute to the chosen output are skipped.
@@ -13,7 +16,7 @@ The graph contains an ordered `passes` list of up to 32 entries and an optional 
 | `textureAddress` | [Sample an image through a signed UV field](#bind-a-programmable-texture-address-field) with independent edge and filter policies. |
 | `trackedWindow` | [Reveal a named image](#tracked-source-windows) through a tracked crop with its own placement, matte, and source cues. |
 | `rasterSchedule` | Applies [discrete register writes](#copper-style-raster-schedules) for indexed palette entries, source offsets, and pixel size. |
-| `composite` | Blends a named `source` image using `over` or `add`, or draws a single [mixed-resolution layer](mixed-resolution.md) from `layer` using its own resolution, filtering and blend settings. Use `isolated: true` to start this pass on transparent pixels. |
+| `composite` | Blends a named `source` image using `over` or `add`, or draws a single [mixed-resolution layer](mixed-resolution.md) from `layer` using its own resolution, filtering and blend settings. A layer can render [indexed sprites and tiles with native-grid lighting](pixel-lighting.md). Use `isolated: true` to start this pass on transparent pixels. A [world chart](material-response.md#projected-fields) can project the layer onto a selected receiver. |
 | `history` | Captures the visible pixels of a required target selector. Choose `hold` or `persistence`. An optional mask controls capture coverage. The current depth owner scopes the history overlay. |
 | `feedback` | Warps and decays the previous signal and composites new emission into it. Accepts an earlier image or a mixed-resolution emission layer. |
 | `frameAge` | Replaces regions of an image from a shared frame history. Each region can delay, hold, or replay captured frames. |

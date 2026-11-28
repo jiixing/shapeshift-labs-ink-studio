@@ -1,3 +1,4 @@
+import { textureAddressAxisGLSL } from './texture-address.mjs';
 import { environmentMediaSource } from './environment-shaders.mjs';
 import { emitterGLSL } from './light-emitters.mjs';
 import { waterGLSL } from './water-optics.mjs';
@@ -7,6 +8,54 @@ import { surfaceEngravingFragment } from './engraving-shaders.mjs';
 import { simulationMasks,simulationMaterialSource } from './simulation-material-layers.mjs';
 
 const uvSlip = Symbol.for('ink-studio.spriteSurface.uvSlip');
+const tilesetSource = `
+uniform int u_tileAlpha;
+uniform bool u_tileFrontOnly,u_tileLit,u_tileMinLinear,u_tileMagLinear;
+uniform float u_tileCutoff,u_tileGain,u_tileScale;
+uniform vec3 u_tileLight;
+uniform vec2 u_tileIntensity;
+uniform ivec4 u_tileBounds,u_tileWrapRect;
+uniform ivec2 u_tileWrapModes;
+uniform vec2 u_tileWrapScale,u_tileWrapPhase;
+uniform bool u_tileWrap;
+${textureAddressAxisGLSL}
+ivec2 tileAddress(ivec2 at,ivec4 bounds){
+  if(!u_tileWrap)return clamp(at,bounds.xy,bounds.zw);
+  ivec2 site=at-u_tileWrapRect.xy;
+  return u_tileWrapRect.xy+ivec2(addressAxis(site.x,u_tileWrapRect.z,u_tileWrapModes.x),
+    addressAxis(site.y,u_tileWrapRect.w,u_tileWrapModes.y));
+}
+vec4 tileTexel(ivec2 at,ivec4 bounds){
+  vec4 ink=texelFetch(u_atlas,tileAddress(at,bounds),0);
+  if(u_tileAlpha==1)ink.a=1.;
+  return vec4(ink.rgb*ink.a,ink.a);
+}
+vec4 tileSample(vec2 at,bool filtered,ivec4 bounds){
+  if(!filtered){
+    vec4 ink=texelFetch(u_atlas,tileAddress(ivec2(floor(at)),bounds),0);
+    if(u_tileAlpha==1)ink.a=1.;
+    return ink;
+  }
+  ivec2 base=ivec2(floor(at-.5));
+  vec2 f=fract(at-.5);
+  vec4 ink=mix(mix(tileTexel(base,bounds),tileTexel(base+ivec2(1,0),bounds),f.x),
+    mix(tileTexel(base+ivec2(0,1),bounds),tileTexel(base+1,bounds),f.x),f.y);
+  return vec4(ink.a>0.?ink.rgb/ink.a:vec3(0),ink.a);
+}
+float tileThreshold(vec2 sampleAt){
+  ivec2 p=ivec2(floor(sampleAt*u_tileScale))&3;
+  const int ranks[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
+  return (float(ranks[p.y*4+p.x])+.5)/16.;
+}
+vec3 tileLinear(vec3 c){
+  return mix(pow((c+.055)/1.055,vec3(2.4)),c/12.92,lessThanEqual(c,vec3(.04045)));
+}
+vec3 tileDisplay(vec3 c){
+  c=clamp(c,0.,1.);
+  return mix(1.055*pow(c,vec3(1./2.4))-.055,12.92*c,lessThanEqual(c,vec3(.0031308)));
+}
+`;
+
 const eyeFromView = view => [0, 1, 2].map(
   k => -(view[k * 4] * view[12] + view[k * 4 + 1] * view[13] + view[k * 4 + 2] * view[14])
 );
@@ -39,7 +88,7 @@ ivec2 semanticTexel(vec2 uv,int level){
 vec4 semanticRead(ivec2 xy,int channel,int level){
   return texelFetch(u_semanticAtlas,ivec3(xy,channel),level);
 }
-void semanticMaterial(vec2 uv,float span,out vec4 pigment,out vec4 detail,out vec3 emission,out vec4 captured){
+void semanticMaterial(vec2 uv,float span,out vec4 pigment,out vec4 detail,out vec3 emission,out vec4 captured,out float metalness){
   int ranks[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
   float lod=u_semanticLevels?clamp(log2(max(1.,span)),0.,float(u_semanticMax)):0.;
   int lo=int(floor(lod)),hi=int(ceil(lod));
@@ -52,8 +101,9 @@ void semanticMaterial(vec2 uv,float span,out vec4 pigment,out vec4 detail,out ve
   vec2 covered=vec2((1.-fract(lod))*first.a,fract(lod)*second.a);
   covered/=max(1e-8,covered.x+covered.y);
   detail=semanticRead(a,1,lo)*covered.x+semanticRead(b,1,hi)*covered.y;
-  emission=(semanticLinear(semanticRead(a,2,lo).rgb)*covered.x+
-    semanticLinear(semanticRead(b,2,hi).rgb)*covered.y)*u_semanticStrength;
+  vec4 emitA=semanticRead(a,2,lo),emitB=semanticRead(b,2,hi);
+  emission=(semanticLinear(emitA.rgb)*covered.x+semanticLinear(emitB.rgb)*covered.y)*u_semanticStrength;
+  metalness=dot(vec2(emitA.a,emitB.a),covered);
   captured=u_scanCaptured&&u_scanAppearance>0.?semanticRead(cell,3,chooseB?hi:lo):vec4(0);
 }
 vec3 semanticObserver(vec3 point){
@@ -83,15 +133,15 @@ vec3 semanticFinish(vec3 pigment,vec3 normal,float roughness,float sheen,vec3 em
 `;
 
 // Opaque pixel cutouts share an atlas and depth buffer with the splat pass.
-export function createSurfacePipeline(gl, { updatesSince, geometryUpdatesSince, cutaway, samplingPlan, samplingGLSL, projectionPlan, spriteLOD, sharedShaders, print } = {}) {
+export function createSurfacePipeline(gl, { updatesSince, geometryUpdatesSince, cutaway, samplingPlan, samplingGLSL, projectionPlan, spriteLOD, sharedShaders, print, pbrGLSL } = {}) {
   const resources = createResources(gl);
   try {
     const shaders = sharedShaders?.cache ?? new Map();
     const program = sharedShaders?.program ?? resources.program;
     function shaderFor(wet, section, lighting, normalMapped, environment, paletteSampling, styledProjection, maskedPart, glassLayers,
-      anchors,engraving,semantic,simulation,blockColor,objectTexels) {
-      const chart = lighting && !normalMapped;
-      const marks=anchors || engraving, rest=marks||simulation||objectTexels, needsFrame=normalMapped||semantic;
+      anchors,engraving,semantic,simulation,blockColor,objectTexels,pbr,pbrSpecularSampling,pbrBands,authored,tintMode,tilesets) {
+      const chart = lighting && !normalMapped, mappedNormals=normalMapped||tilesets;
+      const marks=anchors || engraving, rest=marks||simulation||objectTexels||pbrBands, needsFrame=normalMapped||semantic||pbr||authored||tilesets;
       const key = [
         wet?.airPockets,
         wet?.layered,
@@ -105,7 +155,7 @@ export function createSurfacePipeline(gl, { updatesSince, geometryUpdatesSince, 
         paletteSampling,
         styledProjection,
         maskedPart,
-        glassLayers,anchors,engraving,semantic,simulation,blockColor,objectTexels
+        glassLayers,anchors,engraving,semantic,simulation,blockColor,objectTexels,pbr,pbrSpecularSampling,pbrBands,authored,tintMode,tilesets
       ].join('/');
       if (shaders.has(key)) return shaders.get(key);
       const shader = program(
@@ -122,6 +172,8 @@ ${chart ? 'layout(location=2)in vec2 a_light;out vec2 v_light;' : ''}
 ${rest?'layout(location=3)in vec3 a_rest;out vec3 v_rest;':''}
 ${marks?'layout(location=4)in vec2 a_marks;flat out vec2 v_marks;':''}
 ${simulation?'layout(location=5)in vec2 a_simUV;out vec2 v_simUV;':''}
+${authored?'layout(location=6)in vec3 a_shadingNormal;out vec3 v_shadingNormal;':''}
+${tintMode?'layout(location=7)in vec4 a_cornerTint;out vec4 v_cornerTint;':''}
 out float v_depth;
 out vec3 v_camera;
 ${styledProjection ? 'uniform vec2 u_surfaceViewport;uniform float u_vertexSnap;out vec2 v_affine;' : ''}
@@ -132,6 +184,8 @@ void main(){
   ${rest?'v_rest=a_rest;':''}
   ${marks?'v_marks=a_marks;':''}
   ${simulation?'v_simUV=a_simUV;':''}
+  ${authored?'v_shadingNormal=a_shadingNormal;':''}
+  ${tintMode?'v_cornerTint=a_cornerTint;':''}
   v_texel=a_texel;v_world=a_point;v_depth=-p.z;v_camera=p.xyz;
   gl_Position=u_proj*p;
   ${styledProjection ? `
@@ -149,6 +203,7 @@ precision highp float;
 precision highp int;
 flat in highp int v_historyId;
 uniform sampler2D u_atlas;
+${tilesets?tilesetSource:''}
 ${blockColor ? 'uniform highp sampler2D u_blockColor;uniform bool u_blockOn;uniform ivec2 u_blockOrigin;uniform vec3 u_blockTint;' : ''}
 uniform vec4 u_range,u_splatPlane;
 ${wet ? waterGLSL(wet.airPockets, wet.layered, wet.atlas) : 'uniform vec4 u_arrivalPlane;'}
@@ -165,9 +220,13 @@ ${section ? cutaway : ''}
 ${environment?.media ? environmentMediaSource(environment.lit) : ''}
 ${lighting ? emitterGLSL : ''}
 ${chart ? 'uniform highp sampler2DArray u_surfaceLit;uniform int u_surfaceLightCount;in vec2 v_light;' : ''}
-${normalMapped ? 'uniform highp sampler2D u_surfaceNormalMap;uniform bool u_hasSurfaceNormalMap;' : ''}
+${mappedNormals ? 'uniform highp sampler2D u_surfaceNormalMap;uniform bool u_hasSurfaceNormalMap;' : ''}
 ${needsFrame ? 'uniform bool u_surfaceNormals;uniform vec3 u_surfaceEye;' : ''}
+${authored?'in vec3 v_shadingNormal;':''}
+${tintMode?'in vec4 v_cornerTint;':''}
 ${semantic ? semanticSource : ''}
+${pbr ? 'uniform int u_surfacePbr;uniform bool u_pbrOrtho;uniform vec3 u_pbrBack;uniform float u_pbrArtScale;\n'+
+  (pbrSpecularSampling?'#define INK_PBR_FOOTPRINT\n':'')+(pbrBands?'#define INK_PBR_BANDS\n':'')+pbrGLSL : ''}
 ${rest?'in vec3 v_rest;':''}
 ${marks?'flat in vec2 v_marks;':''}
 ${simulation?simulationMaterialSource:''}
@@ -188,6 +247,9 @@ vec3 surfaceNormal(vec3 normal,vec3 dx,vec3 dy,vec2 du,vec2 dv,vec4 map,bool con
   vec3 local=max(vec3(-127),(continuous?map.rgb*255.0:round(map.rgb*255.0))-128.0);
   if(dot(local,local)==0.0)return normal;
   vec3 tangent=normalize(dx*dv.y-dy*du.y)*sign(det);
+  ${authored ? `tangent-=normal*dot(normal,tangent);
+  if(dot(tangent,tangent)<1e-12)return normal;
+  tangent=normalize(tangent);` : ''}
   vec3 bitangent=cross(normal,tangent);
   // Positive map Y faces up the texture, opposite increasing row coordinates.
   bitangent*=dot(bitangent,(dx*dv.x-dy*du.x)*sign(det))<0.0?-1.0:1.0;
@@ -201,7 +263,7 @@ mat3 texelFrame(vec3 dx,vec3 dy){
 }
 ` : ''}
 void main(){
-  if(u_frontOnly&&!gl_FrontFacing)discard;
+  if((u_frontOnly${tilesets?'||u_tileFrontOnly':''})&&!gl_FrontFacing)discard;
   ${maskedPart ? 'if(!spriteGeometry(u_geometryCode,gl_FragCoord.xy*u_partGrid))discard;' : ''}
   vec2 uv=${styledProjection ? 'u_affine?v_affine*gl_FragCoord.w:v_texel' : 'v_texel'};
   vec2 rawTexel=u_uvSlip?uv*u_uvTransform.xy+u_uvTransform.zw:uv;
@@ -211,6 +273,15 @@ void main(){
   if(u_paletteSampling)texel=clamp(texel,u_sampleRegion.xy,u_sampleRegion.xy+u_sampleRegion.zw-1.0);
   ` : ''}
   vec4 ink=texelFetch(u_atlas,ivec2(texel),0);
+  ${tilesets?`
+  vec2 tileUV=rawTexel, stretch=u_tileWrap?u_tileWrapScale:vec2(1);
+  if(u_tileWrap)tileUV=vec2(u_tileWrapRect.xy)+(rawTexel-vec2(u_tileWrapRect.xy)-.5)*stretch+u_tileWrapPhase;
+  float tileSpan=max(length(dFdx(rawTexel)*stretch),length(dFdy(rawTexel)*stretch))*u_tileScale;
+  ivec4 tileBounds=u_uvSlip?ivec4(u_uvBounds):u_tileBounds;
+  vec4 tileInk=u_tileAlpha!=0||u_tileWrap ?
+    tileSample(tileUV,u_tileAlpha!=0&&(tileSpan>1.?u_tileMinLinear:u_tileMagLinear),tileBounds):ink;
+  if(u_tileWrap)texel=vec2(tileAddress(ivec2(floor(tileUV)),tileBounds))+.5;
+  `:''}
   ${paletteSampling ? `
   float q=gl_FragCoord.w;
   vec2 numerator=v_texel*q;
@@ -230,9 +301,11 @@ void main(){
   float semanticSpan=max(length(dFdx(rawTexel)),length(dFdy(rawTexel)))*u_semanticScale;
   vec4 detail,captured;
   vec3 emission;
+  float metalness;
   if(u_semanticOn){
     vec2 coord=(rawTexel-u_semanticRect.xy-.5)/max(vec2(1),u_semanticRect.zw-1.);
-    semanticMaterial(coord,semanticSpan,ink,detail,emission,captured);
+    ${tilesets?'if(u_tileWrap){coord=(texel-u_semanticRect.xy-.5)/max(vec2(1),u_semanticRect.zw-1.);semanticSpan=1.;}':''}
+    semanticMaterial(coord,semanticSpan,ink,detail,emission,captured,metalness);
   }
   ` : ''}
   ${needsFrame ? `
@@ -247,18 +320,37 @@ void main(){
   ${objectTexels?'vec3 texelRestX=dFdx(v_rest),texelRestY=dFdy(v_rest);':''}
   ${simulation?'vec2 simUVx=dFdx(v_simUV),simUVy=dFdy(v_simUV);vec3 simRestX=dFdx(v_rest),simRestY=dFdy(v_rest);':''}
   ${engraving ? 'vec3 restX=dFdx(v_rest),restY=dFdy(v_rest),worldX=dFdx(v_world),worldY=dFdy(v_world);vec2 texX=dFdx(v_texel),texY=dFdy(v_texel);' : ''}
-  if(ink.a<.5||dot(u_arrivalPlane,vec4(v_world,1.0))<0.0||dot(u_splatPlane,vec4(v_camera,1.0))<0.0)discard;
+  ${tilesets?`if(u_tileAlpha!=0||u_tileWrap${semantic?'&&!u_semanticOn':''})ink=tileInk;
+  bool tileHide=u_tileAlpha==3?ink.a<tileThreshold(gl_FragCoord.xy):
+    ink.a<(u_tileAlpha==2?u_tileCutoff:.5);`:'bool tileHide=ink.a<.5;'}
+  if(tileHide||dot(u_arrivalPlane,vec4(v_world,1.0))<0.0||dot(u_splatPlane,vec4(v_camera,1.0))<0.0)discard;
   ${section ? 'float margin=sectionMargin(v_world,v_depth); if(margin<0.0)discard;' : ''}
   ${anchors ? 'color=vec4(v_world,v_marks.x);depth=vec4(v_rest,1);return;' : ''}
   if(u_filterMatte){color=vec4(vec3(u_filterSoftness),1);depth=vec4(0);water=vec4(0);return;}
   float d=clamp((v_depth-u_range.x)/(u_range.y-u_range.x),0.0,1.0);
   float fog=u_range.z<1.0?smoothstep(u_range.z,1.0,d)*u_range.w:0.0;
+  ${tintMode==='multiply' ? 'ink.rgb*=clamp(v_cornerTint.rgb,0.0,1.0);' :
+    tintMode==='midpoint' ? `
+    vec3 tintShift=2.0*clamp(v_cornerTint.rgb,0.0,1.0)-1.0;
+    ink.rgb+=tintShift*mix(1.0-ink.rgb,ink.rgb,lessThan(tintShift,vec3(0.0)));` :
+    tintMode ? 'ink.rgb=clamp(v_cornerTint.rgb+ink.rgb*(1.0-clamp(v_cornerTint.a,0.0,1.0)),0.0,1.0);' : ''}
   vec3 mark=vec3(0.0), rgb=ink.rgb;
-  ${chart ? 'vec3 irradiance=vec3(0);for(int i=0;i<32;i++){if(i>=u_surfaceLightCount)break;irradiance+=texelFetch(u_surfaceLit,ivec3(ivec2(v_light),i),0).rgb;}rgb=eSRGB(min(vec3(1),eLinear(rgb)*(vec3(1)+irradiance)));' : ''}
+  ${tilesets?'bool receivesLight=u_tileAlpha==0||u_tileLit;':'const bool receivesLight=true;'}
+  ${chart ? 'vec3 irradiance=vec3(0);for(int i=0;i<32;i++){if(i>=u_surfaceLightCount)break;irradiance+=texelFetch(u_surfaceLit,ivec3(ivec2(v_light),i),0).rgb;}if(receivesLight)rgb=eSRGB(min(vec3(1),eLinear(rgb)*(vec3(1)+irradiance)));' : ''}
   ${needsFrame ? `
-  vec4 map=${normalMapped ? 'u_surfaceNormals&&u_hasSurfaceNormalMap?texelFetch(u_surfaceNormalMap,ivec2(texel),0):vec4(0)' : 'vec4(0)'};
+  vec4 map=${mappedNormals ? 'u_surfaceNormals&&u_hasSurfaceNormalMap?texelFetch(u_surfaceNormalMap,ivec2(texel),0):vec4(0)' : 'vec4(0)'};
   ${semantic?'if(u_semanticOn)map=u_semanticNormals&&u_surfaceNormals?vec4(detail.rgb,1):vec4(0);':''}
-  vec3 normal=surfaceNormal(geometricNormal,dpdx,dpdy,uvDx,uvDy,map,${semantic?'u_semanticOn':'false'});
+  ${tilesets?`if(u_tileWrap){
+    vec2 period=floor((tileUV-vec2(u_tileWrapRect.xy))/vec2(u_tileWrapRect.zw));
+    vec2 signFlip=mix(vec2(1),1.-2.*mod(period,2.),equal(u_tileWrapModes,ivec2(3)));
+    map.xy=(128.+(map.xy*255.-128.)*signFlip)/255.;
+  }`:''}
+  vec3 base=geometricNormal;
+  ${authored ? `if(dot(v_shadingNormal,v_shadingNormal)>1e-12){
+    base=normalize(v_shadingNormal);
+    if(dot(base,geometricNormal)<0.0)base=-base;
+  }` : ''}
+  vec3 normal=surfaceNormal(base,dpdx,dpdy,uvDx,uvDy,map,${semantic?'u_semanticOn':'false'});
   ` : ''}
   ${objectTexels ? `
   if(u_semanticOn&&u_texelMaterial&&u_surfaceNormals){
@@ -271,12 +363,36 @@ void main(){
   ${simulation?`
   if(u_semanticOn)simApply(v_simUV,v_rest,geometricNormal,simUVx,simUVy,simRestX,simRestY,dpdx,dpdy,rgb,detail.a,sheen,normal);
   `:''}
+  ${pbr && simulation ? 'vec3 pbrPigment=u_semanticOn&&u_simCount>0?rgb:ink.rgb;' : ''}
   ${semantic ? 'vec3 scanIrradiance=vec3(0),scanHighlight=vec3(0);':''}
   ${normalMapped ? `
   ${semantic?'if(u_semanticOn&&(u_scanMaterial||u_texelMaterial))scanIrradiance=eSurfaceLighting(v_world,normal,false,vec3(0),geometricNormal,semanticObserver(v_world),detail.a,sheen,scanHighlight);else':''}
-  rgb=eSRGB(min(vec3(1),eLinear(rgb)*(vec3(1)+eLighting(v_world,normal,false,vec3(0),geometricNormal))));
+  if(receivesLight)rgb=eSRGB(min(vec3(1),eLinear(rgb)*(vec3(1)+eLighting(v_world,normal,false,vec3(0),geometricNormal))));
   ` : ''}
-  ${semantic?'if(u_semanticOn&&!u_index)rgb=semanticFinish(rgb,normal,detail.a,sheen,emission,v_world,scanIrradiance,scanHighlight,captured);':''}
+  ${semantic?'if(u_semanticOn&&!u_index&&receivesLight)rgb=semanticFinish(rgb,normal,detail.a,sheen,emission,v_world,scanIrradiance,scanHighlight,captured);':''}
+  ${pbr ? `
+  if(u_surfacePbr!=0&&receivesLight){
+    float det=uvDx.x*uvDy.y-uvDx.y*uvDy.x;
+    vec3 tangent=(dpdx*uvDy.y-dpdy*uvDx.y)*sign(det);
+    PbrTap taps[4];
+    if(pbrSampleSpecular)for(int j=0;j<4;j++){
+      vec2 offset=pbrTapOffset(gl_FragCoord.xy,u_pbrArtScale,j);
+      vec3 at=v_world+dpdx*offset.x+dpdy*offset.y;
+      float coverage=1.0;
+      ${section ? 'if(sectionMargin(at,v_depth)<0.0)coverage=0.0;' : ''}
+      taps[j]=PbrTap(at,normal,geometricNormal,u_pbrOrtho?u_pbrBack:u_surfaceEye-at,coverage);
+    }
+    rgb=pbrShade(u_surfacePbr,${simulation?'pbrPigment':'ink.rgb'},normal,geometricNormal,tangent,
+      u_pbrOrtho?u_pbrBack:u_surfaceEye-v_world,v_world,${pbrBands?'v_rest':'v_world'},
+      ${semantic?'u_semanticOn?detail.a:.45,u_semanticOn?metalness:0.,0.,u_semanticOn?emission:vec3(0)':'0.45,0.0,0.0,vec3(0)'},taps);
+  }` : ''}
+  ${tilesets?`
+  if(u_tileAlpha!=0&&!u_index){
+    float diffuse=1.;
+    if(u_tileLit${semantic?'&&!u_semanticOn':''}${pbr?'&&u_surfacePbr==0':''})
+      diffuse=u_tileIntensity.x+u_tileIntensity.y*max(0.,dot(normal,u_tileLight));
+    if(diffuse!=1.||u_tileGain!=0.)rgb=tileDisplay(tileLinear(rgb)*diffuse+tileLinear(ink.rgb)*u_tileGain);
+  }`:''}
   ${engraving ? `
   if(v_marks.y>0.0){
     vec3 restN=cross(restX,restY),liveN=cross(worldX,worldY);
@@ -319,6 +435,10 @@ void main(){
       activeVertices,
       activeBlockOnly,
       activeNormals,
+      activeCornerNormals,
+      activeCornerTints,
+      cornerBuffer,
+      tintBuffer,
       normalTexture,
       revision = -1,
       geometryRevision = -1,
@@ -358,6 +478,8 @@ void main(){
         activeVertices === atlas.vertices &&
         activeBlockOnly === blockOnly &&
         activeNormals === atlas.normalPixels &&
+        activeCornerNormals === atlas.cornerNormals &&
+        activeCornerTints === atlas.cornerTints &&
         width === atlas.width &&
         height === atlas.height
       )
@@ -374,6 +496,10 @@ void main(){
         atlas.pixels.length !== atlas.width * atlas.height * 4 ||
         (atlas.normalPixels !== undefined &&
           (!(atlas.normalPixels instanceof Uint8Array) || atlas.normalPixels.length !== atlas.pixels.length)) ||
+        atlas.cornerNormals !== undefined && (!(atlas.cornerNormals instanceof Float32Array) ||
+          atlas.cornerNormals.length !== atlas.vertices.length / 5 * 3) ||
+        atlas.cornerTints !== undefined && (!(atlas.cornerTints instanceof Float32Array) ||
+          atlas.cornerTints.length !== atlas.vertices.length / 5 * (atlas.tintBlend ? 4 : 3)) ||
         !Number.isSafeInteger(next) ||
         next < 0 ||
         !Number.isSafeInteger(nextGeometry) ||
@@ -398,6 +524,20 @@ void main(){
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         gl.bufferSubData(gl.ARRAY_BUFFER, first * 20, values);
         stats.geometryBytes = values.byteLength;
+      }
+      if (atlas.cornerNormals && (replace || activeCornerNormals !== atlas.cornerNormals)) {
+        if (!atlas.cornerNormals.every(Number.isFinite)) throw new RangeError('Invalid surface corner normals');
+        cornerBuffer ??= resources.allocate('Buffer');
+        gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, atlas.cornerNormals, nextGeometry ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+        stats.geometryBytes += atlas.cornerNormals.byteLength;
+      }
+      if (atlas.cornerTints && (replace || activeCornerTints !== atlas.cornerTints)) {
+        if (!atlas.cornerTints.every(n=>Number.isFinite(n) && n>=0 && n<=1)) throw new RangeError('Invalid surface corner tints');
+        tintBuffer ??= resources.allocate('Buffer');
+        gl.bindBuffer(gl.ARRAY_BUFFER, tintBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, atlas.cornerTints, gl.STATIC_DRAW);
+        stats.geometryBytes += atlas.cornerTints.byteLength;
       }
       let x = 0, y = 0, w = atlas.width, h = atlas.height;
       if (!replace && revision !== next) {
@@ -444,6 +584,8 @@ void main(){
       activeVertices = atlas.vertices;
       activeBlockOnly = blockOnly;
       activeNormals = atlas.normalPixels;
+      activeCornerNormals = atlas.cornerNormals;
+      activeCornerTints = atlas.cornerTints;
       revision = next;
       geometryRevision = nextGeometry;
       width = atlas.width;
@@ -688,11 +830,11 @@ in vec3 v_world;flat in vec3 v_normal;out vec4 color;void main(){color=vec4(eLig
         height = 1,
         paletteSampling,
         surfaceNormals = true, sceneryBlockTextures = true,
-        semanticMipmaps = true, scanFrame, simulationLayers, eye, back=[0,0,1], ortho, sun,
+        semanticMipmaps = true, scanFrame, simulationLayers, eye, back=[0,0,1], ortho, sun, tilesetLight,
         samplingScale = 1,
         geometryCode = 0,
         partGrid = [1,1],
-        section, anchors, engraving, coverageFilter, historyFirst = 0
+        section, anchors, engraving, coverageFilter, historyFirst = 0, pbr, pbrUniforms, bindPbr
       }
     ) {
       const planBlocks=atlas?.blockTextures;
@@ -706,7 +848,8 @@ in vec3 v_world;flat in vec3 v_normal;out vec4 color;void main(){color=vec4(eLig
       }
       upload(atlas,Boolean(blockReady && planBlocks.complete));
       stats.blockMode=planBlocks ? blockReady ? 'native-bc1' : 'decoded-rgba' : undefined;
-      const semantic=atlas.semanticMipmaps;
+      const semantic=atlas.semanticMipmaps, tileRanges=atlas.tilesetMaterials, wraps=atlas.tileWraps;
+      const tilesets=Boolean(tileRanges||wraps);
       const objectTexels=Boolean(semantic?.some(row=>row.objectTexels));
       const firstSimulation=!index&&!coverageFilter&&semantic?.find(row=>simulationLayers?.get(row.simulation)?.active);
       const simulation=Boolean(firstSimulation);
@@ -730,8 +873,11 @@ in vec3 v_world;flat in vec3 v_normal;out vec4 color;void main(){color=vec4(eLig
       }
       const useSampling = filters.size > 0;
       const lit = Boolean(lighting?.active && !index && !coverageFilter);
-      const normalMapped = lit && Boolean(atlas.normalPixels||simulation||objectTexels||semantic?.some(row=>row.chain.scan));
-      if (normalMapped) {
+      const authored = Boolean(atlas.cornerNormals && surfaceNormals && !index && !coverageFilter);
+      const tinted = atlas.cornerTints && !index && !coverageFilter && !anchors;
+      const tintMode = tinted ? atlas.tintBlend ?? 'multiply' : null;
+      const normalMapped = lit && Boolean(authored||atlas.normalPixels||simulation||objectTexels||semantic?.some(row=>row.chain.scan));
+      if (normalMapped || tilesets && !lit) {
         gl.activeTexture(gl.TEXTURE0 + 24);
         gl.bindTexture(gl.TEXTURE_2D, atlas.normalPixels?normalTexture:texture);
       } else if (lit) {
@@ -750,10 +896,11 @@ in vec3 v_world;flat in vec3 v_normal;out vec4 color;void main(){color=vec4(eLig
       gl.activeTexture(gl.TEXTURE0 + 6);
       gl.bindTexture(gl.TEXTURE_2D, texture);
       const etched=!coverageFilter && !index && engraving && atlas.surfaceCharts?.some(chart=>engraving.mesh(chart)) ? engraving : null;
-      if(etched || anchors || simulation || objectTexels)bindMarks(atlas,anchors,etched,simulation);
+      if(etched || anchors || simulation || objectTexels || pbr?.hasBands)bindMarks(atlas,anchors,etched,simulation);
       if(etched)etched.bind();
       const shader = shaderFor(wet, section, lit, normalMapped, environment, useSampling, projections.length > 0, Boolean(geometryCode), glassLayers,
-        !!anchors,!!etched,!!semantic,simulation,!!blockRanges,objectTexels);
+        !!anchors,!!etched,!!semantic,simulation,!!blockRanges,objectTexels,!!pbr,!!pbr?.specularSampling,!!pbr?.hasBands,authored,tintMode,tilesets);
+      if (pbr) bindPbr();
       gl.useProgram(shader.p);
       shader.set({
         u_view: view,
@@ -763,11 +910,14 @@ in vec3 v_world;flat in vec3 v_normal;out vec4 color;void main(){color=vec4(eLig
         u_atlas: 6,
         ...(blockRanges&&{u_blockColor:blockUnit}),
         u_frontOnly: Boolean(atlas.frontOnly),
+        ...(tilesets && {u_tileScale:samplingScale,u_tileLight:tilesetLight.direction,
+          u_tileIntensity:[tilesetLight.ambient,tilesetLight.intensity]}),
         ...(useSampling && { u_sampleTotals: prefixUnits[0], u_sampleAccents: prefixUnits[1], u_samplingScale: samplingScale }),
         u_surfaceLightCount: lighting?.count ?? 0,
         u_surfaceLit: 24,
-        ...(normalMapped && {u_surfaceNormalMap:24,u_hasSurfaceNormalMap:!!atlas.normalPixels}),
-        ...((normalMapped||semantic)&&{u_surfaceNormals:surfaceNormals,u_surfaceEye:eye??eyeFromView(view)}),
+        ...((normalMapped||tilesets) && {u_surfaceNormalMap:24,u_hasSurfaceNormalMap:!!atlas.normalPixels}),
+        ...((normalMapped||semantic||pbr||authored||tilesets)&&{u_surfaceNormals:surfaceNormals,u_surfaceEye:eye??eyeFromView(view)}),
+        ...(pbr&&{...pbrUniforms,u_pbrOrtho:!!ortho,u_pbrBack:back,u_pbrArtScale:samplingScale}),
         ...(semantic&&{u_semanticAtlas:semanticUnit,u_semanticLevels:semanticMipmaps!==false,u_semanticScale:samplingScale,
           u_semanticEye:eye??eyeFromView(view),u_semanticBack:back,u_semanticOrtho:!!ortho}),
         ...(simulation&&{u_simMasks:simulationUnit}),
@@ -812,7 +962,18 @@ in vec3 v_world;flat in vec3 v_normal;out vec4 color;void main(){color=vec4(eLig
         }
       };
       gl.bindVertexArray(vao);
-      for(const [i,on] of [[3,etched||anchors||simulation||objectTexels],[4,etched||anchors],[5,simulation]])
+      if (authored) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuffer);
+        gl.enableVertexAttribArray(6);
+        gl.vertexAttribPointer(6, 3, gl.FLOAT, false, 12, 0);
+      } else gl.disableVertexAttribArray(6);
+      if (tinted) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, tintBuffer);
+        gl.enableVertexAttribArray(7);
+        const components = atlas.tintBlend ? 4 : 3;
+        gl.vertexAttribPointer(7, components, gl.FLOAT, false, components*4, 0);
+      } else gl.disableVertexAttribArray(7);
+      for(const [i,on] of [[3,etched||anchors||simulation||objectTexels||pbr?.hasBands],[4,etched||anchors],[5,simulation]])
         if(on)gl.enableVertexAttribArray(i);else gl.disableVertexAttribArray(i);
       if (lit && !normalMapped) gl.enableVertexAttribArray(2);
       else gl.disableVertexAttribArray(2);
@@ -832,13 +993,13 @@ in vec3 v_world;flat in vec3 v_normal;out vec4 color;void main(){color=vec4(eLig
           first = stop;
         }
       }
-      let chartIndex = 0, semanticIndex=0, blockIndex=0;
+      let chartIndex = 0, semanticIndex=0, blockIndex=0, tileIndex=0, wrapIndex=0;
       function drawRange(first, end) {
-        if(!coverageFilter && !semantic && !blockRanges){
+        if(!coverageFilter && !semantic && !blockRanges && !pbr && !tilesets){
           drawProjected(first,end);
           return;
         }
-        const charts=coverageFilter ? atlas.surfaceCharts??[] : [];
+        const charts=coverageFilter || pbr ? atlas.surfaceCharts??[] : [];
         while(first<end){
           while(charts[chartIndex]?.end<=first)chartIndex++;
           while(semantic?.[semanticIndex]?.end<=first)semanticIndex++;
@@ -846,16 +1007,34 @@ in vec3 v_world;flat in vec3 v_normal;out vec4 color;void main(){color=vec4(eLig
           const candidate=semantic?.[semanticIndex], mip=candidate?.first<=first?candidate:null;
           while(blockRanges?.[blockIndex]?.end<=first)blockIndex++;
           const nextBlock=blockRanges?.[blockIndex], block=nextBlock?.first<=first?nextBlock:null;
-          const stop=Math.min(end,(chart?chart.end:next?.first)??end,(mip?mip.end:candidate?.first)??end,
+          while(tileRanges?.[tileIndex]?.end<=first)tileIndex++;
+          const nextTile=tileRanges?.[tileIndex], tile=nextTile?.first<=first?nextTile:null;
+          while(wraps?.[wrapIndex]?.end<=first)wrapIndex++;
+          const nextWrap=wraps?.[wrapIndex], wrap=nextWrap?.first<=first?nextWrap:null;
+          const stop=Math.min(end,(wrap?wrap.end:nextWrap?.first)??end,(tile?tile.end:nextTile?.first)??end,(chart?chart.end:next?.first)??end,(mip?mip.end:candidate?.first)??end,
             (block?block.end:nextBlock?.first)??end);
+          if (tile) {
+            const {x,y,width,height}=tile.region, rule=tile.settings;
+            shader.set({u_tileAlpha:['opaque','mask','blend'].indexOf(rule.alphaMode)+1,
+              u_tileFrontOnly:rule.sidedness==='front',u_tileLit:rule.lighting==='lit',
+              u_tileCutoff:rule.alphaCutoff,u_tileGain:rule.emissiveGain,
+              u_tileMinLinear:rule.minFilter==='linear',u_tileMagLinear:rule.magFilter==='linear',
+              u_tileBounds:[x,y,x+width-1,y+height-1]});
+          } else if (tilesets) shader.set({u_tileAlpha:0,u_tileFrontOnly:false});
+          if (wrap) {
+            const {start,size,modes,scale,phase}=wrap.mapping;
+            shader.set({u_tileWrap:true,u_tileWrapRect:[...start,...size],
+              u_tileWrapModes:modes,u_tileWrapScale:scale,u_tileWrapPhase:phase});
+          } else if (tilesets) shader.set({u_tileWrap:false});
           if(block){
             bindBlock(block.texture);
             shader.set({u_blockOn:true,u_blockOrigin:[block.region.x,block.region.y],u_blockTint:block.tint});
           } else if(blockRanges)shader.set({u_blockOn:false});
           if(coverageFilter)shader.set({u_filterSoftness:coverageFilter.at(chart?.materialId)});
+          if(pbr)shader.set({u_surfacePbr:pbr.surface(chart)*(pbr.shadows?.receivesSurface(chart)===false?-1:1)});
           if(mip){
             const {chain,region:r}=mip;
-            const key=mip.objectTexels && sun;
+            const key=(mip.objectTexels||mip.liveLight) && sun;
             bindSemantic(chain);
             shader.set({u_semanticOn:true,u_semanticRect:[r.x,r.y,r.width,r.height],u_semanticMax:chain.levels.length-1,
               u_semanticStrength:chain.emissionStrength,u_semanticLight:key?.direction??chain.rule.light,

@@ -19,7 +19,10 @@ const argv = process.argv.slice(2),
   cmd = argv[0] || 'help',
   pos = [],
   opt = {};
-const switches = cmd === 'catalog' ? ['all', 'json', 'full'] : cmd === 'help' ? ['json'] : [];
+const switches = cmd === 'catalog' ? ['all', 'json', 'full'] : cmd === 'help' || cmd === 'effect-recipe' || cmd === 'physical-reference' || cmd === 'color-management' ? ['json'] :
+  cmd === 'tasks' ? ['resume', 'progress', 'wait'] :
+  cmd === 'materialx' ? ['strict'] :
+  cmd === 'modeling-benchmark' ? ['repairs-complete'] : cmd === 'mesh-topology' ? ['from-camera', 'detach-edge', 'coincident', 'replay'] : cmd === 'tileset' ? ['brush', 'clear', 'accept-external', 'snap-grid', 'paint-flip-x', 'paint-flip-y', 'brush-size'] : [];
 for (let i = 1; i < argv.length; i++) {
   const a = argv[i];
   if (a.startsWith('--')) {
@@ -33,15 +36,19 @@ for (let i = 1; i < argv.length; i++) {
   } else pos.push(a);
 }
 const Shot = require('./shot-recipes.js');
+const Stage = require('./scene-stage.js');
 let shot, shotReplay, shotRender;
 const outputFile = name => opt.out ? path.resolve(opt.out) : path.join(OUT,name);
 const num = (k, d) => (opt[k] === undefined ? d : +opt[k]),
   list = (k, d) => (opt[k] === undefined ? d : String(opt[k]).split(',').map(Number));
 let A = null;
 const importedAssets = new Map();
+const packedSplatFile = file => /\.inksplats$/i.test(file);
 const gaussianFile = file => /\.(ply|spz|gsz)$/i.test(file);
 const gaussianScenes = new Map();
 const gaussianGltfScenes = new Map();
+const sceneAssetParts = new Map();
+const resolvedStages = new Map();
 const sceneryFile = file => /\.inkscenery$/i.test(file);
 const sceneryScenes = new Map();
 const lib = () => A || (A = cfg.load ? cfg.load() : require('../index.js').load());
@@ -89,11 +96,18 @@ function meshScene(file) {
     }
   };
 }
+function stageScene(file, raw) {
+  if (raw?.format !== Stage.format) return raw;
+  const input = path.resolve(file);
+  if (!resolvedStages.has(input)) resolvedStages.set(input,
+    Stage.resolve(input, lib().KIT, { options: opt, onFile: shot?.dependency }).scene);
+  return resolvedStages.get(input);
+}
 /* a diorama written as data (see lab/data-shrine.json). --style puts it in another style; meshes it names are looked for beside the file */
-function dataScene(file, override, { installedPacks = false } = {}) {
+function dataScene(file, override, { installedPacks = false, refreshTilesets = true } = {}) {
   const K = lib().KIT, Assets = require('./asset-references.js'),
     raw = override ?? JSON.parse(fs.readFileSync(path.resolve(file), 'utf8')),
-    source = Assets.visual(K.authoring.assetReferences, raw, 'scene', file, shot?.dependency);
+    source = Assets.visual(K.authoring.assetReferences, stageScene(file, raw), 'scene', file, shot?.dependency);
   if (source?.format === K.curveSplats.format)
     return { id: source.id, name: source.name ?? source.id, seed: source.seed, build: seed => K.curveSplats.world({
       ...source, seed: seed ?? source.seed
@@ -118,11 +132,11 @@ function dataScene(file, override, { installedPacks = false } = {}) {
     if (typeof preset !== 'string') die('--environment-preset expects a pack/preset ID or off');
     spec.environmentPreset = preset === 'off' ? false : preset;
   }
-  let assets = {}, prefabs, expanded, problems, resolveSpriteAtlas;
+  let assets = {}, prefabs, expanded, problems, resolveSpriteAtlas, customProperties;
   try {
     if (project) {
       const bindings = project.resolve(spec);
-      ({ assets, prefabs, resolveSpriteAtlas } = bindings.env);
+      ({ assets, prefabs, resolveSpriteAtlas, customProperties } = bindings.env);
       problems = bindings.problems;
     } else if (spec.prefabLibrary !== undefined) {
       if (typeof spec.prefabLibrary !== 'string' || !spec.prefabLibrary.length) throw new TypeError('Expected a prefabLibrary file path');
@@ -135,7 +149,15 @@ function dataScene(file, override, { installedPacks = false } = {}) {
         }
       }
     }
-    if (!project) expanded = K.authoring.scenePrefabs.expand(spec, { prefabs }).spec;
+    if (!project) {
+      if (typeof spec.customProperties==='string' && spec.customProperties.trim()) {
+        const file = path.resolve(dir,spec.customProperties);
+        shot?.dependency(file);
+        customProperties = JSON.parse(fs.readFileSync(file,'utf8'));
+      }
+      expanded = K.authoring.scenePrefabs.expand(spec, { prefabs,customProperties }).spec;
+      expanded = K.authoring.sculptGuides.expand(expanded).scene;
+    }
   } catch (error) {
     die(error.message);
   }
@@ -146,7 +168,8 @@ function dataScene(file, override, { installedPacks = false } = {}) {
         .find(q => fs.existsSync(q) && fs.statSync(q).isFile());
       if (f) assets[s.asset] = require('../index.js').readMesh(f);
     }
-  problems ??= K.diorama.check(spec, { assets, prefabs });
+  const assetPartImports = sceneAssetParts.get(path.resolve(file));
+  problems ??= K.diorama.check(spec, { assets, prefabs, assetPartImports,customProperties });
   if (problems.length) console.error(K.diorama.report(problems));
   if (problems.some(p => p.level === 'error'))
     die('not built: ' + problems.filter(p => p.level === 'error').length + ' mistake(s) in ' + file);
@@ -154,8 +177,21 @@ function dataScene(file, override, { installedPacks = false } = {}) {
   if (cacheDirectory !== undefined && (typeof cacheDirectory !== 'string' || !cacheDirectory.length))
     die('--asset-cache expects a directory');
   const bakeCache = cacheDirectory && require('./bake-cache.js').open(path.resolve(cacheDirectory), require('../index.js'), K.authoring.bakeCache);
-  const env={assets,prefabs,bakeCache,resolveSpriteAtlas};
-  const descriptor=K.diorama.scene(spec,env);
+  const env={assets,prefabs,bakeCache,resolveSpriteAtlas,assetPartImports,customProperties};
+  let rendering = spec;
+  if (refreshTilesets && !project && source === raw && raw.format === undefined &&
+      Object.values(spec.tilesetSources ?? {}).some(link=>link.refresh === 'on-load')) {
+    const editor = K.authoring.sceneEditor.create(spec,{env,historyLimit:0});
+    const reports = require('./tileset-source-links.js').refresh(editor,file,lib(),filename=>shot?.dependency(filename));
+    for (const report of reports) {
+      if (report.status === 'current') continue;
+      const detail = report.applied ? 'refreshed in memory' :
+        'used embedded image ('+(report.blockers[0]?.reason ?? 'revision needs review')+')';
+      console.error('Tileset '+report.tileset+': '+detail);
+    }
+    rendering = editor.snapshot();
+  }
+  const descriptor=K.diorama.scene(rendering,env);
   const atlases=new Map();
   return { ...descriptor, project: project?.metadata, lookPreviewPacks:spec.assetPacks,
     ...(source === raw && source.format === undefined && { openEditor: options => K.authoring.sceneEditor.create(spec,{ ...options,env }) }),
@@ -171,7 +207,13 @@ function dataScene(file, override, { installedPacks = false } = {}) {
     return world;
   } };
 }
-function scene(id) {
+function openUVEditor(file) {
+  const descriptor = scene(file,{refreshTilesets:false});
+  if (!descriptor.openEditor) throw new TypeError('UV authoring needs a plain editable scene');
+  return descriptor.openEditor();
+}
+
+function scene(id, options) {
   if (!id) die('which diorama? try: ink-studio scenes');
   if (id.startsWith('@')) {
     const file = opt['asset-registry'];
@@ -184,9 +226,9 @@ function scene(id) {
   }
   if (opt['environment-preset'] !== undefined && !id.endsWith('.json'))
     die('--environment-preset selects a preset for a JSON diorama');
-  if (gaussianFile(id)) {
+  if (gaussianFile(id) || packedSplatFile(id)) {
     const descriptor = gaussianScenes.get(id);
-    if (!descriptor) throw new Error('Gaussian input is supported by render, turn, sheet, clip and snap');
+    if (!descriptor) throw new Error('Gaussian input is supported by render, turn, sheet, clip, atlas and snap');
     return descriptor;
   }
   if (sceneryFile(id)) {
@@ -195,7 +237,7 @@ function scene(id) {
     return descriptor;
   }
   if (/\.(obj|gltf|glb)$/i.test(id)) return gaussianGltfScenes.get(id) ?? meshScene(id);
-  if (id.endsWith('.json')) return dataScene(id);
+  if (id.endsWith('.json')) return dataScene(id,undefined,options);
   if (id.endsWith('.js')) return require(path.resolve(id))(lib());
   const s = lib().SCENES.find(q => q.id === id);
   if (!s) die('no diorama called "' + id + '"');
@@ -204,7 +246,7 @@ function scene(id) {
 const paintDirectory = id => path.resolve(CWD, opt.dir || path.join(cfg.paint || 'studio/paint', id));
 const readPaint = file => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
 function build(id, seedOverride, { paint = true, retainSdf = false, retainReferenceSdf = false,
-  parameterInputs, controls: suppliedControls } = {}) {
+  parameterInputs, controls: suppliedControls, retained } = {}) {
   if (opt.focus) {
     const f = list('focus'); // uneven detail: x,y,z then near, far, coarse
     globalThis.INK_FOCUS = { p: [f[0] || 0, f[1] || 0, f[2] || 0], near: f[3], far: f[4], coarse: f[5] };
@@ -224,7 +266,7 @@ function build(id, seedOverride, { paint = true, retainSdf = false, retainRefere
     require('../src/sculpt-sampling.js').prepare(globalThis.INK_ADAPTIVE_SAMPLING);
   }
   if (opt['sdf-assist'] !== undefined) globalThis.INK_RETAIN_RENDER_SDF = Boolean(sdfAssistOption());
-  const s = scene(id);
+  const s = retained === undefined ? scene(id) : dataScene(id,retained);
   // Load paint by scene ID so rendering the same file from another path finds its decals.
   const decalFile = path.join(paintDirectory(s.id), 'decals.json');
   shot?.dependency(decalFile);
@@ -902,6 +944,16 @@ function bounceProbesOption() {
   return bounceProbesOverride ??= JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
+let artRulesOverride;
+function artRulesOption() {
+  if (artRulesOverride) return artRulesOverride;
+  const document = renderAssetOption('art-rules');
+  if (!document) return document;
+  const report = require('./pixel-art.js').artRulesReport(document,{ frame:opt['art-frame'],shot:opt['art-shot'] });
+  if (!report.definition) die('--art-rules needs a version 2 pixel document with artRules');
+  return artRulesOverride = report.scene;
+}
+
 const view = extra =>
   Object.assign(
     {
@@ -915,6 +967,7 @@ const view = extra =>
       stable: stabilityOption(),
       stableDetail: stableDetailOption(),
       edgeFilter: edgeFilterOption(),
+      assetArtRules: artRulesOption(),
       coverageFilter: coverageFilterOption(),
       surfaceHistory: surfaceHistoryOption(),
       protectedPixels: protectedPixelsOption(),
@@ -977,6 +1030,7 @@ const view = extra =>
       multiprojection: renderAssetOption('multiprojection'),
       tracedLighting: renderAssetOption('traced-lighting'),
       splatFit: renderAssetOption('splat-fit'),
+      scanPaint: renderAssetOption('scan-paint'),
       shotCorrections: renderAssetOption('shot-corrections'),
       stableTransparency: opt['stable-transparency'] === 'blend' ? { mode: 'blend' } : onOffOption('stable-transparency'),
       fragmentBudget: num('fragment-budget'),
@@ -995,6 +1049,9 @@ const view = extra =>
       clean: !!opt.clean,
       ...cameraOptions(),
       surface: opt.surface === 'off' ? false : undefined,
+      pbrMaterials: renderAssetOption('pbr-materials'),
+      pbrShadows: onOffOption('pbr-shadows'),
+      pbrSpecularSampling: onOffOption('pbr-specular-sampling'),
       facingColors: onOffOption('facing-colors'),
       directionalColors: onOffOption('directional-colors'),
       water: opt.water === 'off' ? false : undefined,
@@ -1042,6 +1099,7 @@ const view = extra =>
       spriteAtlases: spriteAtlasOption(),
       scalePreviews: onOffOption('scale-previews'),
       reliefLOD: opt['relief-lod']==='off' ? false : opt['relief-lod'],
+      reliefApproval: renderAssetOption('relief-approval'),
       spriteAtlasMode: opt['sprite-atlas-mode'],
       impostorBlend:require('../src/atlas-sprites.js').viewBlend(opt['impostor-blend']),
       meshes: onOffOption('meshes'),
@@ -1054,6 +1112,7 @@ const view = extra =>
       simulationMaterialLayers:onOffOption('simulation-material-layers'),
       splatProxyTolerance: num('splat-proxy-tolerance'),
       spriteReconstruction: opt['sprite-reconstruction'],
+      protectedLOD: renderAssetOption('protected-lod'),
       aerialPerspective: aerialOption(),
       volumeLocalLights: onOffOption('volume-local-lights'),
       volumeLocalShadows: onOffOption('volume-local-shadows'),
@@ -1183,7 +1242,29 @@ const CMD = {
         '  help [--json]   list commands and shared options',
         '  paint mix|ramp|table|swatches <file.json> [--out file.json]   mix pigments or bake colors',
         '  hierarchy <graph.json> [--node id] [--parent id|world] [--out file.json]   inspect or reparent live scene nodes',
-        '  curve <family.json> [--distance n] [--text INK] [--out file.json]   sample reusable curve families',
+        '  curve <family-or-splines.json> [--spline ID] [--station n] [--distance n] [--text INK] [--out file.json]   sample a curve',
+        '  cable-route plan <cable.json> --graph <scene-graph.json> [--out route.json] [--strict on]   fit and check a socket cable',
+        '  cable-route review <scene> <views.json> --out directory [--strict on]   measure visible cable gaps on approved native grids',
+        '  curve topology inspect <splines.json> [--out file.json]   describe retained control points, segments and attachments',
+        '  curve topology edit <splines.json> <operations.json> [--out file.json] [--report file.json]   preview and commit spline edits',
+        '  curve bend <splines.json> <bend.json> --at seconds [--out file.json] [--report file.json]   pose a retained spline and its attachments',
+        '  surface inspect <patch.json> [--out file.json]   report rational surface knots, trims and revision',
+        '  surface edit <patch.json> <request.json> [--out file.json] [--report file.json]   edit rational controls and trim loops',
+        '  surface sample <patch.json> <uv-pairs.json> [--out file.json]   query positions, derivatives and trim membership',
+        '  surface mesh <patch.json> [--resolution N] [--out file.json] [--report file.json]   tessellate a trimmed rational surface',
+        '  attributes init <geometry.json> <request.json> [--out file.json]   initialize a named attribute asset for a geometry domain',
+        '  attributes inspect <asset.json> [selection.json] [--out file.json]   report attribute ranges, labels and selected values',
+        '  attributes edit <asset.json> <request.json> [--out file.json] [--report file.json]   edit typed values or channel metadata by name and ID',
+        '  volume inspect <volume.json> [--out file.json]   report sparse field ranges, bounds and storage',
+        '  volume sample <volume.json> <request.json> [--out file.json]   sample named fields at world positions',
+        '  volume pack <dense.json> [--max-cells N] [--out file.json] [--report file.json]   pack dense field buffers as sparse bricks',
+        '  volume combine <left.json> <right.json> <request.json> [--out file.json] [--report file.json]   combine aligned fields over active sites',
+        '  volume resample <volume.json> <request.json> [--out file.json] [--report file.json]   regrid selected fields within a cell budget',
+        '  volume export <volume.json> <request.json> [--out file.json] [--report file.json]   export sparse, dense, slice or isosurface data',
+        '  terrain-set inspect <recipe.json> [--out file.json]   report terrain inputs, route controls and revision',
+        '  terrain-set edit <recipe.json> <request.json> [--out recipe.json] [--report file.json]   edit routes, masks and instance replacements',
+        '  terrain-set bake <recipe.json> --out directory   stitch and erode tiles, build populations, and publish chunk receipts',
+        '  terrain-set stream <manifest.json> <views.json> [--out file.json]   load verified chunks under a byte budget and select instance LODs',
         '  ornament <pattern.json> [--format pigment|relief|tiles] [--out file]   export a wallpaper or frieze pattern',
         '  palette plot <plot.json> [--space rgb|oklab] [--orbit degrees] [--format png|data]   render a palette in 3D',
         '  palette extract <reference.png> [--size 32] [--alpha visible|opaque|all] [--out report.json]',
@@ -1193,6 +1274,13 @@ const CMD = {
         '  palette distributions <reference.png> [--scene scene | --render frame.png] [--out directory]',
         '  palette error <scene> [--threshold .06] [--heatmap-max .20] [--region-limit 20] [--out directory]',
         '  palette inspect <scene> --at x,y [--out report.json]   explain the palette choice at one art pixel',
+        '  effect-recipe search [words] [--input kind-or-id] [--renderer webgl2,headless] [--json]  find runnable effect recipes',
+        '  effect-recipe open <id|file.json> [--out example.json]  copy an editable recipe',
+        '  effect-recipe render <id|file.json> [--inputs edits.json] [--sample index] --out frame.png  export a recipe frame',
+        '  effect-recipe check [id|file.json] [--chrome executable] [--out report.json]  compare WebGL preview with PNG export',
+        '  effect impacts <scene> [--t seconds] [--out report.json]   read particle impacts and receiver materials',
+        '  effect transfers <scene> [--t seconds] [--out report.json]   read material pickup and deposit events',
+        '  effect inspect <scene> --at x,y [--t seconds] [--out report.json]   trace a rendered pixel to its material response and contact',
         '  palette fit <fit.json> [--format png|data] [--tile]   fit two approved swatches and preview at native size',
         '  palette dither-review <fit.json> [--out directory]   compare approved pairs and flag strong texture',
         '  palette shimmer <scene> [--from 0 --to 3 --fps 12] [--camera-pan x,y,z --camera-orbit degrees] [--include-view] [--animate] [--out directory]',
@@ -1231,6 +1319,8 @@ const CMD = {
         '  authoring suggest-breakable <scene> --at x,y,z [--radius 1] [--voxel .1] [--ids]   suggest a connected breakable part',
         '  --params JSON --parameter-time SEC   supply shared controls and choose the material bake time for a diorama',
         '  --asset-cache DIR   reuse diorama bake data across CLI invocations',
+        '  scene inspect-entities <source> [--place ID]   list promotable objects in a committed frame',
+        '  scene promote-entities <source> <selection.json> [--into scene.json] [--place ID] --out new.json   retain editable objects',
         '  scene apply|stamp|remix|capture|upgrade|sync-prefab|history|promote <world> ...  edit or derive a world manifest',
         '    scene upgrade <world|checkpoint> <instance> --to PREFAB [--migration FILE] [--dry-run]',
         '    scene sync-prefab <release.json> <world ...> --out NEW_DIRECTORY | --dry-run',
@@ -1247,6 +1337,23 @@ const CMD = {
         '      [--watch-values stage,evidence,roles,blockers,choices,changes] [--watch-out file.ndjson]',
         '    sim plan <world|model|checkpoint|recording>  inspect rates, signal crossings, feedback, baked inputs and resource estimates',
         '    sim model validate|inspect|compile <model.json>  check, describe, or lower a versioned simulation model',
+        '  solver-network inspect <network.json> [--out report.json]   inspect reusable stages, typed ports and execution order',
+        '  solver-network compile <network.json> [--out model.json]   lower authored stages to a native simulation model',
+        '  solver-network run <run.json> [--out directory]   checkpoint frame branches and capture fields, particles and contacts',
+        '  fracture prepare <plan.json> [--out preparation.json]   fit feature-guided cells, hierarchy and seam constraints',
+        '  fracture compile <plan.json> [--out world.json]   compile a portable native failure scene',
+        '  fracture run <plan.json> [--out directory]   replay progressive failure and save native handoffs and checkpoints',
+        '  material-lab presets [--out presets.json]   list native elastic, grain and constraint profiles',
+        '  material-lab compile <plan.json> [--out world.json]   compose soft bodies, grains and contact surfaces',
+        '  material-lab run <plan.json> [--out directory]   record nonlinear strain, material pair impulses and work',
+        '  liquid3d compile <plan.json> [--out world.json]   lower a volume liquid and spectral ocean to a native world',
+        '  liquid3d run <plan.json> [--out directory]   simulate collider-driven 3D flow, spray and foam',
+        '  liquid3d surface|ocean|density|particles|secondary <world|checkpoint|recording> [--out file]   extract a native frame',
+        '  atmosphere3d compile <plan.json> [--out world.json]   lower a sparse combustion or cloud stage to a native world',
+        '  atmosphere3d bake <plan.json> --out directory   cache combustion, condensation and sparse detail frames',
+        '  atmosphere3d playback <cache.json> [--tick N|--time S --level base|detail --blend hold|linear --out volume.json]   replay cached fields',
+        '  atmosphere3d verify <cache.json> [--out report.json]   verify cache blocks, solver playback and up-resolution',
+        '  atmosphere3d refine <volume.json> <settings.json> [--out volume.json --report report.json]   up-res a native atmosphere frame',
         '    sim run|resume|fork <file> [--branch ID]   name the branch in committed events',
         '    sim run <world> --workers N [--profile]   advance eligible systems in deterministic Node worker partitions',
         '    sim run <world> --record file.json [--observations plan.json]   retain reproducible execution evidence',
@@ -1314,7 +1421,8 @@ const CMD = {
         '    --input-out-of-range preserve|clamp|error --output-out-of-range preserve|clamp|error --domain-policy clamp|error|extrapolate',
         '',
         '  shape capture <recipe.js|shape.json> [--out dir] [--yaw degrees,...] [--pitch degrees] export editable silhouettes',
-        '  shape fit <capture-dir> [--out shape.json] [--growth voxels] fit a shared voxel proxy',
+        '  shape capture <recipe.js|shape.json> --views plan.json [--out dir] [--cell size] export approved perspective silhouettes',
+        '  shape fit <capture-dir> [--out shape.json] [--growth voxels] [--review dir] fit a shared voxel proxy',
         '',
         '  scenes                      list every diorama',
         '  show-bridge [--port 8181] [--osc-in 9002]   open live audio, timecode, stage and projection control',
@@ -1327,17 +1435,101 @@ const CMD = {
         '  bounce-probes review <scene> --out directory [--from 0 --to 3 --fps 12 --w 184 --h 112]',
         '  traced-lighting <scene> --out asset.json [--plan settings.json --t 0 --samples 32 --bounces 2]',
         '  splat-fit <scene> --plan approvals.json --out asset.json',
+        '  gaussian-train capture <scene> <plan.json> --out directory   capture registered RGBA views',
+        '  gaussian-train train <dataset.json> --out directory   fit and evaluate a Gaussian cloud',
+        '  cloud-materials recover <cloud.ply|cloud.spz> [--plan plan.json] --out directory   recover editable material channels',
+        '  cloud-materials override <material.json> <patch.json> --out directory   compose source-bound edits',
+        '  cloud-materials render <material.json> <view.json> --out image.png   relight, restore capture or inspect channels',
+        '  cloud-materials inspect <material.json> [--row N]   report recovery and override evidence',
+        '  splat-groups <scene> --plan groups.json --out fit.json [--base fit.json --report report.json]',
+        '  splat-attributes inspect <scene> --out attributes.json   capture stable typed splat attributes',
+        '  splat-attributes plan <scene> <plan.json> --out directory   select, clean, transfer and deform splats',
+        '  splat-attributes export <scene> <plan directory> --out cloud.inksplats   export a materialized native cloud',
+        '  splat-attributes verify <scene> <plan directory> <cloud.inksplats> --views views.json --out directory   check render and export parity',
+        '  stream-splats index <manifest.json> [--cell-size n --voxels n,...,0]   assign stable addresses to packed rows',
+        '  stream-splats inspect <manifest.json> [--chunk id --start N --limit N --out catalog.json]   inspect groups, levels and row addresses',
+        '  stream-splats edit <manifest.json> <patch.json> [--previous previous.json --out report.json]   edit only affected cells',
+        '  stream-splats review <manifest.json> <views.json> [--previous previous.json] --out directory   export and measure streamed views',
+        '  splat-redistribute <scene> --plan operations.json --out fit.json --report review.json [--base fit.json]',
         '  render/clip --shot-corrections file.json|off   load or bypass native shot corrections',
         '  render or clip --multiprojection plan.json   use local projection for named mesh surfaces',
         '  path-ink <scene> --plan look.json --out frame.png [--t 0 | --from 0 --to 2 --fps 12]',
         '  sdf-reference <scene> --out directory [--t 0,1.2 --w 192 --h 120 --samples 32 --bounces 3]',
+        '  color-management <plan.json> --out directory [--json]',
+        '  physical-reference <plan.json> --out directory [--quality studio --samples 32 --bounces 4 --batch 16 --denoise gentle --resume accumulation.bin]',
+        '  hybrid-cage <scene.js> --plan file.json [--out directory --w pixels --h pixels --raw]   preview a shared mesh, strand, and splat deformation',
+        '  sculpt-detail <scene> --plan file.json [--out directory --object id --t 1.2]   review and reproject sculpt relief',
+        '  sculpt-contribution list <scene.json> --solid id   list retained contributions in order',
+        '  sculpt-contribution inspect <scene.json> --solid id --id contribution   compare with the contribution muted',
+        '  sculpt-contribution edit <scene.json> <edit.json> --out scene.json   edit one contribution and report dependencies',
+        '  assembly-review inspect <scene.json> <review.json>   list visibility, locks and reveal scope',
+        '  assembly-review render <scene.json> <review.json> --out image.png   render an independent review',
+        '  assembly-review check <scene.json> <review.json> <candidate.json>   check a draft against frozen items',
+        '  assembly-stretch plan <scene.json> <stretch.json> [--preview scene.json]   check a stretch from two picks',
+        '  assembly-stretch apply <scene.json> <stretch.json> --out scene.json   carry a connected assembly through the stretch',
+        '  sculpt-split plan <scene.json> <split.json>   report a complementary sculpt split',
+        '  sculpt-split apply <scene.json> <split.json> --out scene.json   save separate sculpt pieces',
+        '  sculpt-stamp place <scene.json> <stamp.json> <placement.json> --out scene.json   add and carve one compound stamp',
+        '  sculpt-guide plan <scene.json> <operation.json>   preview mirrored or radial copies',
+        '  sculpt-guide apply <scene.json> <operation.json> --out scene.json   retain a guided stroke or stamp',
+        '  sculpt-guide update <scene.json> <edit.json> --out scene.json   revise an existing guided operation',
+        '  sculpt-guide inspect <scene.json>   report generated copies and placements',
+        '  painting-3d plan <scene.json> <placement.json>   validate attachment slots and mark contacts',
+        '  painting-3d apply <scene.json> <placement.json> --out scene.json   retain a 3D painting',
+        '  painting-3d update <scene.json> <edit.json> --out scene.json   edit marks, profiles, erasers, boil, order or placement',
+        '  painting-3d inspect <scene.json>   report marks and resolved attachments',
+        '  painting-3d extract <scene.json> --id painting --out painting.json   export a reusable painting',
+        '  painting-cels init <scene.json> --id painting --out clip.json [--fps 12 --playback loop]   start with an editable 3D painting',
+        '  painting-cels inspect <clip.json>   list cel IDs, mark IDs, and holds',
+        '  painting-cels edit <scene.json> <clip.json> <edit.json> --out clip.json   insert, retime, or edit retained cels',
+        '  painting-cels sample <scene.json> <clip.json> --out scene.json [--frame cel-1 | --at seconds]   write one editable cel into the scene',
+        '  painting-cels preview <scene.json> <clip.json> --out directory [--frame cel-1 | --at seconds] [--view view.json]   render neighboring poses in one camera',
+        '  painting-cels export <scene.json> <clip.json> --out directory [--view view.json]   render held exposures and animated PNG',
+        '  painting-flow sample <scene.json> <plan.json> [--at seconds] --out scene.json   advect retained marks through a painted field',
+        '  painting-flow bake <scene.json> <plan.json> [--from seconds --fps 12 --frames 24 --playback once] --out clip.json   bake editable flow poses into cels',
+        '  paint-effects apply <scene.json> <track.json> --out scene.json   add a shared paint effects track',
+        '  paint-effects inspect <scene.json> [--at seconds] [--point x,y,z]   sample cue windows and mask influence',
+        '  paint-effects erase <scene.json> <clip id> <brush.json> --out scene.json   edit local effect erasure',
+        '  paint-effects sample <scene.json> --at seconds --out scene.json   hold the effect track at one pose',
+        '  paint-effects bake <scene.json> --out directory [--from seconds --fps n --frames n --w n --h n --raw --ortho --flipbook]   export frames and an optional animated PNG',
+        '  paint-throb apply <scene.json> <plan.json> --out scene.json   retain independent paint pulses and embed WAV envelopes',
+        '  paint-throb inspect <scene.json> [--at seconds] [--pulse id]   sample paint pulse drivers and channel multipliers',
+        '  paint-evaporation apply <scene.json> <plan.json> [--at seconds] --out scene.json   bake a painted region into a particle layer',
+        '  paint-evaporation inspect <scene.json> [--at seconds] [--layer id]   report stored source, color, emission and release times',
+        '  painting-wave apply <scene.json> <plan.json> --out scene.json   retain a painted sway on marks or geometry',
+        '  painting-wave inspect <scene.json> [--at seconds]   inspect sampled direction, stiffness, phase and offset',
+        '  painting-wave sample <scene.json> --at seconds --out scene.json   hold the selected wave pose',
+        '  paint-survival review <scene.json> <plan.json> --out directory   compare painted fallbacks across native grids and angles',
+        '  paint-survival apply <scene.json> <plan.json> <review.json> --case angle/resolution --out scene.json   accept one reviewed paint variant',
+        '  sculpt-spray plan <scene.json> <brush.json>   capture receivers for a volumetric paint brush',
+        '  sculpt-spray apply <scene.json> <brush.json> --out scene.json   retain a shaped surface tint',
+        '  sculpt-spray inspect <scene.json>   show retained volumes and receiver coverage',
+        '  sculpt-snap plan <scene.json> <stroke.json>   preview a surface or root stroke snap',
+        '  sculpt-snap apply <scene.json> <stroke.json> --out scene.json   write a retained snapped stroke',
+        '  sculpt-snap inspect <scene.json> --target solid --id stroke   sample the live attachment',
+        '  sculpt-sweep add <scene.json> <sweep.json> [--target solid] --out scene.json   add a retained shaped sweep',
+        '  sculpt-sweep cut <scene.json> <sweep.json> --target solid --out scene.json   carve a retained sweep into a solid',
+        '  sculpt-sweep update <scene.json> <edit.json> [--target solid] --out scene.json   revise a saved sweep',
+        '  sculpt-sweep inspect <scene.json> --id sweep [--target solid]   report retained poses and sampling',
+        '  sculpt-masks <scene> [--plan file.json --out directory --object id --t 1.2]   apply and review retained sculpt masks',
+        '  sdf-shape-review <scene> [--out directory --object id --profile file.json --t 1.2 --fail-on-flags]   compare direct and remeshed SDF views',
         '  pose-correctives capture <scene> --plan sculpt.json --t 1 --out correction.json',
         '  pose-correctives review <scene> --out directory [--from 0 --to 2.4 --fps 10]',
         '  render/clip/atlas --pose-correctives patch.json|off   load or bypass puppet corrective sculpts',
         '  render/clip/atlas --view-poses asset.json|off   load or bypass view-sector pose corrections',
         '  render/clip --volume-scale 3 --volume-reconstruction object|depth|lighting   choose a coarse fog reconstruction',
         '  render/clip --volume-stochastic 4 --volume-stochastic-history 12   trial sparse scattering in one static fog field',
+        '  protected-lod-review <scene> --plan file.json [--out directory] [--fail-on-hold]   verify protected details at approved distances and poses',
         '  render-suite [--scene gatehouse|signal-coil|night] [--profile file.json] [--out directory]   compare matched art-grid renders',
+        '  relief-review <scene> --plan file.json [--out directory]   compare geometry, normal relief and texel paint on matched art grids',
+        '  relief-review approve <report.json> --choices file.json --out approval.json   save the reviewed tier per asset and camera range',
+        '  modeling-benchmark prepare --out directory   package four pinned modeling tasks',
+        '  modeling-benchmark start <suite> <task> --participant id --kind person|agent|script --workflow id --tool-revision revision --out directory   start a matched attempt',
+        '  modeling-benchmark repair <run> --target id --note text   record a manual repair',
+        '  modeling-benchmark finish <run> [edited.json] [--repairs-complete]   measure the submitted revision and save native review views',
+        '  modeling-benchmark blind <run...> --out directory [--seats 3]   prepare anonymous 1× review ballots',
+        '  modeling-benchmark score <review-key.json> <ballots-directory> --out scores.json   collect blind scores',
+        '  modeling-benchmark compare <plan.json> [--scores scores.json] --out comparison.json   compare paired attempts on the same starting revisions',
         '  canvas-grid-check [<plan.json>] [--chrome executable] [--hardware] [--out directory] [--fail-on-flags]',
         '    Check pixel widths and slow pans in the browser at several viewport sizes and device pixel ratios.',
         '  fog-reconstruction review <scene> --out directory [--subject object-id --volume-scale 4 --from 0 --to 2.4 --fps 10]',
@@ -1371,17 +1563,152 @@ const CMD = {
         '  render <file.ply|.spz> --raw   render a Gaussian splat cloud without palette quantization',
         '     --gaussian-footprint legacy|compensated --gaussian-projection affine|ray --gaussian-variance 0.3',
         '  mesh <file.obj|.gltf|.glb>  import and inspect as splats (--uv requires textured GLB stamps, --uv off uses geometry)',
-        '  mesh-uv inspect|simplify <mesh> --out <directory|mesh.json>   inspect UV maps or reduce with seam locks',
+        '  mesh-topology inspect|triangulate <mesh.json> [--out file.json]   inspect authored connectivity or derive triangles',
+        '  mesh-topology sections inspect|compile <source.json> [--out file.json]   inspect retained sections or build editable mesh topology',
+        '  mesh-topology sections edit <source.json> <request.json> [--mesh mesh.json] [--out source.json] [--out-mesh mesh.json] [--out-patch patch.json] [--report file.json]   rebuild named sections',
+        '  mesh-topology edit <mesh.json> <patch.json> [--out file.json] [--report map.json]   edit polygon topology with an optional correspondence receipt',
+        '  mesh-topology select <mesh-or-scene.json> <query.json> [--object id] [--from selection.json] [--view settings.json | --visibility capture.json] [--out file.json]   select authored components',
+        '  mesh-topology plane <scene.json> [--origin X,Y,Z] [--right X,Y,Z] [--up X,Y,Z] [--grid N|U,V] [--from-camera] [--yaw R] [--pitch R] [--at seconds] [--camera-shot ID] [--lock x|y|z|off] [--out file.json]   set or camera-pick the shared construction plane',
+        '  mesh-topology plane <scene.json> [--grid N|U,V | --grid-preset texel|brick|module] [--grid-tileset ID] [--module-size N|U,V] [--rounding nearest|floor|ceiling] [--out file.json]   set construction grid increments and snapping mode',
+        '  mesh-topology plane <scene.json> --edge-object ID --edge ID --tilt DEGREES [--edge-from VERTEX] [--edge-at T] [--reference-up X,Y,Z] [--grid N|U,V] [--out file.json]   hinge the working plane on an authored edge',
+        '  mesh-topology plane <scene.json> (--tilt DEGREES | --detach-edge) [--out file.json]   adjust or detach the retained edge anchor',
+        '  mesh-topology plane <scene.json> --snap-origin vertex --object ID --vertex ID [--detach-edge] [--out file.json]   snap the working origin to a scene vertex',
+        '  mesh-topology plane <scene.json> --snap-origin instance --instance ID [--instance-kind prefab|asset-part] [--anchor ID] [--detach-edge] [--out file.json]   snap the working origin to an instance frame',
+        '  mesh-topology plane <scene.json> --snap-origin object-point --point-id ID [--object ID | --instance ID] [--detach-edge] [--out file.json]   snap the working origin to a named point',
+        '  mesh-topology plane <scene.json> --snap-origin bounds|average --object ID --selection selection.json [--detach-edge] [--out file.json]   snap the working origin to a selected center',
+        '  mesh-topology move <mesh-or-scene.json> [--object id] [--part id] --vertex id --by X,Y,Z [--space local|world|plane|camera] [--view file] [--align plane|grid] [--coincident [--coincident-distance N]] [--expect revision] [--out file.json]   move a vertex and optionally its coincident copies',
+        '  mesh-topology pivot <mesh-or-scene.json> [request.json] [--object id] [--part id] [--selection file] [--out file.json]   place an independent transform pivot',
+        '  mesh-topology transform <mesh-or-scene.json> <request.json> [--object id] [--selection file] [--view file | --pivot file] [--out file] [--report file]   transform, mirror, snap, push or randomize mesh components',
+        '  mesh-topology transform <mesh-or-scene.json> <random-receipt.json> --replay [--object id] [--out file] [--report file]   replay recorded positions on the source revision',
+        '  mesh-topology health <mesh-or-scene.json> [settings.json] [--object id] [--out report.json]   locate local topology and geometry problems',
+        '  mesh-topology overlaps <mesh-or-scene.json> [settings.json] [--object id] [--part id] [--out report.json | --selection-out faces.json]   review same-facing coincident polygons',
+        '  mesh-topology custom-properties <scene.json> <request.json> [--preview directory] [--view settings.json] [--out scene.json]   inspect and edit typed project, prefab and instance properties',
+        '  mesh-topology scene-layer <scene.json> <request.json> [--selection instances.json] [--preview directory] [--view settings.json] [--out scene.json]   organize placed prefabs, inspect bounds, and set layer origins',
+        '  mesh-topology construction-light <scene.json> <request.json> [--preview directory] [--view settings.json] [--out scene.json]   place and aim a light on construction anchors',
+        '  mesh-topology billboard-prefab <scene.json> <request.json> [--selection instances.json] [--preview directory] [--view settings.json] [--out scene.json]   make selected prefab modules face the camera',
+        '  mesh-topology mirror-prefab <scene.json> <request.json> [--preview directory] [--view settings.json] [--out scene.json]   link or commit a mirrored visual prefab placement',
+        '  mesh-topology reparent-prefab <scene.json> <request.json> [--preview directory] [--view settings.json] [--out scene.json]   change a visual prefab parent and hold world placement',
+        '  mesh-topology combine-prefab <scene.json> <request.json> [--selection instances.json] [--preview directory] [--view settings.json] [--out scene.json]   combine linked placements into a reusable prefab',
+        '  mesh-topology array-prefab <scene.json> <request.json> [--preview directory] [--view settings.json] [--out scene.json]   duplicate a linked prefab on a retained XYZ array',
+        '  mesh-topology replace-prefab <scene.json> <request.json> [--selection instances.json] [--preview directory] [--view settings.json] [--out scene.json]   replace selected visual prefab placements and review carried anchors and overrides',
+        '  mesh-topology variant-prefab <scene.json> <request.json> [--preview directory] [--view settings.json] [--out scene.json]   fork a linked prefab or detach one instance into editable members',
+        '  mesh-topology edit-prefab <scene.json> <request.json> [--preview directory] [--view settings.json] [--out scene.json [--library-out library.json]]   review a visual prefab source edit across its instances',
+        '  mesh-topology isolate-prefab <scene.json> <request.json> [--preview image.png] [--view settings.json] [--out scene.json]   limit prefab instance edits to active faces',
+        '  mesh-topology repair <mesh-or-scene.json> <request.json> [--object id] [--out file] [--report file]   preview or apply weld, dissolve, winding, flip-diagonal, split-quad, join-triangles, merge-tiles and straighten-quad edits',
+        '  mesh-topology cut <mesh-or-scene.json> <request.json> [--object id] [--out file] [--report file] [--pieces dir]   preview or apply plane and knife cuts',
+        '  mesh-topology face-region <mesh-or-scene.json> <request.json> [--object id] [--out file] [--report file]   preview or apply face- or vertex-normal extrusion, inset and thickening',
+        '  mesh-topology edge-edit <mesh-or-scene.json> <request.json> [--object id] [--out file] [--report file]   preview or apply open edge extrusion, picked face splits, subdivision, loop insertion, slides, bridges and grid fills',
+        '  mesh-topology retopology <mesh-or-scene.json> <request.json> [--object id] [--surface file] [--view file] [--preview dir] [--out file] [--report file]   snap guided quad patches and stitch an authored rim',
+        '  mesh-topology remesh-import <mesh.obj|gltf|glb|json> [settings.json] [--out directory]   repair imported triangles and form feature-aware quads',
+        '  mesh-topology limit-surface <mesh.json> <samples.json> [--out report.json]   sample a quad subdivision limit surface',
+        '  mesh-topology boolean <mesh-or-scene.json> <request.json> [--object id] [--operand mesh.json] [--view file] [--preview dir] [--out file] [--report file]   solve and compare mesh or SDF Booleans',
+        '  mesh-topology bevel <mesh-or-scene.json> <request.json> [--object id] [--view file] [--preview dir] [--out file] [--report file]   preview or apply an edge bevel with native-grid protection',
+        '  mesh-topology tint <mesh-or-scene.json> <request.json> [--object id] [--part id] [--selection file] [--view file --preview dir] [--expect receipt.json] [--out file]   paint, sample, erase, or set mesh tint blend behavior',
+        '  mesh-topology tint-remap <scene.json> <request.json> [--view file --preview dir] [--expect receipt.json] [--out file]   find, replace, and inspect shared tint across a scene',
+        '  mesh-topology shading <mesh-or-scene.json> [request.json] [--object id] [--view file] [--preview dir] [--subdivision level] [--out file] [--report file]   inspect or edit smoothing groups, corner normals, hard edges and subdivision creases',
+        '  mesh-topology shape-keys <mesh-or-scene.json> [request.json] [--object id] [--view file --preview dir] [--out file] [--report file]   edit the rest model or capture a named pose correction',
+        '  mesh-topology skin <mesh-or-scene.json> [request.json] [--object id] [--view file] [--preview dir] [--out file] [--report file]   inspect, paint, mirror and preview named joint weights',
+        '  mesh-topology modifiers inspect|set|update|apply <mesh-or-scene.json> [stack-or-edit.json] [--object id] [--through id] [--targets file] [--diagnostics] [--view file] [--preview dir] [--out file] [--report file]   inspect or edit a retained mesh modifier stack',
+        '  mesh-topology correspond <before.json> <after.json> [--lineage links.json] [--projection settings.json] [--match-ids on|off] [--out map.json]   map stable and projected elements',
+        '  mesh-topology transfer-attachments <before.json> <replacement.json> <map.json> [--attachments file] [--settings file] [--view file] [--preview dir] [--out bundle.json] [--report file]   transfer skin weights and attachment frames with rest and pose checks',
+        '  mesh-topology transfer-materials <before.json> <replacement.json> <map.json> [--materials file] [--settings file] [--out mesh.json] [--out-materials file] [--report file] [--partial on]   transfer registered paint and corner data',
+        '  mesh-uv inspect|simplify <mesh> [--uv-set n | --channel id] --out <directory|mesh.json>   inspect UV maps or reduce with seam locks',
+        '  mesh-uv prepare <mesh-or-scene.json> <request.json> [--object id] [--out file] [--layout-out file] [--report file]   propose seams, repair charts and pack native UV tiles',
+        '  mesh-uv validate-batch <batch.json> [--out file]   validate texel density, distortion and overlap across assets',
+        '  mesh-uv import <mesh> --out topology.json [--id id] [--uv-set n] [--join-coincident on|off]   retain triangle corner UVs for editing',
+        '  mesh-uv layout <mesh-or-scene.json> [--object id] [--uv-set n | --channel id] [--atlas width,height] [--out file]   inspect normalized UVs and source texels on faces and seam sides',
+        '  mesh-uv guide <mesh-or-scene.json> <request.json> [--object id] [--uv-set n | --channel id] --out directory   draw chart and face outlines, solid fills, and checker fills into an editable pixel document and PNG',
+        '  mesh-uv select <mesh-or-scene.json> <query.json> [--object id] [--view file] [--preview dir] [--out file] [--topology-out file] [--topology-domain match|faces|edges|vertices]   cross-select from atlas UVs, source texels, model pixels, or saved mesh components',
+        '  mesh-uv edit <mesh-or-scene.json> <request.json> [--object id] [--selection file] [--view file] [--preview dir] [--out file] [--report file]   flatten, scale, orient, normalize, snap or nudge UVs, set pivots, edit seams, unwrap connected faces, project from an approved view, pack connected charts, or budget texels',
         '  scenery pack <scene.js> --out asset.inkscenery   pack indexed meshes and textures from a scenery hook',
         '  scenery inspect <asset.inkscenery>   decode the pack and report its transfer sizes',
         '  export-glb <scene.js|.json|.obj|.gltf|.glb> --out model.glb   write UV-mapped geometry with materials, skins and clips',
         '    --bake-dir <folder> [--paint-views <plan.json> | --capture-paint <cameras.json>]   export registered UV material maps',
-        '    --rebake-from <material-bake.json> [--chart-edits <plan.json>]   update selected or changed UV charts',
+        '    --geometry-masks [settings.json|off]   bake slope, cavity, exposure and thickness into the registered atlas',
+        '    --cage-bake <plan.json>   project a detailed mesh, signed field or scan proxy onto registered receiver UVs',
+        '  material-bake inspect <plan.json>   preview registered page targets and automatic cage bounds',
+        '  material-bake run <plan.json> --out directory   bake registered material pages across parts and levels of detail',
+        '  material-bake preset <review|compact|indexed> [--out file.json]   export a reusable native bake preset',
+        '    --rebake-from <material-bake.json> [--chart-edits <plan.json>] [--rebake-report <file.json>]   update selected or changed UV charts',
         '  interchange <asset.gltf|.glb|.json> --out <file>    round-trip glTF or PNG-backed raster assets',
+        '  materialx inspect|validate <file.mtlx> [--material name --color-settings file.json --python path]',
+        '  materialx import <file.mtlx> --out directory [--material name --color-settings file.json --strict --python path]',
+        '  materialx export <graph.json> --output name --out file.mtlx [--strict --python path]',
+        '  materialx migration <file.mdl|file.mi|file.iray>',
+        '  scene-resource inspect|validate <scene> [--python path --blender path]',
+        '  scene-resource convert <scene> --out <file> [--materialx look.mtlx --python path --blender path]',
+        '  bake-job inspect|run|serve|preset <job.json> [--out directory --preset preset.json --port 0]',
+        '  bake-job batch <batch.json> --out directory   bake and cache a budgeted tiled batch',
+        '    --manifest <revision.json>   attach an Ink asset revision to tagged glTF data',
+        '  hybrid-ownership inspect <scene.json> [--out file.json]   list authored channels and derived outputs',
+        '  hybrid-ownership route <scene.json> <object> <part> <channel>   resolve the authored edit destination',
+        '  hybrid-ownership plan <scene.json> <revisions.json> [--previous report.json] [--out report.json]   plan dependent rebuilds',
+        '  asset-part manifest <asset.gltf|.glb> [--out revision.json]   show stable asset IDs',
+        '  tileset import <image.png> [--tile-width N --tile-height N] [--padding-x N --padding-y N] [--offset-x N --offset-y N] --scene <scene.json> --id <tileset-id> --out <new-scene.json>   register a shared tileset image',
+        '  tileset create --width <texels> --height <texels> [--background <color>] [--tile-width N --tile-height N] [--padding-x N --padding-y N] [--offset-x N --offset-y N] --scene <scene.json> --id <tileset-id> --out <new-scene.json>   register a blank tileset',
+        '  tileset dependencies --scene <scene.json> [--id <tileset-id>]   list face, clip, and prefab dependencies',
+        '  tileset link <image.png> --scene <scene.json> --id <tileset-id> [--refresh manual|on-load] [--expect sha256] [--accept-external] [--out <new-scene.json>]   link a source PNG and preview incoming paint',
+        '  tileset reload --scene <scene.json> --id <tileset-id> [--expect sha256] [--accept-external] [--out <new-scene.json>]   preview or accept a changed linked image',
+        '  tileset clone --scene <scene.json> --id <tileset-id> --new-id <tileset-id> [--out <new-scene.json>]   clone a tileset revision',
+        '  tileset replace <image.png> --scene <scene.json> --id <tileset-id> [--out <new-scene.json>]   replace the image behind a stable tileset ID',
+        '  tileset combine --scene <scene.json> --ids <id,id,...> --new-id <tileset-id> [--axis x|y] [--out <new-scene.json>]   combine sheets into a new atlas',
+        '  tileset deduplicate --scene <scene.json> --id <duplicate-id> --keep-id <retained-id> [--out <new-scene.json>]   consolidate identical tilesets and redirect their references',
+        '  tileset remove --scene <scene.json> --id <tileset-id> [--out <new-scene.json>]   remove an unreferenced tileset',
+        '  tileset stamp --scene <scene.json> --object <mesh-id> --face <face-id> (--selection <selection.json> | --id <tileset-id> --x N --y N --width N --height N) [--plane U,V [--snap-grid] | --origin X,Y,Z --right X,Y,Z --up X,Y,Z] [--part ID] [--material ID] [--texels-per-unit N] [--brush-scale N] [--paint-rotate 0|90|180|270] [--paint-flip-x] [--paint-flip-y] [--out <new-scene.json>]   stamp one painted tile as a new editable mesh face',
+        '  tileset grow --scene <scene.json> --object <mesh-id> --edge <edge-id> --face <new-id> (--selection <pick.json> | --id <tileset-id> --x N --y N --width N --height N) [--angle degrees] [--sizing proportional|brush | --depth N] [--part ID] [--material ID] [--out <new-scene.json>]   extend a painted quad from a retained boundary edge',
+        '  tileset face <request.json> --scene <scene.json> [--vertices-file <selection.json>] [--selection <pick.json>] [--out <new-scene.json>]   form a painted triangle or quad from existing vertices',
+        '  tileset block <request.json> --scene <scene.json> [--selection <pick.json>] [--out <new-scene.json>]   add or subtract a tiled volume from the grid or a face',
+        '  tileset primitive <request.json> --scene <scene.json> [--selection <pick.json>] [--out <new-scene.json>]   stamp or revise a painted box, wedge, cylinder, cone, or sphere',
+        '  tileset collection create <request.json> --scene <scene.json> [--out <collection.json>]   save weighted tile variants',
+        '  tileset collection inspect <collection.json> --scene <scene.json>   validate picks and show relative probabilities',
+        '  tileset collection sample <collection.json> --scene <scene.json> --seed N --key <key> [--out <pick.json>]   select a reproducible tile variant',
+        '  tileset collection play <collection.json> --scene <scene.json> [--step N] [--seed N] [--out <pick.json>]   resolve one step of an authored sequence',
+        '  tileset select <query.json> --scene <scene.json> [--from <selection.json>] [--view <view.json> | --visibility <capture.json>] [--out <report.json> | --topology-out <selection.json>]   query independent tile, edge, vertex, or instance domains',
+        '  tileset select-atlas <pick.json> --scene <scene.json> --object <mesh-id> [--part <part-id>] [--mode match|inside|touch] [--out <selection.json>]   select faces by pigment UV coverage of a tileset rectangle',
+        '  tileset eyedrop --scene <scene.json> --object <mesh-id> --face <face-id> [--part ID] [--brush-size] [--out <pick.json>]   recover a reusable painted face pick for stamp --selection',
+        '  tileset reskin --scene <scene.json> --object <mesh-id> --face <face-id> --mode crop|tileset|relative (--selection <pick.json> | --id <tileset-id>) [--part ID] [--column N --row N] [--out <new-scene.json>]   change the paint on an existing mesh face',
+        '  tileset object-points <request.json> --scene <scene.json> [--out <new-scene.json>]   inspect or edit named mesh and prefab points',
+        '  tileset stamp-prefab <request.json> --scene <scene.json> [--out <new-scene.json>]   stamp linked prefab placements on the construction plane',
+        '  tileset promote-prefab <request.json> --scene <scene.json> [--selection faces.json] [--out new-scene.json]   promote selected tile faces into a linked visual prefab',
+        '  tileset coverage-review <review.json> --scene <scene.json> --out <directory>   inspect opaque, cutout, and blended coverage across native camera samples',
+        '  tileset decal <decal.json> --scene <scene.json> [--image art.png] [--view view.json --preview dir] [--expect receipt.json] [--out <new-scene.json>]   place a decal on a named mesh face and review depth conflicts',
+        '  tileset wrap <request.json> --scene <scene.json> [--expect receipt.json] [--out <new-scene.json>]   clamp, repeat, or mirror an atlas crop on one face',
+        '  tileset material inspect --scene <scene.json> --id <tileset-id>   show saved material settings and active faces',
+        '  tileset material export --scene <scene.json> --id <tileset-id> --out <preset.json>   save a reusable tileset material preset',
+        '  tileset material set <settings.json> --scene <scene.json> --id <tileset-id> [--expect receipt.json] [--out <new-scene.json>]   preview or apply settings to a shared tileset',
+        '  tileset palette inspect --scene <scene.json> --id <tileset-id>   show named swatches, usage, and exact duplicates',
+        '  tileset palette export --scene <scene.json> --id <tileset-id> --out <palette.json|gpl|pal|hex>   export ordered colors and supported names',
+        '  tileset palette import <palette.json|gpl|pal|hex> --scene <scene.json> --id <tileset-id> [--expect receipt.json] [--out <new-scene.json>]   reuse a named palette on a tileset',
+        '  tileset palette edit <request.json> --scene <scene.json> --id <tileset-id> [--expect receipt.json] [--out <new-scene.json>]   reorder swatches or consolidate reviewed duplicates',
+        '  tileset paint open <request.json> --scene <scene.json> [--selection <pick.json>] --out directory   open a crop or sheet in the native pixel editor with optional reference overlays',
+        '  tileset paint write <binding.json> <edited.json> --scene <scene.json> [--out <new-scene.json>]   preview or write edited pixels back to their registered tileset',
+        '  tileset paint face <request.json> --scene <scene.json> [--selection mask.json] [--preview directory] [--expect receipt.json] [--out <new-scene.json>]   paint, sample, or transform atlas pixels on a visible face',
+        '  tileset gutters <request.json> --scene <scene.json> [--out <new-scene.json>]   copy exterior gutter pixels for tile rectangles or UV islands without moving UVs',
+        '  tileset bleed-review <request.json> --scene <scene.json> --out directory   compare an inset and painted gutters over matched native camera samples',
+        '  tileset assign <request.json> --scene <scene.json> [--preview dir] [--view view.json] [--out <new-scene.json>]   fit selected UVs to a tile or sheet, or preserve texel scale with an optional clamp',
+        '  tileset stroke <stroke.json> --scene <scene.json> [--collection <collection.json>] [--out <new-scene.json>]   draw or erase an interval-sampled run of painted faces',
+        '  tileset rectangle <request.json> --scene <scene.json> [--collection <collection.json>] [--out <new-scene.json>]   fill or erase an inclusive rectangle of construction grid cells',
+        '  tileset brush-run <request.json> --scene <scene.json> [--brush-file <brush.json>] [--out <new-scene.json>]   stamp a saved multi-tile brush with edge or anchor alignment and overlap control',
+        '  tileset place --scene <scene.json> --object <mesh-id> --face <face-id> (--selection <selection.json> | --id <tileset-id> --x N --y N --width N --height N) [--plane U,V [--snap-grid] | --origin X,Y,Z --right X,Y,Z --up X,Y,Z] [--part ID] [--material ID] [--texels-per-unit N] [--brush-scale N] [--paint-rotate 0|90|180|270] [--paint-flip-x] [--paint-flip-y] [--out <new-scene.json>]   place one painted tile as an editable mesh face',
+        '  tileset extract --scene <scene.json> (--selection <selection.json> | --id <tileset-id> --x N --y N --width N --height N) --new-id <tileset-id> --out <new-scene.json>   register an exact crop as a new tileset',
+        '  tileset repack <atlas.png> --tile-width N --tile-height N --margin-left N --margin-top N --margin-right N --margin-bottom N --gutter-x N --gutter-y N --out <compact.png> [--report <layout.json>]   remove atlas margins and gutters',
+        '  tileset resize --scene <scene.json> --id <tileset-id> --width N --height N [--anchor <anchor>] [--tile-width N --tile-height N] [--out <revised.json>]   change canvas size and preview face references',
+        '  tileset resample --scene <scene.json> --id <tileset-id> --width N --height N [--tile-width N --tile-height N] [--out <revised.json>]   resample image pixels and preview face references',
+        '  tileset swap --scene <scene.json> --id <tileset-id> --a X,Y,W,H --b X,Y,W,H [--out <revised.json>]   swap atlas texels and remap their face UVs together',
+        '  tileset grid --scene <scene.json> [--id <tileset-id>] [--tile-width N --tile-height N | --clear] [--out <new-scene.json>] [--padding-x N --padding-y N] [--offset-x N --offset-y N]   inspect or edit shared or per-sheet tile grids',
+        '  tileset world-scale --scene <scene.json> [--texels-per-unit N | --clear] [--out <new-scene.json>]   inspect or set tileset texels per world unit',
+        '  tileset pick --scene <scene.json> --id <tileset-id> [--x N --y N --width N --height N] [--out file.html|file.json]   pick an exact texel rectangle',
+        '  tileset pick --scene <scene.json> --id <tileset-id> (--brush | --tile-width N --tile-height N) --x N --y N --width N --height N [--padding-x N --padding-y N] [--offset-x N --offset-y N] [--brush-scale N] [--paint-rotate 0|90|180|270] [--paint-flip-x] [--paint-flip-y] [--out brush.json]   pick a tile brush',
+        '  tileset brush-size <brush.json> --scene <scene.json> [--brush-scale N --out <new-brush.json>]   measure a tile brush in world units or save a new scale',
+        '  tileset brush-uv <brush.json> --scene <scene.json> [--inset-top N] [--inset-bottom N] [--inset-left N] [--inset-right N] [--column N --row N] [--object ID --face ID] [--out file.json]   inspect or inset brush sampling and edit a retained face',
+        '  tileset brush-preview <brush.json> --scene <scene.json> --out <preview.png>   render a tile brush on its native grid',
+        '  asset-part preview <scene.json> <instance> <asset.gltf|.glb> [--expect N] [--out report.json]   check a replacement',
+        '  asset-part replace <scene.json> <instance> <asset.gltf|.glb> [--expect N] --out <next-scene.json>   save one part revision',
         '                              [--res 0.08 --texture-size 1024 --triangles 16000 --duration 4 --fps 30]',
         '  scan-mesh <depth.png|depth.json> --image aligned.png --out prop.glb   recover an opaque mesh with residual splats',
+        '  scan-fuse <manifest.json> --out prop.glb   fuse registered views and export an editable proxy and evidence',
         '             [--diffuse map.png --normal map.png --roughness value|map.png --capture-layer]  export relightable scan maps',
-        '  render <scan.glb> [--scan-appearance 0..1 --scan-daylight off]  control captured color and daylight',
+        '  render <scan.glb> [--scan-paint fit.json --scan-appearance 0..1 --scan-daylight off]  paint and relight registered scans',
         '  depth <map.png|map.json> [--image aligned.png --out-dir folder]  import a depth map as splats, a mesh and an SDF',
         '                              [--size 6 --cells 64 --res 0.09 --hues 6 --shades 4 --up z --spin 0.5 --thick 0.1]; a mesh file also works wherever an id does',
         '  validate <scene|look-file> [--renderer headless|webgl]   check scene content and look bindings',
@@ -1397,30 +1724,60 @@ const CMD = {
         '  paint layers|tune|clear <id> [--layer name]  list, adjust or clear corrections',
         '  paint cause <id> <recipe.json> [--events <run.json>] [--replace]   bake geometry or committed events into paint layers',
         '    layer controls: --angle degrees --feather degrees --opacity fraction --region JSON|file|off',
-        '  pixel-art trace <scene> --subject object-id --out directory   save a native underdrawing from a scene',
+        '  pixel-art capture <scene> --out view.json [--view-id id] [--w n --h n --t seconds] [--at x,y]   save the camera and native source passes',
+        '  pixel-art trace <scene> --subject object-id --out directory   save a native underdrawing and its source view',
+        '  pixel-art directions open <atlas> --out document.json   open directional tiles as editable frames',
+        '  pixel-art directions review <document.json> [--anchor id] [--out report.json] [--review review.html]   compare adjacent views',
+        '  pixel-art directions export <document.json> --out atlas.json [--base registered-atlas.json]   export approved views',
+        '  pixel-art directions uv-clips <atlas> --settings bindings.json --out clips.json   bind approved atlas views as mesh UV clips',
+        '  pixel-art export <document.json|layers.json> --preset preset.json --out directory   run a saved asset export preset',
+        '  pixel-art slices inspect <document.json> [--frame id] [--out report.json]   inspect slice keys and registration',
+        '  pixel-art slices export <document.json> --slice id [--frame id] --out slice.png [--metadata registration.json]   export a native slice',
+        '  pixel-art tilemap inspect <document.json> [--at x,y] [--out report.json]   inspect cell references',
+        '  pixel-art tilemap draw <document.json> --out map.png [--t seconds]   render the native tilemap',
+        '  pixel-art tilemap neighbors <document.json> --at x,y [--t seconds] [--out report.json] [--image preview.png]   review actual neighbors and seams',
         '  pixel-art palette export <document.json> --out palette.json',
         '  pixel-art palette extract <image.png|document.json> --out palette.json [--size 32] [--alpha visible|opaque|all]',
         '  pixel-art palette import <document.json> <palette.json> --out revised.json',
         '    edit operations: palette swatch, palette remap-indices, or raster replace-swatch in a saved selection',
         '  pixel-art import <image.png> --out document.json   open indexed or RGBA PNG as editable pixels',
+        '  pixel-art import <sheet.json> [--sheet sheet.png] --out document.json   restore Aseprite frames, tags and slices',
+        '  pixel-art import <sprite.aseprite> --out document.json   import binary layers and print compatibility report',
+        '  pixel-art aseprite-tiles <document.json> --layer id --frame id --out tiles.json   extract an editable tilemap',
         '  pixel-art upgrade <design.json> --out <document.json>   open a legacy drawing as editable cels',
         '  pixel-art validate <design.json>           validate the versioned document and each frame',
+        '  pixel-art timeline <design.json>           list frame timing and layer-by-frame cels',
         '  pixel-art targets <design.json> --destination id --scene <bound scene>   list stable scene targets',
-        '  pixel-art preview <design.json> <edit.json> [--scene <bound scene>]   report a proposed edit and its conflicts',
-        '  pixel-art canvas <design.json> --out canvas.html [--frame id] [--scene scene.json] [--destination ids] [--at x,y]   inspect the cursor and optional pinned scene pixel',
+        '    --query splats.json [--source-view view.json] [--limit N]   pick splats by footprint, contribution, part, material or rest bounds',
+        '  pixel-art preview <design.json> <edit.json> [--scene <bound scene>] [--limit n] [--splat-diagnostics] [--exact [--shot-hit-frame n] [--out report.json]]   dry run a proposed edit',
+        '  pixel-art paint export <design.json> --destination id --scene scene.json --out directory [--frame id]   export chart paint and binding data',
+        '  pixel-art paint preview <design.json> <binding.json> <edited.png> --scene scene.json [--out report.json] [--review review.html] [--limit N]   review the source diff',
+        '  pixel-art paint apply <design.json> <binding.json> <edited.png> --scene scene.json --approval digest --out scene.json   commit the approved diff',
+        '  pixel-art splat-diagnostics <scene> [--before fit.json] [--splat-fit fit.json] [--rect x,y,w,h] [--at x,y] [--out report.json]',
+        '  pixel-art canvas <design.json> --out canvas.html [--frame id] [--scene scene.json | --source-view view.json] [--binding id] [--destination ids] [--at x,y]   inspect the cursor and optional pinned scene pixel',
         '  pixel-art sample <design.json> --at x,y [--mode composite|layer|source]   sample art or a bound material channel',
-        '  pixel-art select <design.json> <query.json> [--frame id] [--layer id|--cel id] [--scene path]   resolve a native selection',
+        '  pixel-art select <design.json> <query.json> [--frame id] [--layer id|--cel id] [--scene path|--source-view view.json] [--target-revision sha256]   resolve and verify native selections',
         '  pixel-art copy <design.json> --selection id [--frame id] --layer id|--cel id   print a pixel clipboard',
         '  pixel-art brush <design.json> --selection id|--rect x,y,w,h --out brush.json   capture a portable indexed brush',
         '    dynamics options: --stabilization ms --pressure light,full --velocity pxPerSecond,slow,fast',
         '  pixel-art snap <design.json> --at x,y [--frame id] [--radius pixels]   resolve document guides',
-        '  pixel-art lint <design.json> [--frame id] [--layer id|--cel id] [--kind issue] [--finding id] [--out report.json]   locate craft findings',
+        '  pixel-art motion <design.json> [--plan plan.json] [--layer id] [--out report.json] [--review review.html]   check native animation samples',
+        '  pixel-art motion <scene> --views plan.json [--subject object] [--w n --h n] [--out report.json] [--review review.html]   check authored views',
+        '  pixel-art feature-rebind <document.json> <plan.json> [--scene source --replacement scene] [--graph hierarchy.json --decals paint.json] --out bundle.json [--report review.json]',
+        '  pixel-art track <document.json> --selection id --binding id --views plan.json [--out report.json] [--review review.html]   track a bound selection',
+        '  pixel-art correct <document.json> <plan.json> [--out report.json] [--review review.html] [--apply artifact.json] [--patch edit.json] [--approval digest]   apply approved edits to cels, rest charts, or shot keys',
+        '  pixel-art reprobe <document.json> --binding id --before view.json [--after view.json] --selection id|--rect x,y,w,h [--out report.json] [--invalidate checked.json]   check edited source bindings',
+        '  pixel-art multiview <document.json> <plan.json> [--out report.json] [--patch edit.json] [--review review.html]   combine approved view marks on a bound surface',
+        '  pixel-art paint-lighting <scene> [--subject object [--part name]] [--steps N] [--ranges .75,1,1.5] [--out directory]   compare paint, finish and lighting',
+        '  pixel-art rules <design.json> [--frame id] [--layer id] [--art-shot id] [--out report.json]   inspect asset art rules and scene settings',
+        '  pixel-art lint <design.json> [--frame id] [--art-shot id] [--layer id|--cel id] [--kind issue] [--finding id] [--out report.json]   locate craft findings',
         '  pixel-art draw <design.json> [--frame id] [--layer id] [--color-mode auto|indexed|rgba]   export editable paint',
-        '  pixel-art inspect <design.json> --at x,y [--frame id] [--scene scene.json] [--destination ids] [--references] [--out report.json]   show pixel contributors',
+        '  pixel-art inspect <design.json> --at x,y [--frame id] [--scene scene.json | --source-view view.json] [--binding id] [--destination ids] [--references] [--out report.json]   show pixel contributors',
         '  pixel-art edit <design.json> [--frame id]   work on a native indexed frame',
         '  pixel-art edit <design.json> <edit.json> --out result.json   write an edit and print its receipt',
         '  pixel-art stack export <document.json> --out deck.json   open in the layer Workshop',
         '  pixel-art stack import <deck.json> --out document.json',
+        '    art-rules destination: set or remove versioned art rule profiles and scopes',
         '    protection destination: set or remove named pixel locks across frames',
         '    layers destination: add, update, reorder, set-cel, remove, merge-down, flatten-group, and flatten',
         '    raster cleanup tool: stair, fragment, outline, and cluster within a selection',
@@ -1429,11 +1786,30 @@ const CMD = {
         '  pixel-art replay <design.json> <receipt.json> --out result.json   verify and reproduce an edit with the same options',
         '            --scene <bound scene> for native edits; --shot-hit-frame <index> to sample skipped shot hits',
         '  pixel-art session init <directory> <design.json> [--scene scene.json]   start a persistent edit session',
-        '  pixel-art session <status|begin|apply|preview|commit|cancel|undo|redo|inspect|sample|select|snap|brush|copy|targets|export> <directory>',
+        '  pixel-art texels init <directory> <source.json>   open a persistent object texel edit session',
+        '  pixel-art texels run <directory> <command.json> [--out file]   select, protect, brush, preview, undo or redo object texels',
+        '  pixel-art texels watch <directory> <views.json> [--out directory]   track a cluster across native views',
+        '  pixel-art texels status <directory> [--out file]   inspect the saved object texel edits',
+        '  pixel-art schema [--out schema.json]   publish command schemas, examples, destination inputs and evidence',
+        '  pixel-art session run <directory> <command.json> [--scene scene.json | --source-view view.json] [--out result.json]   run SDK commands, batches, recipes and review exports',
+        '  pixel-art session <apply|draw|mask|recolor|transform> <directory> <patch.json>   stage or apply a guarded edit',
+        '  pixel-art session <status|begin|preview|commit|cancel|undo|redo|validate|inspect|sample|select|snap|brush|copy|timeline|targets> <directory>',
+        '  pixel-art session export <directory> [--artifact document|scene|layer-deck|stamp|png|shot-corrections|splat-fit|scan-paint] --out file',
+        '  pixel-art session export <directory> --artifact preset --preset preset.json --out directory',
         '  lint <id ...> [--map]              pixel-art lint: orphans, doubles, jaggies, banding, pillow shading, noise, colours',
         '  review <id> [--ref pic --px 2]     a sheet of fixed shots (four sides, top, low, far, near, close), beside the last one',
+        '  tasks plan <plan.json>   validate native artifact tasks and show dependency order',
+        '  tasks run <plan.json> --out directory [--resume --budget limits.json --progress]   execute and cache native artifact tasks',
+        '  tasks serve <plan.json> --out directory [--port N --host IP --budget limits.json --tls-cert CERT --tls-key KEY]   host an approved task recipe',
+        '  tasks manifest <worker-url>   show the registered recipe, declared assets and limits',
+        '  tasks submit <worker-url> <plan.json> [--budget limits.json --wait]   queue a task job',
+        '  tasks status|cancel <worker-url> <job-id>   inspect progress and receipts or cancel a job',
+        '  tasks fetch <worker-url> <job-id> <task-id> <artifact-id> --out path   download and verify an artifact',
         '  sweep <scene> <plan.json> --out directory   render still and clip contact sheets across settings and seeds',
-        '  sweep pin <report-or-directory> <run-id-or-tile> --out pin.json   save one exact case',
+        '  sweep pin <report-or-directory> <run-id|sample-id|tile> --out pin.json   save one exact case',
+        '  sweep compare <report> <left> <right> --out directory   export matched view differences',
+        '  sweep rank <report> --out ranking.json   order candidates by approval results',
+        '  sweep apply <pin.json> --out controls.json [--scene]   write selected scene controls',
         '  sweep replay <pin.json> --out directory   render the saved case',
         '  sweep nearby <pin.json> <offsets.json> --out directory   vary numeric settings around the saved case',
         '  variants <id> --seeds 3,7,12 [--group silhouette|openness|wear --motion]  render a ranked seed contact sheet',
@@ -1448,14 +1824,38 @@ const CMD = {
         ...require('./effect-clip-command.js').usage.map(command=>'  '+command.replace('ink-studio ','')),
         '    compare native frames around midnight, weather beats, or cuts [--scale N --fail-on-flags]',
         '  pose-review <id> [--directions 8 --w 96 --h 96]  review named poses at sprite resolution',
+        '  character-rig templates   list reusable character components',
+        '  character-rig assemble <plan.json> [--out rig.json]   place and join character components',
+        '  character-rig inspect <rig.json> [--pose pose.json --out report.json]   inspect joints and constraints',
+        '  character-rig solve <rig.json> <targets.json> [--out pose.json --require-solved]   solve whole-body IK',
+        '  character-rig bind <rig.json> <bind-plan.json> --out binding.json   bind meshes, splats and proxies to one rig',
+        '  character-rig preview <rig.json> <binding.json> <pose.json> [--view view.json] --out directory   render and capture a bound pose',
+        '  character-motion catalog <rig.json> <motion.json> [--out index.json]   list clips, controls and resolved contact windows',
+        '  character-motion sample <rig.json> <motion.json> <clip> [--at seconds --out pose.json --free --require-solved]   mix clips and solve contacts',
+        '  character-motion edit <rig.json> <motion.json> <edits.json> --out motion.json   edit keys, saved rig controls or layer erasers',
+        '  character-motion retarget <rig.json> <motion.json> <clip> <target-rig.json> <plan.json> --out motion.json [--report report.json --require-solved]   bake editable controls with transferred contacts',
+        '  skinned-crowd bake <plan.json> --out take.json [--require-contacts]   bake skinned agents, tissue, terrain contact and ragdoll poses',
+        '  skinned-crowd sample <plan.json> <take.json> [--frame N --out frame.json]   export the visible posed surfaces and diagnostics',
+        '  skinned-crowd preview <plan.json> <take.json> --out frame.png [--frame N]   render a saved headless crowd frame',
+        '  channels discover <plan.json> [--out index.json]   discover animation, audio and simulation channels',
+        '  channels filter <plan.json> <stage> [--out trace.json]   filter a named channel',
+        '  channels blend <plan.json> <stage> [--out trace.json]   combine aligned channels',
+        '  channels resample <plan.json> <stage> [--out trace.json]   change a channel clock',
+        '  channels route <plan.json> [--out controls.json]   publish named frame controls',
+        '  channels run <plan.json> [--out report.json]   publish comparable traces, routes and source clocks',
         '  motion-review <id> [--finding kind-or-id] [--out report.json]  inspect motion findings and focused playback ranges',
         '  clip-sequence <id> [--handoff 0] [--out report.json]  inspect clip instances, retimed cues, and handoffs',
         '  animation-graph <graph.json> [--at seconds] [--inputs file.json] [--out report.json]  inspect poses and event responses',
         '  data-inputs <scene or catalog> [dataset] [--sample JSON --t seconds --rows --out report.json]  inspect typed source data',
         '  randomness <recipe.json> [--samples 16 --out report.json]  inspect named authoring streams and distributions',
         '  math-fields <field.json> [--point x,y,z --time n --integrate seconds --out report.json]  inspect procedural math fields',
+        '  flow-map new [--size width,height] [--bounds minU,minV,maxU,maxV] [--out map.json]  create an empty flow map',
+        '  flow-map paint <map.json> <stroke.json> [--out painted.json]  paint velocity into a map',
+        '  flow-map inspect <map.json> --at u,v [--out report.json]  read the sampled velocity and native cell',
+        '  flow-map editor [map.json] --out editor.html  open an offline brush editor and solver previews',
         '  splat-footprints <shape|profile.json> [--rotation n --stretch x,y --softness n --point x,y --preview file.png --out report.json]  inspect native splat silhouettes',
         '  render-grid <hex|triangle|diamond|settings.json> [--size 8 --point x,y --bounds x,y,w,h --out report.json]  inspect tessellating cells',
+        '  pixel-lighting <scene.json> --out frame.png [--frame lighting.json]  render an indexed 2D lighting scene',
         '  render-graph <graph.json> [--w 900 --h 620 --out report.json]  inspect effect resolution and memory/work budgets',
         '  music audition <recipe.json> --out directory   compare audiovisual phrase variations',
         '  music arrange <arrangement.json> [--out plan.json]   compile motifs and roles into a score',
@@ -1611,19 +2011,43 @@ const CMD = {
         ...require('./patch-cli.js').usage.split('\n').map(line => '  ' + line.replace(/^ink-studio /, '')),
         '  graph nodes [--json]   list registered graph operations and their ports',
         '  graph describe <op> [--json | --example]   show schema, units, limits and a runnable example',
+        '  graph material <project-or-material.json> [--id ID] [--base settings.json] [--output-usages maps.json] [--metadata metadata.json] [--out material.json]   open or save an editable material graph',
+        '  graph material-info <material.json> [--audience workspace|publication]   show authored metadata and thumbnail information',
+        '  graph material-presets <material.json> [--instance ID]   inspect named presets and instance changes',
+        '  graph material-presets <material.json> <request-or-package.json> [--out material.json]   edit, apply or import presets',
+        '  graph material-presets <material.json> --export presets.json [--presets ID,ID]   export a portable preset package',
+        '  graph material-parameters <material.json> [--instance ID] [--inputs values.json]   inspect exposed parameters',
+        '  graph material-parameters <material.json> <request.json> [--out material.json]   batch expose, set or reset parameters',
+        '  graph material-bitmap <material.json> <id|request.json> [--out material.json]   inspect or edit a bitmap resource',
+        '  graph material-vector <material.json> <id|request.json> [--out material.json]   inspect or edit an SVG resource',
+        '  graph material-font <material.json> <id|request.json> [--out material.json]   inspect or edit TrueType resources',
+        '  graph texture-info <texture> [--page N | --channels R,G,B,A]   reopen and validate a material texture or layered PSD',
+        '  graph material-visibility <material.json> [--inputs values.json] [--instance ID] [--scope GROUP/PATH]   show inspector visibility and expression diagnostics',
+        '  graph material-library [registry.json] [--audience library|workspace|publication] [--query TEXT] [--tag TAG] [--offset N] [--limit N] [--out directory]',
+        '  graph subgraph <material.json> <request.json> [--out material.json]   inspect or edit reusable material instances',
+        '  graph publish-subgraph <material.json> --out group.json [--revision N]   publish a reusable definition',
+        '    graph execution commands accept --instance ID for material graph files',
+        '    use --base-context context.json to supply material inheritance providers',
         '  graph validate|plan <project.json> [--inputs values.json]   validate and describe a headless graph',
         '    graph plan --memory   estimate peak raster buffers before execution',
         '  graph dependencies <project.json> [--json]   list direct and nested group files and pins',
         '  graph impact <group.json> [--root folder] [--json]   find consumers of a shared group',
         '  graph snapshot <project.json> [--inputs values.json] [--seed N] [--at T]   capture graph bindings and asset hashes',
         '  graph diff <before.json> <after.json> [--json]   explain node, port and named output changes',
-        '  graph inspect <project.json> [--output NAME | --node PATH --port NAME] [--out directory]',
+        '  graph lighting-room <project.json> <plan.json> --out directory   review a material under HDRI and reusable camera rigs',
+        '  graph displacement-preview <project.json> <plan.json> --out directory   compare flat, parallax and tessellated graph height',
+        '  graph material-preview <project.json> <plan.json> --out directory   link a native material carrier to its UV maps',
+        '  graph validate-material <project.json> [--output NAME | --node PATH --port NAME] [--channel NAME] [--profile profile.json] [--out directory]',
+        '  graph inspect <project.json> [--output NAME | --node PATH --port NAME | --map ID [--component r|g|b|a]] [--out directory]',
+        '  graph geometry <project.json> [--inputs values.json --at seconds --seed N --capture NODE[:PORT],... --out directory]   inspect typed geometry and node work',
+        '  graph evaluate <project.json> [--inputs values.json --at seconds --seed N --capture NODE[:PORT],... --out directory]   evaluate in software and record texture and port work',
         '  graph run <project.json> [--inputs values.json --at seconds --seed N --out directory]',
         '    run, inspect, batch, clip, session: --workers N   schedule eligible branches on 1–8 workers',
         '    run, inspect, batch, clip: --cache DIR [--cache-bytes N --cache-entries N]   reuse graph artifacts on disk',
         '  graph clip <project.json> --output NAME --from FRAME --to FRAME --out directory',
         '    [--fps N|N/D --warmup FRAMES --cuts FRAME,FRAME --format frames|apng|both|sample --clock file.json --render-options file.json]',
         '    --format sample [--capture-options file.json]   retain a reusable visual span with aligned planes',
+        '    --controls routes.json [--controls-input NAME]   replay named controls at the exact frame rate',
         '  graph batch <project.json> <cases-or-sweep.json> [--out directory]   run named cases or a Cartesian sweep',
         '    --resume --out directory   keep verified cases and retry failures',
         '    --progress ndjson   stream case and batch records',
@@ -1648,10 +2072,18 @@ const CMD = {
         '  take approve-video <plan.json> --out directory   check decoded video for palette, accent and flicker damage',
         '  take review-flashes <plan.json> --out directory   trace composited and decoded flashes and verify a reduced-flicker preview',
         '  take check-sync <recipe.json> [--out report.json] [--fail-on-flags]   compare visible contact and rendered attack',
+        '  scene-pose capture <scene.json> <edits-or-scene.json> --at seconds --out poses.json   capture only changed timeline properties',
+        '    [--sequence poses.json --id name --duration seconds --hold seconds --blend ease]',
+        '  scene-pose apply <scene.json> <poses.json> --out scene.json   overlay sparse pose ranges onto the timeline',
+        '  scene-record capture <scene.json> <plan.json> [--input changes.ndjson] --out take.json   capture timed scene manipulation',
+        '  scene-record apply <scene.json> <take.json> --out scene.json   overdub a take or punch selected timeline channels',
         '  timeline <scene> [--at seconds] [--from seconds --to seconds] [--out report.json]  sample tracks and export cues',
         '  authored-contacts <id> [--at seconds] [--out report.json]  inspect contact ranges and socket transfer timing',
         '  motion-fx <id> [--at seconds] [--out report.json]  inspect keyed FX layers and sampled effect output',
         '  cloth-review <id> [--pose seconds] [--through seconds] [--bake take.json]  preview a cloth pose and optionally bake it',
+        '  wardrobe bake <plan.json> --out take.json [--cache directory]   sew and simulate garment layers for deterministic replay',
+        '  wardrobe sample <plan.json> <take.json> [--frame N --out frame.json]   export panels, groom paths and articulated feather meshes',
+        '  wardrobe preview <plan.json> <take.json> --out frame.png [--frame N --view view.json]   render a saved wardrobe frame',
         '  animation-timeline <id> [--state context.json] [--stage block|spline|polish] [--at seconds] [--part name]',
         '    [--loop start,end|off] [--finding kind-or-id|off] [--direction index] [--fix accept|mute|enable|remove]',
         '    [--preview directory] [--frames count --w width --h height] [--before] [--out report.json]',
@@ -1665,6 +2097,9 @@ const CMD = {
         '  strand-pixel <id> --at x,y [--t seconds] [--previous seconds]   inspect visible strand hits on the native art grid',
         '  strand-review <id> --w 160 --h 96 [--curve-quality file.json] [--from 0 --to 3 --camera-orbit 20] [--out directory]',
         '  export-deep <id> [--t 0,1,2] [--layers 16] [--reflection id] --out file.exr|directory   export native deep OpenEXR',
+        '  deep-shot inspect <plate.exr> [--pixel x,y --out receipt.json]   inspect native deep samples',
+        '  deep-shot run <plan.json> --out directory   align, edit and composite a deep shot sequence',
+        '  deep-shot operators   list native deep effect operators and their parameters',
         '  export-layers <id> [--t 0,1,2 | --from 0 --to 2 --n 3] [--part-motion on] [--compositing file.json] [--out directory]   export RGBA and compositing layers',
         '  export-scene <scene|world|take> --out directory [--formats still,loop,replay,embed]',
         '    --audio soundtrack.json [--mux CODEC --adapters host.cjs]   export aligned WAV stems and optional video',
@@ -1673,6 +2108,9 @@ const CMD = {
         '    --w width --h height --still-scale 2 --t seconds --from 0 --to 2 --fps 12 --embed-config file.json',
         '  scene-replay <recording.json> --out output.png [--at seconds]   save a frame from a replay',
         '  scene-replay <recording.json> --embed --out embed.html [--embed-config file.json]   package a replay for the web',
+        '  scene-stage resolve <stage.json> --out bundle.json [--root directory]   compose layers into a native project',
+        '  scene-stage explain <stage.json> [--at /path --out report.json]   trace active layers and resolved values',
+        '    Stage inputs accept --stage-selection <name>, --stage-variants <id=choice,...> and --stage-payloads <id=on|off,...>',
         '  project pack <scene|take|experiment|story-pack|story-run.json> --out <bundle.json> [--root directory --revision N]',
         '    [--asset-pack file --paint file --attachments file]',
         '  project inspect <bundle.json>   show the bundle version, entry path and retained files',
@@ -1727,10 +2165,10 @@ const CMD = {
         'lightning options: --lightning on|off|file.json',
         'exposure options: --scene-exposure on|off|file.json',
         'aerial options: --aerial-perspective on|off --aerial-start units --aerial-density per-unit --aerial-contrast 0..1',
-        'view options: --surface off (no finish layers) --facing-colors off --directional-colors off --water off --reflections off --reflection-probes off --transmission off --surface-detail-kits off --atmosphere off --edges off (no edge sprites) --yaw --pitch --zoom 2 --target x,y,z --w 900 --h 620 --px 2 (screen pixels per art pixel) --px1 (native art pixels) --tone stipple|off --raw (no palette) --colored (smooth body-colored contours) --fine (inked detail: colours looked up per pixel) --bounce (bounce light baked in) --focus x,y,z[,near,far,coarse] (uneven detail) --follow [stretch,broad] (dabs along the form) --adaptive-sampling on|off|file.json --clean (remove lone pixels) --camera-shot id --ortho [on|off] (override authored projection) --cols 4 --out file.png --seed n',
+        'view options: --directional-uv-report report.json (render) --surface off (no finish layers) --pbr-materials file.json|off --pbr-shadows on|off --pbr-specular-sampling on|off --facing-colors off --directional-colors off --water off --reflections off --reflection-probes off --transmission off --surface-detail-kits off --atmosphere off --edges off (no edge sprites) --yaw --pitch --zoom 2 --target x,y,z --w 900 --h 620 --px 2 (screen pixels per art pixel) --px1 (native art pixels) --tone stipple|off --raw (no palette) --colored (smooth body-colored contours) --fine (inked detail: colours looked up per pixel) --bounce (bounce light baked in) --focus x,y,z[,near,far,coarse] (uneven detail) --follow [stretch,broad] (dabs along the form) --adaptive-sampling on|off|file.json --clean (remove lone pixels) --camera-shot id --ortho [on|off] (override authored projection) --cols 4 --out file.png --seed n',
         'socket emitter options: --atmosphere-emitters on|off|file.json',
         'animated splat options: --splat-fields on|off|file.json',
-        'sprite options: --sprite-atlas on|off|atlas.json --sprite-at x,y,z --sprite-scale n --sprite-atlas-mode card|impostor|scenery --sprite-reconstruction auto|geometry|sprite --impostor-blend nearest|depth-reprojected',
+        'sprite options: --sprite-atlas on|off|atlas.json --sprite-at x,y,z --sprite-scale n --sprite-atlas-mode card|impostor|scenery --sprite-reconstruction auto|geometry|sprite --impostor-blend nearest|depth-reprojected --protected-lod guard.json|off',
         '                --sprite-cels edits.json|off --sprite-playback once|loop',
         'shaped fog options: --shaped-atmosphere on|off|file.json --volume-cutouts on|off|file.json',
         'atmosphere bands: --atmosphere-depth-bands on|off|file.json',
@@ -1746,6 +2184,7 @@ const CMD = {
         '  render <id> --compatibility-report [on|off]   save WebGL compatibility beside the preview',
         '  clip <id> --compatibility-report [on|off]   save WebGL compatibility across the previewed frames',
         'effect palette options: --effect-palettes on|off|file.json',
+        'asset art rules: --art-rules design.json [--art-frame id] [--art-shot id]',
         'art options: --palette-remap off --color-curves off --lut <file.cube|file.json|off> --color-stack <file.json|off> --ink on|off|file.json --ink-shot file.json --effects off --emissive-finishes off --stable on|off|file.json --stable-detail on|off|file.json --coverage-filter on|off|file.json --surface-history on|off|file.json --protected-pixels on|off|file.json --edge-filter on|off|file.json --contact-shadows on|off|file.json --area-lights on|off|file.json --bounce-probes on|off|file.json --snap on|off --dither-space screen|world|object|view --dither-spacing n --dither-origin x,y,z --resolve native|coverage|clusters --splat-order center|surface|selective --transparency-settings file.json --splat-coverage legacy|continuous|soft --splat-footprints on|off --palette-sampling off --semantic-mipmaps off --simulation-material-layers off --relief-lod auto|geometry|normal|painted|off --render-grid hex|triangle|diamond|off --grid-size 8 --grid-angle 0 --grid-aspect 1 --grid-gap 0 --grid-origin x,y --sdf-assist on|posed|off|file.json --traced-lighting file.json|off --splat-fit file.json|off --surface-decals off --stable-transparency on|off|blend --fragment-budget N --inspection file.json|off --inspection-focus id --composite file.json|off --cutaway file.json|off --render-graph file.json|off --shutter on|off|file.json --afterimages file.json|off --reconstruction file.json|off --volume-scale 2 --volume-steps 8 --volume-jitter off|blue-noise|spatiotemporal'
     ];
     if (opt.json) {
@@ -1756,8 +2195,23 @@ const CMD = {
   hierarchy() {
     return require('./hierarchy.js')(pos,opt,lib());
   },
+  'cable-route'() {
+    return require('./cable-route.js').command(pos,opt,lib(),build);
+  },
   curve() {
     return require('./curve.js')(pos, opt, lib());
+  },
+  surface() {
+    return require('./geometry-authoring.js').surface(pos, opt, lib().KIT.procedural.rationalSurface);
+  },
+  'terrain-set'() {
+    return require('./terrain-set.js')(pos, opt, lib());
+  },
+  volume() {
+    return require('./sparse-volume.js')(pos, opt, lib());
+  },
+  attributes() {
+    return require('./geometry-authoring.js').attributes(pos, opt, lib().KIT.procedural.attributeAuthoring);
   },
   ornament() {
     return require('./ornament.js')(pos, opt, lib(), outputFile);
@@ -2226,6 +2680,54 @@ const CMD = {
     require('./asset-files.js').json(file,asset);
     console.log('Baked',asset.stats.litSites,'traced lighting sites to',file);
   },
+  'splat-redistribute'() {
+    if (pos.length!==1 || [opt.out,opt.plan,opt.report].some(value=>typeof value!=='string') ||
+        opt.base!==undefined && typeof opt.base!=='string')
+      die('Use splat-redistribute <scene> --plan operations.json --out fit.json --report review.json [--base fit.json]');
+    const file=outputFile('redistributed-fit.json'), reportFile=path.resolve(opt.report), plan=path.resolve(opt.plan);
+    const baseFile=opt.base===undefined ? undefined : path.resolve(opt.base);
+    const inputs=[path.resolve(pos[0]),plan,baseFile];
+    if (inputs.includes(file) || inputs.includes(reportFile) || file===reportFile)
+      die('Write redistribution outputs separately from each other and from the inputs');
+    const json=input=>JSON.parse(fs.readFileSync(input,'utf8'));
+    const {target,operations,review}=json(plan);
+    const {asset,report}=require('../index.js').planSplatRedistribution(buildPreview(pos[0],{retainSdf:true}),
+      {target,operations,review,...(baseFile && {base:json(baseFile)})});
+    const files=require('./asset-files.js');
+    files.json(reportFile,report);
+    if (!asset) {
+      console.error('Redistribution failed its review. See',reportFile);
+      process.exitCode=2;
+      return;
+    }
+    files.json(file,asset);
+    console.log('Wrote',report.operations.length,'reviewed splat topology operations to',file);
+  },
+  'stream-splats'() {
+    return require('./stream-splats.js').command(pos,opt,lib().KIT);
+  },
+  'splat-attributes'() {
+    return require('./splat-attributes-command.js').command(pos,opt,lib().KIT,buildPreview);
+  },
+  'splat-groups'() {
+    if (pos.length!==1 || typeof opt.out!=='string' || typeof opt.plan!=='string' ||
+        opt.base!==undefined && typeof opt.base!=='string' || opt.report!==undefined && typeof opt.report!=='string')
+      die('Use splat-groups <scene> --plan groups.json --out fit.json [--base fit.json --report report.json]');
+    const file=outputFile('splat-groups.json'), plan=path.resolve(opt.plan);
+    const reportFile=opt.report===undefined ? undefined : path.resolve(opt.report);
+    const baseFile=opt.base===undefined ? undefined : path.resolve(opt.base);
+    const protectedPaths=[path.resolve(pos[0]),plan,baseFile];
+    if (protectedPaths.includes(file) || reportFile && (protectedPaths.includes(reportFile) || reportFile===file))
+      die('Write splat group outputs separately from inputs and each other');
+    const json=input=>JSON.parse(fs.readFileSync(input,'utf8'));
+    const {target,groups}=json(plan);
+    const {asset,report}=require('../index.js').planSplatGroups(buildPreview(pos[0]),
+      {target,groups,...(baseFile && {base:json(baseFile)})});
+    const files=require('./asset-files.js');
+    files.json(file,asset);
+    if (reportFile) files.json(reportFile,report);
+    console.log('Wrote',report.groups.length,'splat groups affecting',report.changedRows,'rows to',file);
+  },
   'splat-fit'() {
     if (pos.length!==1 || typeof opt.out!=='string' || typeof opt.plan!=='string')
       die('Use splat-fit <scene> --plan approvals.json --out asset.json');
@@ -2233,16 +2735,29 @@ const CMD = {
     if (file===path.resolve(pos[0]) || file===plan) die('Write splat fit separately from its inputs');
     const {views,...settings}=JSON.parse(fs.readFileSync(plan,'utf8'));
     if (!Array.isArray(views) || !views.length) die('Splat fit needs approval views');
-    const load=image=>{
-      if (typeof image!=='string') throw new TypeError('Splat fit reference must name a PNG');
-      const input=path.resolve(path.dirname(plan),image);
+    const inputPath=name=>{
+      if (typeof name!=='string') throw new TypeError('Splat fit reference must name a file');
+      const input=path.resolve(path.dirname(plan),name);
       if (input===file) die('Write splat fit separately from its reference images');
-      return require('./png.js').raster(input);
+      return input;
+    };
+    const load=image=>require('./png.js').raster(inputPath(image));
+    const loadDepth=name=>{
+      const input=inputPath(name), count=settings.width*settings.height;
+      if (!Number.isSafeInteger(count) || count<64 || count>512**2 || fs.statSync(input).size!==count*4)
+        throw new RangeError('Splat fit depth needs a native-grid depth.f32le file');
+      const bytes=fs.readFileSync(input);
+      return Float32Array.from({length:count},(_,i)=>bytes.readFloatLE(i*4));
     };
     const asset=require('./splat-fit.js').fit(buildPreview(pos[0],{retainSdf:true}),{...settings,pose,view,
-      views:views.map(entry=>({...entry,reference:load(entry.reference),mask:entry.mask && load(entry.mask)}))});
+      views:views.map(entry=>({...entry,reference:load(entry.reference),mask:entry.mask && load(entry.mask),
+        ...(entry.depth!==undefined && {depth:loadDepth(entry.depth)}),
+        ...Object.fromEntries(['normal','pigment','pins'].filter(key=>entry[key]!==undefined).map(key=>[key,load(entry[key])]))}))});
     require('./asset-files.js').json(file,asset);
-    console.log('Fitted',asset.report.resized,'splats and omitted',asset.report.omitted,'splats. Wrote',file);
+    const {resized,omitted,reshaped,repainted,validation}=asset.report;
+    console.log('Resized',resized,'and omitted',omitted,'splats.',
+      ...(reshaped!==undefined ? ['Reshaped',reshaped,'and repainted',repainted,'splats.'] : []),'Wrote',file);
+    if (validation) console.log(validation.passed?'Passed':'Regressed on',validation.views,'held-out view(s).');
   },
   'path-ink'() {
     if (pos.length!==1 || typeof opt.out!=='string' || !/\.png$/i.test(opt.out) ||
@@ -2282,6 +2797,26 @@ const CMD = {
       ...(sequence && {fps}),frames:report});
     console.log('Wrote',n,'path ink frame(s) to',file);
   },
+  'color-management'() {
+    if (pos.length!==1 || typeof opt.out!=='string' || Object.keys(opt).some(key=>!['out','json'].includes(key)))
+      die('Use color-management <plan.json> --out directory [--json]');
+    const result=require('./color-management-review.js').writeColorReview(pos[0],{directory:outputFile('color-management'),toolkit:lib()});
+    console.log(opt.json?JSON.stringify(result,null,2):'Wrote '+result.views.length+' managed views to '+result.file);
+  },
+  async 'physical-reference'() {
+    const flags={w:'width',h:'height',samples:'samples',bounces:'bounces',batch:'batch',seed:'seed',exposure:'exposure'};
+    const names=['out','quality','denoise','resume',...Object.keys(flags)];
+    if(pos.length!==1||typeof opt.out!=='string'||Object.entries(opt).some(([key,value])=>
+      key==='json'?value!==true:!names.includes(key)||typeof value!=='string'||!value.trim()))
+      die('Use physical-reference <plan.json> --out directory [--quality draft|studio|final --samples n --bounces n --batch n --denoise off|gentle|strong --resume file]');
+    const choices=Object.fromEntries(Object.entries(flags).filter(([key])=>opt[key]!==undefined)
+      .map(([key,name])=>[name,num(key)]));
+    for(const key of ['quality','denoise','resume']) if(opt[key]!==undefined) choices[key]=opt[key];
+    const result=await require('./physical-reference.js').writePhysicalReference(pos[0],
+      {...choices,directory:outputFile('physical-reference'),toolkit:lib()});
+    if(opt.json) console.log(JSON.stringify(result));
+    else console.log('Traced',result.totalSamples,'samples per pixel. Wrote',result.file);
+  },
   'sdf-reference'() {
     if (pos.length !== 1 || typeof opt.out !== 'string' ||
         opt.t !== undefined && (typeof opt.t !== 'string' || opt.t.split(',').some(value=>!value.trim())))
@@ -2297,6 +2832,165 @@ const CMD = {
       seed:num('trace-seed',1),exposure:num('reference-exposure',1) });
     const report = api.review(buildPreview(pos[0],{ retainReferenceSdf:true }),directory,{ ...settings,pose,view });
     console.log('Traced',report.frames.length,'native reference frames. Wrote',directory);
+  },
+  'hybrid-cage'() {
+    if (pos.length !== 1 || typeof opt.plan !== 'string' || opt.out !== undefined && typeof opt.out !== 'string')
+      die('Use hybrid-cage <scene.js> --plan file.json [--out directory --w pixels --h pixels --raw]');
+    const file = path.resolve(opt.plan), directory = outputFile('hybrid-cage-review');
+    if (file === path.join(directory, 'review.json')) die('Write the cage review separately from its input plan');
+    const plan = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const report = require('./hybrid-cage-review.js').run(buildPreview(pos[0]), plan, directory,
+      { kit: lib(), width: num('w', 256), height: num('h', 144), raw: !!opt.raw });
+    console.log(report.poses.filter(pose => pose.ready).length, 'of', report.poses.length,
+      'poses passed cage review. Wrote', directory);
+  },
+  'sculpt-detail'() {
+    if (pos.length!==1 || typeof opt.plan!=='string' || opt.t===true ||
+        opt.out!==undefined && typeof opt.out!=='string' || opt.object!==undefined && typeof opt.object!=='string')
+      die('Use sculpt-detail <scene> --plan file.json [--out directory --object id --t seconds]');
+    const directory=outputFile('sculpt-detail-review'), time=num('t',0);
+    if (!Number.isFinite(time) || time<0 || time>3600) die('Sculpt detail review time must be 0–3600 seconds');
+    const file=path.resolve(opt.plan), plan=JSON.parse(fs.readFileSync(file,'utf8'));
+    const world=buildPreview(pos[0]);
+    pose(world,time);
+    const report=require('./sculpt-detail.js').run(world,plan,directory,{kit:lib(),time,objectId:opt.object,inputs:[pos[0],file]});
+    console.log(report.object,'·',report.counts.applied,'eligible chart samples ·',report.changedSamples,'updated lattice samples. Wrote',directory);
+  },
+  'sculpt-contribution'() {
+    return require('./sculpt-contribution.js')(pos, opt, file => {
+      const descriptor = dataScene(file, undefined, { refreshTilesets: false });
+      if (!descriptor.openEditor) throw new TypeError('Sculpt contribution edits need a plain editable JSON scene');
+      return descriptor.openEditor();
+    });
+  },
+  'assembly-review'() {
+    return require('./assembly-review.js').command(pos, opt, file => {
+      const descriptor = dataScene(file, undefined, { refreshTilesets: false });
+      if (descriptor.project) return require('../index.js').createSceneEditor(JSON.parse(fs.readFileSync(file, 'utf8')));
+      if (!descriptor.openEditor) throw new TypeError('Assembly reviews need an editable JSON scene');
+      return descriptor.openEditor();
+    }, () => view({ w: num('w', 320), h: num('h', 240), t: num('t', 0) }));
+  },
+  'assembly-stretch'() {
+    return require('./assembly-stretch.js')(pos, opt, file => {
+      const descriptor = dataScene(file, undefined, { refreshTilesets: false });
+      if (!descriptor.openEditor) throw new TypeError('Assembly stretches need a plain editable JSON scene');
+      return descriptor.openEditor();
+    });
+  },
+  'sculpt-split'() {
+    return require('./sculpt-split.js')(pos, opt, file => {
+      const descriptor = dataScene(file, undefined, { refreshTilesets: false });
+      if (!descriptor.openEditor) throw new TypeError('Sculpt splits need a plain editable JSON scene');
+      return descriptor.openEditor();
+    });
+  },
+  'sculpt-stamp'() {
+    return require('./sculpt-stamp.js')(pos, opt, lib().KIT.authoring.sculptStamps,
+      (file, source) => dataScene(file, source, { refreshTilesets: false }));
+  },
+  'sculpt-guide'() {
+    return require('./sculpt-guide.js')(pos, opt, lib().KIT,
+      (file, source) => dataScene(file, source, { refreshTilesets: false }));
+  },
+  'painting-3d'() {
+    return require('./painting-3d.js')(pos, opt, file => {
+      const descriptor = dataScene(file, undefined, { refreshTilesets: false });
+      if (!descriptor.openEditor) throw new TypeError('3D painting placement needs a plain editable JSON scene');
+      return descriptor.openEditor();
+    });
+  },
+  'painting-cels'() {
+    return require('./painting-cels.js')(pos, opt, lib(),
+      (file, source) => dataScene(file, source, { refreshTilesets: false }));
+  },
+  'painting-flow'() {
+    return require('./painting-flow.js')(pos, opt, lib(), file => {
+      const descriptor = dataScene(file, undefined, { refreshTilesets: false });
+      if (!descriptor.openEditor) throw new TypeError('Paint flow needs a plain editable JSON scene');
+      return descriptor.openEditor({ historyLimit: 0 });
+    });
+  },
+  'paint-effects'() {
+    return require('./paint-effects.js')(pos,opt,lib(),
+      (file,source)=>dataScene(file,source,{refreshTilesets:false}));
+  },
+  'paint-throb'() {
+    return require('./paint-throb.js')(pos,opt,lib(),
+      (file,source)=>dataScene(file,source,{refreshTilesets:false}));
+  },
+  'paint-evaporation'() {
+    return require('./paint-evaporation.js')(pos,opt,lib(),
+      (file,source)=>dataScene(file,source,{refreshTilesets:false}));
+  },
+  'painting-wave'() {
+    return require('./painting-wave.js')(pos, opt, lib(),
+      (file, source) => dataScene(file, source, { refreshTilesets: false }));
+  },
+  'paint-survival'() {
+    return require('./paint-survival.js')(pos, opt, lib(),
+      (file, source) => dataScene(file, source, { refreshTilesets: false }));
+  },
+  'sculpt-spray'() {
+    return require('./sculpt-spray.js')(pos, opt, file => {
+      const descriptor = dataScene(file, undefined, { refreshTilesets: false });
+      if (!descriptor.openEditor) throw new TypeError('Volume spray needs a plain editable JSON scene');
+      return descriptor.openEditor();
+    });
+  },
+  'sculpt-snap'() {
+    return require('./sculpt-snap.js')(pos, opt, file => {
+      const descriptor = dataScene(file, undefined, { refreshTilesets: false });
+      if (!descriptor.openEditor) throw new TypeError('Sculpt snaps need a plain editable JSON scene');
+      return descriptor.openEditor();
+    });
+  },
+  'sculpt-sweep'() {
+    return require('./sculpt-sweep.js')(pos, opt, lib(), file => {
+      if (!file.endsWith('.json')) throw new TypeError('Sculpt sweeps need a plain editable JSON scene');
+      const descriptor = dataScene(file, undefined, { refreshTilesets: false });
+      if (!descriptor.openEditor) throw new TypeError('Sculpt sweeps need a plain editable JSON scene');
+      return descriptor.openEditor();
+    });
+  },
+  'sculpt-masks'() {
+    if (pos.length!==1 || opt.out!==undefined && typeof opt.out!=='string' ||
+        opt.plan!==undefined && typeof opt.plan!=='string' || opt.t===true)
+      die('Use sculpt-masks <scene> [--plan file.json --out directory --object id --t seconds]');
+    const directory=outputFile('sculpt-mask-review'), time=num('t',0);
+    if (!Number.isFinite(time) || time<0 || time>3600) die('Sculpt mask review time must be 0–3600 seconds');
+    const plan=opt.plan===undefined ? {format:'ink-studio/sculpt-mask-plan',version:1} :
+      JSON.parse(fs.readFileSync(path.resolve(opt.plan),'utf8'));
+    const world=buildPreview(pos[0]);
+    pose(world,time);
+    const report=require('./sculpt-masks.js').run(world,plan,directory,{
+      time,objectId:opt.object,kit:lib(),inputs:[pos[0],opt.plan].filter(Boolean)
+    });
+    console.log(report.object,'·',report.frames.length,'native views. Wrote',directory);
+  },
+  'sdf-shape-review'() {
+    if (pos.length!==1 || opt.out!==undefined && typeof opt.out!=='string' ||
+        opt.profile!==undefined && typeof opt.profile!=='string' || opt.t===true || opt.w===true || opt.h===true)
+      die('Use sdf-shape-review <scene> [--out directory --object id --profile file.json --t seconds]');
+    if (artPixelSize!==undefined && artPixelSize!==1) die('SDF shape review measures the native art grid');
+    const directory=outputFile('sdf-shape-review');
+    for (const input of [pos[0],opt.profile].filter(Boolean)) {
+      const relative=path.relative(directory,path.resolve(input));
+      if (['comparison.png','report.json'].includes(relative)) die('Write the SDF shape review separately from its inputs');
+    }
+    const profile=opt.profile===undefined ? {} : JSON.parse(fs.readFileSync(path.resolve(opt.profile),'utf8'));
+    if (!profile || Object.getPrototypeOf(profile)!==Object.prototype || Object.hasOwn(profile,'kit'))
+      die('SDF shape review profile expects a JSON object');
+    const time=num('t',profile.time ?? 0);
+    if (!Number.isFinite(time) || time<0 || time>3600) die('SDF shape review time must be 0–3600 seconds');
+    const world=buildPreview(pos[0]);
+    pose(world,time);
+    const report=require('./sdf-shape-review.js').reviewSdfShape(world,directory,{
+      ...profile,w:num('w',profile.w),h:num('h',profile.h),time,objectId:opt.object ?? profile.objectId,kit:lib()
+    });
+    console.log(report.object,'revision',report.revision,'·',report.views.length,'matched views ·',report.flags.length,'limit flags');
+    console.log('Wrote',directory);
+    if (opt['fail-on-flags'] && report.flags.length) process.exitCode=2;
   },
   'pose-correctives'() {
     const [action,id]=pos;
@@ -2374,6 +3068,39 @@ const CMD = {
       fs.writeFileSync(file,json);
     }
   },
+  'effect-recipe'() {
+    return require('./effect-recipes.js').command(pos,opt);
+  },
+  effect() {
+    const action = pos[0];
+    if (action === 'transfers' || action === 'impacts') {
+      if (pos.length !== 2 || Object.entries(opt).some(([key,value]) => !['t','out'].includes(key) || typeof value !== 'string'))
+        die('Use effect ' + action + ' <scene> [--t seconds] [--out report.json]');
+      const world = buildPreview(pos[1]);
+      const track = world.materialResponse;
+      if (!track) die('Effect ' + action + ' needs a scene with a material response track');
+      const time = num('t', 1e6);
+      const kind = action === 'impacts' ? 'particle-impacts' : 'material-transfers';
+      const report = { format:'ink-studio/' + kind, version:1, time, events:track[action](time) };
+      if (!opt.out) return process.stdout.write(JSON.stringify(report,null,2)+'\n');
+      const file = outputFile(kind + '.json');
+      if (file === path.resolve(pos[1])) die('Choose a report path separate from the scene');
+      require('./asset-files.js').json(file,report);
+      return;
+    }
+    if (pos[0] !== 'inspect' || pos.length !== 2 || typeof opt.at !== 'string' || !/^\d+\s*,\s*\d+$/.test(opt.at) ||
+        ['t', 'out'].some(key => opt[key] === true))
+      die('Use effect inspect <scene> --at x,y [--t seconds] [--out report.json]');
+    const t = num('t', 0);
+    if (!Number.isFinite(t)) die('Effect pixel inspection time must be finite');
+    const world = buildPreview(pos[1]);
+    pose(world, t);
+    const report = R.inspectEffectPixel(world, view({ t, at: list('at'), transparent: onOffOption('transparent') }));
+    if (!opt.out) return process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+    const file = outputFile('effect-pixel.json');
+    if (file === path.resolve(pos[1])) die('Choose a report path separate from the scene');
+    require('./asset-files.js').json(file, report);
+  },
   look() {
     const io = require('./look.js');
     if (pos[0] === 'parity' || pos[0] === 'profile') {
@@ -2401,6 +3128,87 @@ const CMD = {
     if (opt.out) lut.write(opt.out, definition);
     else process.stdout.write(JSON.stringify(definition) + '\n');
   },
+  'hybrid-ownership'() {
+    return require('./hybrid-ownership.js').command(pos,opt,lib());
+  },
+  tileset() {
+    return require('./tileset-image.js').command(pos,opt,lib(),cfg.texelsPerUnit,openUVEditor);
+  },
+  'asset-part'() {
+    return require('./asset-part.js').command(pos, opt, lib());
+  },
+  'material-bake'() {
+    return require('./registered-part-bakes.js')(pos, opt, lib());
+  },
+  async 'bake-job'() {
+    const [action,input]=pos, {out,preset,port}=opt;
+    if(pos.length!==2||!['inspect','run','serve','preset','batch'].includes(action)||
+       (action==='inspect'?out!==undefined:typeof out!=='string')||
+       port!==undefined&&action!=='serve'||preset!==undefined&&action==='batch'||
+       Object.entries(opt).some(([key,value])=>!['out','preset','port'].includes(key)||typeof value!=='string'||!value.trim()))
+      die('Use bake-job inspect|run|serve|preset <job.json> or bake-job batch <batch.json> --out directory');
+    const api=require('./bake-jobs.js'), controller=new AbortController(), options={presetFile:preset,signal:controller.signal};
+    const stop=()=>controller.abort(new Error('Bake cancelled'));
+    process.on('SIGINT',stop);process.on('SIGTERM',stop);
+    try {
+      let result;
+      if(action==='inspect') result=await api.inspectBakeJob(input,options);
+      else if(action==='preset') {
+        if(path.resolve(input)===path.resolve(out)||preset&&path.resolve(preset)===path.resolve(out))
+          die('Save the bake preset to a separate file');
+        result=api.saveBakePreset(out,(await api.inspectBakeJob(input,options)).preset);
+      } else if(action==='serve') {
+        const session=await require('./bake-job-server.js').serveBakeJob(input,{...options,directory:out,port:port===undefined?0:Number(port)});
+        console.log(session.url);
+        if(!controller.signal.aborted)await new Promise(resolve=>controller.signal.addEventListener('abort',resolve,{once:true}));
+        await session.close();
+        return;
+      } else {
+        const run=action==='batch'?require('./bake-batch.js').runBakeBatch:api.runBakeJob;
+        result=await run(input,{...options,directory:out,onProgress:row=>console.error(JSON.stringify(row))});
+        if(result.status==='cancelled')process.exitCode=2;
+      }
+      console.log(JSON.stringify(result,null,2));
+    } finally {
+      process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);
+    }
+  },
+  async materialx() {
+    const [action,input]=pos;
+    const catalog={
+      inspect:['python','material','color-settings'],
+      validate:['python','material','color-settings','strict'],
+      import:['python','out','material','color-settings','strict'],
+      export:['python','out','output','strict'],
+      migration:[]
+    };
+    const allowed=Object.hasOwn(catalog,action)&&catalog[action];
+    if(pos.length!==2||!allowed||Object.entries(opt).some(([key,value])=>!allowed.includes(key)||
+      (key==='strict'?value!==true:typeof value!=='string'))||
+      ['import','export'].includes(action)&&typeof opt.out!=='string')
+      die('Use materialx inspect|validate|import <file.mtlx> or materialx export <graph.json> or materialx migration <legacy-file>');
+    const api=require('./materialx-interchange.js');
+    const options={python:opt.python,strict:!!opt.strict,material:opt.material,colorSettings:opt['color-settings'],toolkit:lib()};
+    const result=action==='migration'?api.materialMigration(input):
+      action==='export'?await api.exportMaterialX(input,{...options,out:opt.out,output:opt.output}):
+      action==='import'?api.importMaterialX(input,{...options,directory:opt.out}):api.inspectMaterialX(input,options);
+    console.log(JSON.stringify(result,null,2));
+    if(result.status==='blocked'||result.library&&!result.library.valid ||
+      action==='validate'&&opt.strict&&(result.summary.dropped||result.summary.approximated)) process.exitCode=2;
+  },
+  'scene-resource'() {
+    const [action,input]=pos, {out,materialx,python,blender}=opt;
+    const convert=action==='convert';
+    if(pos.length!==2||!['inspect','validate','convert'].includes(action)||
+       (convert?typeof out!=='string':out!==undefined||materialx!==undefined)||
+       Object.entries(opt).some(([key,value])=>!['out','materialx','python','blender'].includes(key)||
+         typeof value!=='string'||!value.trim()))
+      die('Use scene-resource inspect|validate <file> or scene-resource convert <file> --out <file> [--materialx look.mtlx --python path --blender path]');
+    const api=require('./scene-resources.js');
+    const result=convert?api.convertSceneResource(input,{out,materialx,python,blender}):
+      api.inspectSceneResource(input,{python,blender});
+    console.log(JSON.stringify(action==='validate'?{passed:true,...result}:result,null,2));
+  },
   interchange() {
     const [input] = pos, { out } = opt;
     if (pos.length !== 1 || typeof out !== 'string')
@@ -2409,8 +3217,13 @@ const CMD = {
       if (path.resolve(input) === path.resolve(out)) throw new Error('Choose an output different from the input asset');
       const studio = require('../index.js');
       let result;
-      if (/\.(gltf|glb)$/i.test(input)) result = studio.writeGltfAsset(studio.readGltfAsset(input), { out });
-      else if (/\.json$/i.test(input)) {
+      if (/\.(gltf|glb)$/i.test(input)) {
+        const asset = studio.readGltfAsset(input), manifest = opt.manifest;
+        if (manifest !== undefined && typeof manifest !== 'string') throw new TypeError('--manifest needs a revision JSON file');
+        result = studio.writeGltfAsset(manifest === undefined ? asset : asset.withRevision(
+          JSON.parse(fs.readFileSync(manifest, 'utf8'))), { out });
+      } else if (/\.json$/i.test(input)) {
+        if (opt.manifest !== undefined) throw new TypeError('--manifest applies to glTF and GLB');
         const manifest = JSON.parse(fs.readFileSync(input, 'utf8'));
         if (manifest?.layers) result = studio.writeRasterAsset(studio.readRasterAsset(input), { out });
         else if (manifest?.files?.color) result = studio.writeSpriteAtlas(studio.readSpriteAtlas(input), { out });
@@ -2440,9 +3253,18 @@ const CMD = {
   'export-glb'() {
     const id = pos[0];
     if (!id || typeof opt.out !== 'string') die('Usage: ink-studio export-glb <scene.js|.json|mesh> --out model.glb');
+    const reportFile = opt['rebake-report'];
+    if (reportFile !== undefined && (typeof reportFile !== 'string' || !reportFile.trim() ||
+        typeof opt['rebake-from'] !== 'string' || !/\.json$/i.test(reportFile) ||
+        [id, opt.out, opt['rebake-from'], opt['chart-edits'], opt['cage-bake'], opt['paint-views'], opt['capture-paint'], opt.authoring,
+          typeof opt['bake-dir'] === 'string' && path.join(opt['bake-dir'], 'material-bake.json')]
+          .some(file => typeof file === 'string' && path.resolve(file) === path.resolve(reportFile))))
+      die('--rebake-report needs a distinct JSON file and a rebake baseline');
     try {
       let source = id;
-      if (!/\.(obj|gltf|glb)$/i.test(id)) {
+      const retainedTopology = !id.startsWith('@') && /\.json$/i.test(id) &&
+        JSON.parse(fs.readFileSync(path.resolve(id), 'utf8'))?.format === 'ink-studio/mesh-topology';
+      if (!retainedTopology && !/\.(obj|gltf|glb)$/i.test(id)) {
         const authored = scene(id);
         if (typeof authored.model !== 'function') die('This scene needs a model(seed, options) hook that exposes its rest geometry');
         const box = list('bounds');
@@ -2461,10 +3283,16 @@ const CMD = {
       const result = require('../index.js').exportGlb(source, {
         out: opt.out, textureSize: num('texture-size', undefined), uvMargin: num('uv-margin', 0.008),
         bakeDir:opt['bake-dir'],paintViews:opt['paint-views'],capturePaint:opt['capture-paint'],
-        rebakeFrom:opt['rebake-from'],chartEdits:opt['chart-edits']
+        rebakeFrom:opt['rebake-from'],chartEdits:opt['chart-edits'],cageBake:opt['cage-bake'],
+        geometryMasks:opt['geometry-masks']==='off' ? false : opt['geometry-masks']==='on' ? true : opt['geometry-masks']
       });
+      if (reportFile) require('./asset-files.js').json(path.resolve(reportFile),
+        { ready: true, meshes: result.meshes.map(({ name, registeredBake }) => ({ name, ...registeredBake })),
+          materialBake: result.materialBake });
       console.log(JSON.stringify(result, null, 2));
     } catch (error) {
+      if (reportFile) require('./asset-files.js').json(path.resolve(reportFile),
+        { ready: false, error: error.message, ...error.report });
       die(error.message);
     }
   },
@@ -2769,7 +3597,11 @@ const CMD = {
         [outputFile(w.id+'.png'),path.resolve(pos[0]),opt['transparency-settings'] && path.resolve(opt['transparency-settings']),
           report && path.resolve(report),opt.recipe && path.resolve(opt.recipe)].includes(path.resolve(transparencyReport))))
       die('--transparency-report needs a separate JSON output path');
-    const output = outputFile(w.id+'.png');
+    const output = outputFile(w.id+'.png'), directionalUVReport = opt['directional-uv-report'];
+    if (directionalUVReport !== undefined && (typeof directionalUVReport !== 'string' || !/\.json$/i.test(directionalUVReport) ||
+        [output,pos[0],report,transparencyReport,opt.recipe].some(file=>
+          typeof file==='string' && path.resolve(file)===path.resolve(directionalUVReport))))
+      die('--directional-uv-report needs a separate JSON output path');
     const compatibilityFile = onOffOption('compatibility-report') &&
       Compatibility.sidecar(output, pos[0], report, transparencyReport, opt.recipe);
     if (compatibilityFile) suffixes.push(Compatibility.suffix);
@@ -2778,6 +3610,8 @@ const CMD = {
     const t0 = Date.now(),
       im = R.render(w, view({ t, ...diagnostics?.settings, ...(report&&{renderStats:true}), captureCompatibility: true }));
     Compatibility.preview(im.compatibility, compatibilityFile);
+    if (directionalUVReport) require('./asset-files.js').json(path.resolve(directionalUVReport),
+      {format:'ink-studio/directional-uv-report',version:1,scene:w.id,time:t,choices:im.directionalUV ?? []});
     if(report)require('./asset-files.js').json(path.resolve(report),{
       scene:w.id,time:t,width:im.w,height:im.h,
       receivers:im.renderStats?.reflectionSources?.receivers??[],planarCaptures:im.renderStats?.planarCaptures??0,
@@ -2802,15 +3636,29 @@ const CMD = {
     diagnostics?.write(file, { times: [t] });
     shot?.finish(file,{suffixes});
   },
+  tasks() {
+    return require('./task-worker-command.js').command(pos, opt, { load: lib, entry: __filename });
+  },
   sweep() {
     const sweeps = require('./visual-sweep.js');
-    const directory = sweeps.outputPath(opt);
-    if (pos[0] === 'pin') {
-      if (pos.length !== 3) die('Use sweep pin <report-or-directory> <run-id-or-tile> --out pin.json');
+    const command = pos[0];
+    const directory = sweeps.outputPath(opt, command === 'pin' ? ['note'] : command === 'apply' ? ['scene'] : []);
+    if (command === 'compare' || command === 'rank' || command === 'apply') {
+      const review = require('./sweep-review.js');
+      if (command === 'compare' && pos.length === 4) review.compare(lib().KIT, pos[1], pos[2], pos[3], directory);
+      else if (command === 'rank' && pos.length === 2) review.rank(pos[1], directory);
+      else if (command === 'apply' && pos.length === 2 && (opt.scene === undefined || opt.scene === true))
+        review.apply(lib().KIT, pos[1], directory, opt.scene === true);
+      else die('Use sweep compare <report> <left> <right>, rank <report>, or apply <pin.json> with --out');
+      console.log('wrote', directory);
+      return;
+    }
+    if (command === 'pin') {
+      if (pos.length !== 3) die('Use sweep pin <report-or-directory> <run-id|sample-id|tile> --out pin.json');
       const input = path.resolve(pos[1]);
       const report = fs.statSync(input).isDirectory() ? path.join(input, 'report.json') : input;
       if (report === directory) die('Choose a separate filename for the pin');
-      require('./asset-files.js').json(directory, sweeps.pin(sweeps.read(report),pos[2]));
+      require('./asset-files.js').json(directory, sweeps.pin(sweeps.read(report),pos[2],opt.note));
       console.log('wrote', directory);
       return;
     }
@@ -2832,29 +3680,49 @@ const CMD = {
       plan = sweeps.read(pos[1]);
     }
     const result = sweeps.runScene({ kit: lib().KIT, source, plan, directory, anchor, loadScene: scene,
-      renderCase(id, { seed, controls }, settings) {
-        const { width: w, height: h, pixelSize: px, at, times } = settings;
+      renderCase(id, { seed, controls }, settings, approval) {
+        const { width: w, height: h, pixelSize: px, at, times, views } = settings;
         const assemble = () => build(id, seed, { controls });
-        const frames = new Map();
-        if (times.length) {
-          const world = assemble(), options = view({ w, h, px, ...sequenceHistory(), transparent: false });
-          const replay = feedbackReplay(world, times[0], options);
-          function draw(t, resetRenderHistory) {
-            pose(world, t);
-            return R.render(world, { ...options, t, resetRenderHistory });
-          }
-          for (const t of times)
-            frames.set(t, R.upscale(replay ? replay.sample(t, draw) : draw(t), px));
+        const lanes = views?.map(({ camera }) => {
+          const { target, yaw, pitch, dist, fov, ortho } = camera;
+          return {
+            camera: { ...camera, pose: lib().CameraLens.orbitPose(yaw, pitch, dist, target) },
+            target, yaw, pitch, dist, fov, ortho, lockCamera: true, cameraStaging: false,
+            cameraOrbitOffset: undefined, focalLength: undefined, composition: [.5, .5]
+          };
+        }) ?? [{}];
+        const frames = lanes.map(() => new Map());
+        const keep = (time, images) => images.forEach((image, i) => frames[i].set(time, R.upscale(image, px)));
+        const samplers = motion => lanes.map(lane =>
+          view({ w, h, px, ...lane, ...(motion && sequenceHistory()), transparent: false }));
+        const draw = (world, options, t, resetRenderHistory) => {
+          pose(world, t);
+          return options.map(settings => R.render(world, { ...settings, t, resetRenderHistory }));
+        };
+        let approvals;
+        if (approval) {
+          const { approveShot } = require('./shot-approval.js');
+          const options = samplers(false);
+          approvals = approval.map((plan, i) => approveShot(assemble(), {
+            plan, view: options[i], pose, kit: lib(), capture(image, sample) {
+              frames[i].set(times[sample.frame] ?? at, R.upscale(image, px));
+            }
+          }));
+        } else if (times.length) {
+          const world = assemble(), options = samplers(true);
+          const replay = feedbackReplay(world, times[0], options[0]);
+          const sample = (t, reset) => draw(world, options, t, reset);
+          for (const t of times) keep(t, replay ? replay.sample(t, sample) : sample(t));
         }
-        if (!frames.has(at)) {
+        if (!frames[0].has(at)) {
           const world = assemble();
-          pose(world, at);
-          frames.set(at, R.upscale(R.render(world, view({ w, h, px, t: at, transparent: false })), px));
+          keep(at, draw(world, samplers(false), at));
         }
-        return frames;
+        return { frames: views ? frames : frames[0], approvals };
       }
     });
     console.log('wrote', result.report, '(' + result.cases + ' cases)');
+    if (result.passed === false) process.exitCode = 2;
   },
   variants() {
     const seeds = list('seeds', [3, 7, 12, 19, 22, 27]), group = opt.group || 'silhouette';
@@ -2960,6 +3828,41 @@ const CMD = {
     fs.writeFileSync(reportFile,JSON.stringify(report,null,2)+'\n');
     console.log('wrote',reportFile);
   },
+  'character-rig'() {
+    return require('./character-rig.js').command(pos,opt,lib());
+  },
+  'character-motion'() {
+    return require('./character-motion.js').command(pos,opt,lib());
+  },
+  'solver-network'() {
+    return require('./solver-network.js').command(pos,opt,lib());
+  },
+  fracture() {
+    return require('./fracture.js').command(pos,opt,lib());
+  },
+  'material-lab'() {
+    return require('./material-lab.js').command(pos,opt,lib());
+  },
+  liquid3d() {
+    return require('./liquid3d.js').command(pos,opt,lib());
+  },
+  'cloud-materials'() {
+    return require('./cloud-materials.js').command(pos,opt);
+  },
+  'gaussian-train'() {
+    return require('./gaussian-training.js').command(pos,opt,lib().KIT,
+      (id,time) => buildPreview(id,{ parameterInputs:{ time } }),
+      (world,t) => require('./diarama-pose.js').pose(world,t,{ kit:lib(),maxSteps:7200 }));
+  },
+  atmosphere3d() {
+    return require('./atmosphere3d.js').command(pos,opt,lib());
+  },
+  'skinned-crowd'() {
+    return require('./skinned-crowd.js').command(pos,opt,lib());
+  },
+  channels() {
+    return require('./channel-tools.js').command(pos,opt,lib());
+  },
   'pose-review'() {
     const w = build(pos[0]);
     const blocking = w.poseBlocking;
@@ -3038,6 +3941,9 @@ const CMD = {
       console.log('wrote', file);
     }
   },
+  wardrobe() {
+    return require('./wardrobe.js').command(pos,opt,lib());
+  },
   'cloth-review'() {
     const world = build(pos[0]), review = world.clothReview, demo = world.clothDemo;
     if (!review?.bake || !demo?.start) die('cloth-review needs a scene with an authored cloth panel');
@@ -3097,6 +4003,14 @@ const CMD = {
   take() {
     return require('./take.js').command(pos,opt,{kit:lib(),operations:cfg.graphOperations,adapters:cfg.graphAdapters});
   },
+  'scene-pose'() {
+    return require('./scene-pose.js')(pos,opt,
+      (file,source)=>dataScene(file,source,{refreshTilesets:false}));
+  },
+  'scene-record'() {
+    return require('./scene-record.js')(pos,opt,
+      (file,source)=>dataScene(file,source,{refreshTilesets:false}));
+  },
   timeline() {
     return worldCLI().inspectTimeline(pos[0]);
   },
@@ -3106,11 +4020,25 @@ const CMD = {
   'math-fields'() {
     return require('./math-fields.js')(pos,opt,lib());
   },
+  'flow-map'() {
+    return require('./flow-map.js').command(pos,opt,require('../index.js').bundle);
+  },
   'splat-footprints'() {
     return require('./splat-footprints.js')(pos,opt,lib());
   },
   'render-grid'() {
     return require('./render-grid.js')(pos,opt,lib());
+  },
+  'pixel-lighting'() {
+    if (pos.length !== 1 || typeof opt.out !== 'string' || opt.frame === true ||
+        Object.keys(opt).some(key => key !== 'out' && key !== 'frame'))
+      die('usage: ink-studio pixel-lighting <scene.json> --out frame.png [--frame lighting.json]');
+    const read = file => JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'));
+    const api = require('../src/pixel-lighting.js');
+    const scene = read(pos[0]), options = opt.frame === undefined ? undefined : read(opt.frame);
+    const { w, h, rgba } = api.render(scene, options);
+    const png = require('./png.js').encode(w, h, rgba, 4);
+    fs.writeFileSync(path.resolve(opt.out), png);
   },
   'render-graph'() {
     return require('./render-graph-plan.js')(pos,opt,lib());
@@ -3310,6 +4238,21 @@ const CMD = {
     console.log('wrote', directory);
     if (opt['fail-on-flags'] && report.cases.some(result => result.flags.length)) process.exitCode = 2;
   },
+  'protected-lod-review'() {
+    if (pos.length !== 1 || typeof opt.plan !== 'string')
+      die('Use protected-lod-review <scene> --plan file.json [--out directory] [--fail-on-hold]');
+    const directory = outputFile('protected-lod-review');
+    const plan = JSON.parse(fs.readFileSync(path.resolve(opt.plan),'utf8'));
+    const report = require('./protected-lod-review.js').run(() => buildPreview(),plan,{ directory, kit:lib(), render:view() });
+    for (const row of report.firstFailures)
+      console.log(row.pose, row.distance, row.feature, row.request.from, '→', row.request.to, row.status);
+    for (const row of report.untested)
+      console.log(row.feature, row.transition, 'untested');
+    for (const row of report.unresolved)
+      console.log(row.pose, row.distance, row.feature, row.status);
+    console.log(report.guard.holds.length, 'holds, wrote', directory);
+    if (opt['fail-on-hold'] && (report.guard.holds.length || report.unresolved.length)) process.exitCode = 2;
+  },
   'render-suite'() {
     if (pos.length) die('Use render-suite [--scene gatehouse|signal-coil|night] [--profile file.json] [--out directory]');
     const directory = outputFile('render-suite');
@@ -3324,6 +4267,28 @@ const CMD = {
       console.log(id, 'p50', pair('p50'), 'p95', pair('p95'));
     }
     console.log('wrote', directory);
+  },
+  async 'modeling-benchmark'() {
+    const result = await require('./modeling-benchmark-review.js').command(pos,opt);
+    console.log(JSON.stringify(result,null,2));
+  },
+  'relief-review'() {
+    const api=require('./relief-review.js'), read=file=>JSON.parse(fs.readFileSync(path.resolve(file),'utf8'));
+    if(pos[0]==='approve'){
+      if(pos.length!==2||typeof opt.choices!=='string'||typeof opt.out!=='string')
+        die('Use relief-review approve <report.json> --choices file.json --out approval.json');
+      const output=path.resolve(opt.out);
+      if([pos[1],opt.choices].some(file=>path.resolve(file)===output))die('Write the relief approval to a separate file');
+      const approval=api.approve(read(pos[1]),read(opt.choices),{kit:lib()});
+      require('./asset-files.js').json(output,approval);
+      console.log(approval.choices.length,'approved ranges, wrote',output);
+      return;
+    }
+    if(pos.length!==1||typeof opt.plan!=='string')
+      die('Use relief-review <scene> --plan file.json [--out directory]');
+    const directory=outputFile('relief-review');
+    const report=api.run(()=>buildPreview(),read(opt.plan),{directory,kit:lib(),render:view()});
+    console.log(report.asset.id,report.ranges.length,'camera ranges, wrote',directory);
   },
   'finite-curve-review'() {
     const directory = opt.out ? path.resolve(opt.out) : path.join(OUT,'finite-curve-review');
@@ -3431,6 +4396,9 @@ const CMD = {
     for (const frame of frames) if (frame.droppedSamples)
       console.log('frame at',frame.time,'s dropped',frame.droppedSamples,'samples across',frame.truncatedPixels,'pixels');
   },
+  'deep-shot'() {
+    return require('./deep-shot.js').command(pos,opt);
+  },
   'export-layers'() {
     if (pos.length !== 1 || opt.out === true)
       die('Use export-layers <scene> [--t seconds,... | --from seconds --to seconds --n count] [--out directory]');
@@ -3478,10 +4446,11 @@ const CMD = {
         const world = buildPreview(source, { parameterInputs: { time: num('parameter-time', from) } });
         const camera = moving ? clipCamera(world) : null, replay = moving ? feedbackReplay(world, from, frame) : null;
         return {
-          scene: world.id, title: world.name, timeline: world.timeline,
+          scene: world.id, title: world.name,
+          timeline: world.materialResponse?.audioTimeline(world.timeline) ?? world.timeline,
           ...(world.simulationInputs && { seed: world.simulationInputSeed,
             simulationInputs: lib().KIT.simulationInputs.tracks(world.simulationInputs) }),
-          duration: Math.max(world.timeline?.duration ?? 0, world.cameraRig?.duration ?? 0),
+          duration: Math.max(world.timeline?.duration ?? 0, world.cameraRig?.duration ?? 0, world.materialResponse?.duration ?? 0),
           sample(time, lastTime) {
             function draw(t, resetRenderHistory) {
               const phase = lastTime > from ? Math.max(0, Math.min(1, (t - from) / (lastTime - from))) : 0;
@@ -3513,6 +4482,9 @@ const CMD = {
       require('./asset-files.js').write(file, frame.png);
     }
     console.log('wrote', file);
+  },
+  'scene-stage'() {
+    return Stage.command(pos, opt, lib().KIT);
   },
   async project() {
     const [mode, input] = pos, api = require('./project-bundle.js');
@@ -3801,6 +4773,12 @@ const CMD = {
   },
   validate() {
     if (!pos[0]) die('validate which file?');
+    if (sceneAssetParts.has(path.resolve(pos[0]))) {
+      const descriptor = scene(pos[0]), result = { valid: true, id: descriptor.id };
+      if (opt.out) require('./asset-files.js').json(path.resolve(opt.out), result);
+      else console.log(opt.json ? JSON.stringify(result) : pos[0] + ': sound');
+      return;
+    }
     const io = require('./look.js');
     if (!opt.world && (opt.kind === 'look' || io.isSource(pos[0])))
       return io.report(io.assertValid(io.inspectSource(pos[0], opt, lib())), opt, pos[0]);
@@ -3810,6 +4788,10 @@ const CMD = {
     const label = report.scene ? ' (' + report.scene.id + ', "' + report.scene.name + '")' : '';
     console.log(pos[0] + ': sound' + label);
   },
+  'scan-fuse'() {
+    if (pos.length!==1) die('Use scan-fuse <manifest.json> --out asset.glb');
+    return require('./scan-fusion.js').command(pos[0],opt,lib());
+  },
   'scan-mesh'() {
     return require('./scan-mesh.js').command(pos[0],opt,lib());
   },
@@ -3817,9 +4799,25 @@ const CMD = {
     require('./depth.js')(pos[0], opt, lib(), path.join(OUT, 'depth-import'));
   },
   shape() {
-    require('./turntable-shape.js').command(pos, opt, lib());
+    require('./turntable-shape.js').command(pos, opt, lib(), { build: file => build(file, undefined, { retainSdf: true }) });
+  },
+  'mesh-topology'() {
+    if (pos[0]==='sections') return require('./section-mesh.js').command(pos.slice(1),opt,lib());
+    require('./mesh-topology.js').command(pos, opt, lib(), {
+      projectTexelsPerUnit:cfg.texelsPerUnit,
+      build: file => build(file, undefined, { retainSdf: true }),
+      openEditor(file) {
+        const descriptor = scene(file);
+        if (!descriptor.openEditor) throw new TypeError('A component transform needs a plain editable scene');
+        return descriptor.openEditor();
+      }
+    });
   },
   'mesh-uv'() {
+    if (['prepare', 'validate-batch'].includes(pos[0]))
+      return require('./mesh-uv-prepare.js')(pos, opt, lib(), openUVEditor);
+    if (['layout', 'guide', 'select', 'edit'].includes(pos[0]))
+      return require('./mesh-uv-editor.js').command(pos, opt, lib(), openUVEditor, {projectTexelsPerUnit:cfg.texelsPerUnit});
     require('./mesh-uv.js').command(pos,opt,{num,list});
   },
   mesh() {
@@ -3874,7 +4872,8 @@ const CMD = {
     const w = buildPreview(), diagnostics = previewPasses(),
       fps = num('fps', 12),
       from = num('from', 0),
-      duration = Math.max(w.timeline?.duration ?? 0, w.cameraRig?.duration ?? 0),
+      duration = Math.max(w.timeline?.duration ?? 0, w.cameraRig?.duration ?? 0, w.materialResponse?.duration ?? 0,
+        w.paintEvaporation?.duration ?? 0, w.paintThrob?.duration ?? 0, w.paintEffects?.duration ?? 0),
       to = num('to', duration > from ? duration : 6),
       n = Math.max(2, Math.round((to - from) * fps)),
       frames = [], ts = [], camera = clipCamera(w),
@@ -3893,9 +4892,23 @@ const CMD = {
     const frame = { ...sequenceHistory(),
       w: num('w', 600), h: num('h', 420) };
     const replay = feedbackReplay(w, from, view(frame));
+    let exposure = w;
+    function sampleWorld(t) {
+      if (!w.paintBoil && w.paintWave===undefined && !w.paintEvaporation && !w.paintThrob && !w.paintEffects?.animated) return w;
+      const time = num('parameter-time', t);
+      if (w.paintBoil && exposure.paintBoil?.key !== w.paintBoil.at(time) ||
+          w.paintWave!==undefined && exposure.paintWave!==time ||
+          w.paintEvaporation && exposure.paintEvaporation?.key!==w.paintEvaporation.at(time) ||
+          w.paintThrob && exposure.paintThrob?.key!==w.paintThrob.at(time) ||
+          w.paintEffects?.animated && exposure.paintEffects?.time!==time ||
+          exposure.anim?.stateful && t < exposure.clock)
+        exposure = buildPreview(pos[0], { parameterInputs: { time } });
+      return exposure;
+    }
     function draw(t, resetRenderHistory, fraction = Math.max(0, Math.min(1, (t - from) * fps / (n - 1))), overrides={}) {
-      pose(w, t);
-      return R.render(w, view({ ...frame, t, resetRenderHistory, ...camera?.(fraction), ...diagnostics?.settings, ...overrides, captureCompatibility: true }));
+      const world = sampleWorld(t);
+      pose(world, t);
+      return R.render(world, view({ ...frame, t, resetRenderHistory, ...camera?.(fraction), ...diagnostics?.settings, ...overrides, captureCompatibility: true }));
     }
     function deliver(im,t) {
       diagnostics?.capture(im, opt.px1 ? 1 : im.px);
@@ -3912,9 +4925,9 @@ const CMD = {
           artPixelSize!==undefined && artPixelSize!==1 || opt.text)
         die('Pixel boundaries need a seekable native raster clip without shutter, render graph, composite, grid, loop analysis, or text output');
       const analyze=(k,overrides,lane,passes)=>{
-        const t=from+k/fps;
-        if (lane==='native') pose(w,t);
-        return R.render(w,view({t,...camera?.(k/(n-1)),...overrides,passes}));
+        const t=from+k/fps, world=sampleWorld(t);
+        if (lane==='native') pose(world,t);
+        return R.render(world,view({t,...camera?.(k/(n-1)),...overrides,passes}));
       };
       boundaries=require('./pixel-boundary-shot.js').shot({width:frame.w,height:frame.h,count:n,
         settings:JSON.parse(fs.readFileSync(boundaryPath,'utf8')),draw:analyze,
@@ -4129,8 +5142,61 @@ const CMD = {
   /* a diorama beside a reference picture, both at true pixel size: the reference brought down to its art pixels (--px: how many of
      its pixels make one, as 2 for a picture shown at twice its size), the diorama drawn at the same size in art pixels, the two side
      by side scaled up alike (--up, 3), and the crisp measures of each, so a look can be held to a picture it is after */
-  'pixel-art'() {
-    const PixelArt = require('./pixel-art.js');
+  async 'pixel-art'() {
+    if (pos[0] === 'texels') return require('./pixel-object-texels.js').command(pos.slice(1),opt,lib());
+    if (pos[0] === 'splat-diagnostics') {
+      if (pos.length !== 2 || ['w','h','t','limit','coverage-threshold','buildup-threshold','out'].some(key=>opt[key]===true) ||
+          artPixelSize !== undefined && artPixelSize !== 1)
+        die('Use pixel-art splat-diagnostics <scene> [--before fit.json] [--splat-fit fit.json] [--rect x,y,w,h] [--at x,y] at px 1');
+      const { splatDiagnosticOptions } = require('./pixel-art.js');
+      const { reviewSplatEdit } = require('./splat-edit-diagnostics.js');
+      const time = num('t',0), world = buildPreview(pos[1]);
+      if (!Number.isFinite(time) || time<0) die('Splat review time must be finite and nonnegative');
+      pose(world,time);
+      const report = reviewSplatEdit(world,{
+        ...splatDiagnosticOptions({ ...opt,'splat-diagnostics':true }),
+        width:num('w',160),height:num('h',96),time,view,
+        before:renderAssetOption('before'),after:renderAssetOption('splat-fit'),
+        limit:num('limit',256),coverageThreshold:num('coverage-threshold'),buildupThreshold:num('buildup-threshold')
+      });
+      const json = JSON.stringify(report,null,2)+'\n';
+      if (opt.out === undefined) process.stdout.write(json);
+      else {
+        const out = outputFile('splat-diagnostics.json');
+        if ([pos[1],opt.before,opt['splat-fit']].some(file=>typeof file==='string' && path.resolve(file)===out))
+          die('Write diagnostics to a separate output from its inputs');
+        fs.writeFileSync(out,json);
+        console.log('wrote',out);
+      }
+      return;
+    }
+    if (pos[0] === 'paint-lighting') {
+      if (pos.length!==2 || ['subject','part','t','steps','ranges','out'].some(key=>opt[key]===true) ||
+          opt.ranges!==undefined && String(opt.ranges).split(',').some(value=>!value.trim()) ||
+          opt.part!==undefined && opt.subject===undefined || artPixelSize!==undefined && artPixelSize!==1)
+        die('Use pixel-art paint-lighting <scene> [--subject object [--part name]] [--steps N] [--ranges .75,1,1.5] [--out directory] at px 1');
+      const Review = require('./paint-lighting-review.js');
+      const id=pos[1], t=num('t',0), directory=outputFile('paint-lighting');
+      if (!Number.isFinite(t) || t<0) die('Paint lighting needs a finite, nonnegative scene time');
+      const input=fs.statSync(path.resolve(id),{throwIfNoEntry:false});
+      const outputs = opt.ranges === undefined ? ['review.json'] : ['review.json','review.js','review-data.js','review.html'];
+      if (input && outputs.some(file => {
+        const output = fs.statSync(path.join(directory,file),{throwIfNoEntry:false});
+        return output && input.dev===output.dev && input.ino===output.ino;
+      }))
+        die('Choose a paint lighting output directory separate from the scene input');
+      const world=require('./look-preview.js').withAlbedo(()=>buildPreview(id));
+      pose(world,t);
+      const subject=opt.subject===undefined ? undefined : {object:opt.subject,...(opt.part!==undefined&&{part:opt.part})};
+      const review=Review.reviewPaintLighting(world,{
+        view:view({w:num('w',160),h:num('h',96),t,px:1}),subject,steps:num('steps',5),ranges:list('ranges')
+      });
+      console.log('wrote',Review.writeReview(directory,review));
+      return;
+    }
+    const PixelArt = require('./pixel-art.js'), ViewSource = require('../src/pixel-view-source.js');
+    const { sourceBindings } = require('../src/art-passes.js');
+    const sourcePasses = [...ViewSource.channels,...sourceBindings,'pigment'];
     function editScene(id,retained,historyLimit) {
       if (!/\.json$/i.test(id)) throw new TypeError('This pixel destination needs an editable JSON diorama');
       const bytes = retained === undefined ? fs.readFileSync(path.resolve(id)) : undefined;
@@ -4139,20 +5205,92 @@ const CMD = {
       return { editor:descriptor.openEditor({ historyLimit }),
         ...(bytes && { revision:require('./asset-references.js').hash(bytes) }) };
     }
-    function capture(id,{ w = num('w',160),h = num('h',96),passes = ['objectId'],
-      palettePixel,strandPixel,inspectFragmentPixel,sceneInspection } = {}) {
-      const world = buildPreview(id), t = num('t',0);
-      pose(world,t);
-      const frame = R.render(world,view({ w,h,px:1,t,passes,...(sceneInspection && {
-        palettePixel,strandPixel,inspectFragmentPixel,renderGrid:false,cameraGuides:false
-      }) }));
-      return sceneInspection ? { ...frame,scene:world.id,time:t } : frame;
+    function renderView(world,source,settings,{ id,index = 0 } = {}) {
+      let camera, sourceView;
+      const { w,h } = settings;
+      const options = id === undefined ? { shotFrame:row=>{
+        if (row.art.width === w && row.art.height === h) camera = row.camera;
+      } } : R.cameraCapture(null,(projection,sample)=>{
+        if (projection.width !== w || projection.height !== h) return;
+        const { view:matrix,eye,clipNear:near,clipFar:far } = projection;
+        const { frame,focal,fov } = sample;
+        camera = sample.camera;
+        sourceView = { id,source,grid:[w,h],origin:'top-left',frame:{ index,...frame },
+          camera:{ ...camera,matrix:Array.from(matrix),eye,near,far,fov,focal } };
+      });
+      const frame = R.render(world,view({ ...settings,...options }));
+      if (id === undefined) return { ...frame,camera };
+      if (frame.w !== w || frame.h !== h || frame.passes?.w !== w || frame.passes?.h !== h || !sourceView)
+        throw new RangeError('Scene source capture must use the requested native grid and camera');
+      return { ...frame,camera,scene:world.id,time:sourceView.frame.time,sourceView };
     }
-    if (pos[0] === 'session') return PixelArt.sessionCommand(pos.slice(1),opt,{ scene:editScene,capture });
+    function capture(id,{ w = num('w',160),h = num('h',96),passes = ['objectId'],
+      palettePixel,strandPixel,inspectFragmentPixel,sceneInspection,captureId = 'capture',pixelSelection,
+      time = num('t',0),sourceWorld } = {}) {
+      if (sceneInspection) ViewSource.grid(w,h);
+      const world = sourceWorld ?? buildPreview(id), t = time;
+      pose(world,t);
+      const settings = { w,h,px:1,t,passes };
+      if (!sceneInspection) return pixelSelection ?
+        { ...R.render(world,view({ ...settings,pixelSelection,renderGrid:false,cameraGuides:false })),scene:id } :
+        R.render(world,view(settings));
+      return renderView(world,id,{ ...settings,passes:[...new Set([...sourcePasses,...passes])],
+        palettePixel,strandPixel,inspectFragmentPixel,pixelSelection,renderGrid:false,cameraGuides:false },{ id:captureId });
+    }
+    function captureMotion(id,raw,subject,retainSource) {
+      if (subject !== undefined && (typeof subject !== 'string' || !subject.trim()))
+        throw new TypeError('--subject needs a scene object ID');
+      const Motion = require('../src/pixel-motion-checks.js'), Review = require('./pixel-motion-review.js');
+      const w = num('w',160), h = num('h',96), { options,samples } = Review.plan(raw,'scene',w,h);
+      const world = buildPreview(id), surface = options.alignment === 'surface', history = R.sequenceHistory(lib().KIT);
+      const passes = [...(retainSource ? sourcePasses : ['objectId','coverage']),
+        ...(surface ? ['surfaceMotion','surfaceMotionValid','partMotion','partMotionValid'] : [])];
+      let matched = false;
+      const images = samples.map((row,index)=>{
+        pose(world,row.time);
+        const image = renderView(world,id,{ ...history,...row.camera,lockCamera:!!row.camera,w,h,px:1,t:row.time,
+          passes,transparent:true,renderGrid:false,cameraGuides:false,resetRenderHistory:index === 0 || !!row.cut
+        },retainSource ? { id:row.id,index } : undefined);
+        if (image.w !== w || image.h !== h || !image.camera)
+          throw new RangeError('Motion capture changed the native art grid or did not report its camera');
+        if (subject !== undefined && image.passes?.objects?.includes(subject)) matched = true;
+        return Review.fromRender(image,row,subject);
+      });
+      if (subject !== undefined && !matched) throw new RangeError('Unknown visible motion subject '+subject);
+      return { images,report:{ ...Motion.audit(images,options),source:id,...(subject !== undefined && { subject }) } };
+    }
+    function captureSourceSamples(id,retained,draw) {
+      let world, previousTime = Infinity;
+      return (row,index,[w,h])=>{
+        if (row.time < previousTime) world = buildPreview(id,{retained});
+        previousTime = row.time;
+        pose(world,row.time);
+        const settings = { ...row.camera,lockCamera:!!row.camera,w,h,px:1,t:row.time,passes:sourcePasses,
+          transparent:true,renderGrid:false,cameraGuides:false,resetRenderHistory:true };
+        return draw(extra=>renderView(world,id,{ ...settings,...extra },{ id:row.id,index }));
+      };
+    }
+    function captureTrack(id,{ object,part,featureMapping },{ shot = false } = {}) {
+      const scope = { object,...(part !== undefined && { part }) };
+      const passes=featureMapping ? [...sourcePasses,'strandId','strandU','strandDepth','strandCoverage'] : sourcePasses;
+      return captureSourceSamples(id,undefined,render=>({
+        full:render({ passes,pixelSelection:scope,...(shot && { captureShotCorrectionSurface:true,shotCorrections:false }) }),
+        isolated:render({ passes,pixelSelection:{ ...scope,isolated:true },trackPixelSources:true })
+      }));
+    }
+    function captureMultiview(id,retained) {
+      const passes = [...sourcePasses,'sourceRestNormal','emission',...require('../src/art-passes.js').inkControls];
+      return captureSourceSamples(id,retained,render=>render({passes}));
+    }
+    function pixelWorld(id) {
+      const world=buildPreview(id), scanPaint=renderAssetOption('scan-paint'), splatFit=renderAssetOption('splat-fit');
+      if (scanPaint!==undefined || splatFit!==undefined) world.look={...world.look,
+        ...(scanPaint!==undefined&&{scanPaint}),...(splatFit!==undefined&&{splatFit})};
+      return world;
+    }
+    if (pos[0] === 'session') return PixelArt.sessionCommand(pos.slice(1),opt,{ scene:editScene,capture,view,world:pixelWorld });
     PixelArt.command(pos,opt,outputFile,{
-      capture,
-      world: id => buildPreview(id),
-      scene:editScene
+      capture,captureMotion,captureTrack,captureMultiview,view,world:pixelWorld,scene:editScene
     });
   },
   /* pixel-art lint: the mistakes pixel artists name, at a diorama's own pixel size, beside what the references come to (the medians
@@ -4781,8 +5919,18 @@ async function run() {
     shotReplay?.verify();
     return;
   }
-  const splatFiles = cmd === 'snap' ? pos.filter(gaussianFile) : ['render', 'turn', 'sheet', 'clip'].includes(cmd)
-    ? pos.slice(0, 1).filter(gaussianFile) : [];
+  const captureScenes = cmd === 'gaussian-train' && pos[0] === 'capture' ? pos.slice(1, 2) : [];
+  const pixelInputs=cmd==='pixel-art' ? (['capture','splat-diagnostics'].includes(pos[0]) ? [pos[1]] : [opt.scene,...(pos[0]==='feature-rebind' ? [opt.replacement] : [])]).filter(value=>typeof value==='string') : [];
+  const splatInputs = captureScenes.length ? captureScenes : cmd === 'pixel-art' ? pixelInputs : cmd === 'snap' ? pos :
+    cmd === 'splat-attributes' ? pos.slice(1, 2) : ['render', 'turn', 'sheet', 'clip', 'atlas', 'passes', 'splat-groups', 'splat-redistribute'].includes(cmd)
+      ? pos.slice(0, 1) : [];
+  for (const file of new Set(splatInputs.filter(packedSplatFile))) {
+    const world = await require('./splat-exchange.js').load(file, lib().KIT);
+    shot?.dependency(path.resolve(file));
+    const name = path.basename(file), id = name.replace(/\W+/g, '-');
+    gaussianScenes.set(file, { id, name, seed: world.seed, build: () => ({ ...world }) });
+  }
+  const splatFiles = splatInputs.filter(gaussianFile);
   if (splatFiles.length) {
     const ink = require('../index.js');
     const { gaussianSplatWorld } = await import('../src/gaussian-splats.mjs');
@@ -4791,11 +5939,11 @@ async function run() {
       const name = path.basename(file), id = name.replace(/\W+/g, '-');
       gaussianScenes.set(file, {
         id, name, seed: 1,
-        build: () => gaussianSplatWorld(cloud, { size: num('size', 6), up: opt.up })
+        build: () => gaussianSplatWorld(cloud, { size: num('size', 6), up: opt.up, colorMode:cmd==='splat-attributes'||cmd==='pixel-art'||cmd==='splat-groups'||cmd==='splat-redistribute'||opt['scan-appearance']!==undefined||opt['splat-fit']!==undefined ? 'rgb':'baked', objectId:'gaussian-cloud' })
       });
     }
   }
-  const sceneryFiles = cmd === 'snap' ? pos.filter(sceneryFile)
+  const sceneryFiles = captureScenes.length ? captureScenes.filter(sceneryFile) : cmd === 'snap' ? pos.filter(sceneryFile)
     : ['render','turn','sheet','clip','surface-pixel'].includes(cmd) ? pos.slice(0,1).filter(sceneryFile) : [];
   for (const file of new Set(sceneryFiles)) {
     shot?.dependency(path.resolve(file));
@@ -4813,12 +5961,32 @@ async function run() {
       })
     });
   }
-  const gltfInputs = cmd === 'snap' ? pos :
-    ['render','turn','sheet','clip','passes','surface-pixel','inspect-gltf'].includes(cmd) ? pos.slice(0,1) : [];
+  const sceneFiles = captureScenes.length ? captureScenes : cmd === 'snap' ? pos : cmd === 'pixel-art' ? pixelInputs :
+    cmd === 'scene-pose' ? pos.slice(1, pos[0] === 'capture' ? 3 : 2) :
+    cmd === 'scene-record' ? pos.slice(1, 2) :
+    cmd === 'cable-route' && pos[0] === 'review' ? pos.slice(1, 2) :
+    cmd === 'mesh-uv' && ['layout', 'guide', 'select', 'edit'].includes(pos[0]) && typeof opt.object === 'string' ? pos.slice(1, 2) :
+    cmd === 'mesh-topology' && ['tint-remap','construction-light'].includes(pos[0]) ? pos.slice(1, 2) :
+    cmd === 'mesh-topology' && pos[0] === 'modifiers' && typeof opt.object === 'string' ? pos.slice(2, 3) :
+    cmd === 'mesh-topology' && (pos[0] === 'select' && typeof opt.view === 'string' ||
+      ['transform', 'repair', 'cut', 'boolean', 'retopology', 'face-region', 'edge-edit', 'bevel', 'shading', 'skin', 'shape-keys', 'tint'].includes(pos[0]) && typeof opt.object === 'string') ? pos.slice(1, 2) :
+    ['render', 'turn', 'sheet', 'clip', 'atlas', 'passes', 'surface-pixel', 'validate', 'splat-groups', 'splat-redistribute', 'protected-lod-review'].includes(cmd) ? pos.slice(0, 1) : [];
+  for (const file of new Set(sceneFiles.filter(file => /\.json$/i.test(file)))) {
+    if (!fs.existsSync(file)) continue;
+    let source;
+    try { source = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { continue; }
+    source = stageScene(file, source);
+    if (source?.assetParts === undefined) continue;
+    const onFile = shot?.dependency;
+    const imported = await require('./asset-part.js').loadSceneParts(source, file, { toolkit: lib(), onFile });
+    sceneAssetParts.set(path.resolve(file), imported);
+  }
+  const gltfInputs = captureScenes.length ? captureScenes : cmd === 'pixel-art' ? pixelInputs : cmd === 'snap' ? pos :
+    ['render','turn','sheet','clip','passes','surface-pixel','inspect-gltf','splat-groups','splat-redistribute'].includes(cmd) ? pos.slice(0,1) : [];
   for (const file of new Set(gltfInputs.filter(file=>/\.(gltf|glb)$/i.test(file)))) {
     if (opt.scene === true) die('--scene needs a glTF scene index');
     const world = await require('../index.js').readGaussianGltf(file, {
-      optional:true, scene:opt.scene === undefined ? undefined : num('scene'), onFile:shot?.dependency
+      optional:true, scene:cmd==='pixel-art' || opt.scene === undefined ? undefined : num('scene'), onFile:shot?.dependency
     });
     if (world) {
       const name = path.basename(file);

@@ -136,6 +136,21 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.generator.operations["proc.noise"].outputs.value` | value | `string = "field"` | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
 | `KIT.procedural.generator.operations["proc.noise"].run` | function | `(inputs, context)` | [guide](../headless-authoring.md#procedural-generation-and-recipes), [source](../../src/kit/par-generate.js) |
 | `KIT.procedural.generator.operations["proc.noise"].seed` | value | `string = "options"` | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"]` | namespace |  | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].description` | value | `string = "Evaluate a named two-, three- or four-coordinate noise field for procedural sampling."` | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].inputs` | namespace |  | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].inputs.family` | namespace |  | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].inputs.family.default` | value | `string = "perlin"` | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].inputs.family.type` | value | `string = "string"` | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].inputs.options` | alias | `Alias of KIT.procedural.generator.operations["proc.cable"].inputs.options` | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].inputs.time` | namespace |  | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].inputs.time.default` | value | `number = 0` | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].inputs.time.type` | value | `string = "seconds"` | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].outputs` | namespace |  | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].outputs.info` | value | `string = "record"` | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].outputs.value` | value | `string = "field"` | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].run` | function | `({ family,options,time }, context)` | [guide](../headless-authoring.md#procedural-generation-and-recipes), [source](../../src/kit/par-generate.js) |
+| `KIT.procedural.generator.operations["proc.noiseFamily"].seed` | value | `string = "options"` | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
 | `KIT.procedural.generator.operations["proc.parallax"]` | namespace |  | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
 | `KIT.procedural.generator.operations["proc.parallax"].inputs` | namespace |  | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
 | `KIT.procedural.generator.operations["proc.parallax"].inputs.layers` | value | `string = "array<record>"` | [guide](../headless-authoring.md#procedural-generation-and-recipes) |
@@ -323,7 +338,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.generator.reaction` | function | `({ width = 64, height = 48, steps = 400, spots, seed = 0, mask, maskChannel, threshold = 0, ...options } = {})` | [guide](../headless-authoring.md#procedural-generation-and-recipes), [source](../../src/kit/par-generate-fields.js) |
 | `KIT.procedural.generator.repeat` | function | `(source, { width = source?.width, height = source?.height, offset = [0, 0], scale = [1, 1] } = {})` | [guide](../headless-authoring.md#procedural-generation-and-recipes), [source](../../src/kit/par-generate-layout.js) |
 | `KIT.procedural.generator.sample` | function | `(source, { origin = [0, 0, 0], u = [1, 0, 0], v = [0, 1, 0], time = 0, ...size } = {})` | [guide](../headless-authoring.md#procedural-generation-and-recipes), [source](../../src/kit/par-generate-fields.js) |
-| `KIT.procedural.generator.scatter` | function | `({ bounds = { min: [0, 0], max: [1, 1] }, radius = .08, mask, maskChannel, threshold = 0, time = 0, seed = 0, reseed = mask === undefined ? 0 : 32, ...options } = {})` | [guide](../headless-authoring.md#procedural-generation-and-recipes), [source](../../src/kit/par-generate-fields.js) |
+| `KIT.procedural.generator.scatter` | function | `({ bounds = { min: [0, 0], max: [1, 1] }, radius = .08, mask, maskChannel, threshold = 0, time = 0, seed = 0, reseed, grid, ...options } = {})` | [guide](../headless-authoring.md#procedural-generation-and-recipes), [source](../../src/kit/par-generate-fields.js) |
 | `KIT.procedural.generator.shadeFieldSprite` | function | `(surface,materials=[],{time=surface?.time ?? 0}={})` | [guide](../headless-authoring.md#procedural-generation-and-recipes), [source](../../src/kit/par-generate-field-material.js) |
 | `KIT.procedural.generator.smpteColorBars` | function | `({ pattern = 'eg1', levels = 'full', blueOnly = false, width = 128, height = Math.max(1, Math.round(width * (pattern === 'rp219' ? 9 / 16 : 3 / 4))) } = {})` | [guide](../headless-authoring.md#procedural-generation-and-recipes), [source](../../src/kit/par-generate-broadcast.js) |
 | `KIT.procedural.generator.sparks` | function | `({ origin, time = 0, seed = 0, angle = -Math.PI / 2, spread = 1.2, speed = [17, 43], gravity = 24, start = 0, end = Infinity, rate = 26, lifetime = [.4, 1.2], tail = .075, size: radius = .8, core = '#fff1ab', edge = '#ef6839', ...options } = {})` | [guide](../headless-authoring.md#procedural-generation-and-recipes), [source](../../src/kit/par-generate-effects.js) |
@@ -347,11 +362,12 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.geometry.clipHeightMesh` | function | `(mesh, height, options = {})` | [source](../../src/kit/p10b-height-clipping.js) |
 | `KIT.procedural.geometry.clipPlanarFaces` | function | `(faces, planes)` | [source](../../src/kit/p29-convex-face-clipping.js) |
 | `KIT.procedural.geometry.clipSurface` | function | `(mesh, planes)` | [source](../../src/kit/p05-convex-clipping.js) |
+| `KIT.procedural.geometry.closestTrianglePoint` | function | `(p, t)` | [source](../../src/kit/p02-procedural-mesh.js) |
 | `KIT.procedural.geometry.convexPerimeter` | function | `(outline, {offset = 0, drift = [0,0], below = 0, above = 0, miterLimit = Infinity} = {})` | [source](../../src/kit/pay-inclined-perimeter.js) |
 | `KIT.procedural.geometry.delaunay` | function | `(input, { constraints = [], maxChecks = 16000000, maxFlips = 30000 } = {})` | [source](../../src/kit/p48-delaunay.js) |
-| `KIT.procedural.geometry.distanceTransform` | function | `(mask, { size, spacing = 1, signed = false, indices = true, maxCells = 3000000 } = {})` | [source](../../src/kit/p68-distance-transform.js) |
+| `KIT.procedural.geometry.distanceTransform` | function | `(mask, { size, spacing = 1, signed = false, indices = true, maxCells = 3000000, wrap = false } = {})` | [source](../../src/kit/p68-distance-transform.js) |
 | `KIT.procedural.geometry.dualContour` | function | `(field,bounds,options)` | [source](../../src/kit/p75-regular-dual-surfaces.js) |
-| `KIT.procedural.geometry.dualGrid` | function | `(field, rawBounds, { method = 'dualContour', cell = 0.12, iso = 0, normal, refine = 2, maxCells = 250000, maxSamples = 3800000, latticeBounds, ownedEdges, topology = true, captureField = false } = {})` | [source](../../src/kit/p75-regular-dual-surfaces.js) |
+| `KIT.procedural.geometry.dualGrid` | function | `(field, rawBounds, { method = 'dualContour', cell = 0.12, iso = 0, normal, refine = 2, maxCells = 250000, maxSamples = 3800000, latticeBounds, ownedEdges, topology = true, captureField = false, crossingKeys = false } = {})` | [source](../../src/kit/p75-regular-dual-surfaces.js) |
 | `KIT.procedural.geometry.fitExteriorOutline` | function | `({outline,required=null})` | [source](../../src/kit/paw-recessed-profile.js) |
 | `KIT.procedural.geometry.fitMonotoneOutline` | function | `({ outline, required = null })` | [source](../../src/kit/paz-monotone-outline.js) |
 | `KIT.procedural.geometry.fourD` | namespace |  | [guide](../four-dimensional.md) |
@@ -376,7 +392,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.geometry.implicitSurface` | function | `(field, bounds, options)` | [guide](../depth-maps.md#use-the-outputs), [guide](../depth-maps.md#javascript), [source](../../src/kit/p06-implicit-meshing.js) |
 | `KIT.procedural.geometry.implicitTriangles` | function | `(field, bounds, options, emit)` | [source](../../src/kit/p06-implicit-meshing.js) |
 | `KIT.procedural.geometry.inclinedPerimeter` | function | `(outline, pose, { offset = 0, below = 0, above = 0, miterLimit = Infinity } = {})` | [source](../../src/kit/pay-inclined-perimeter.js) |
-| `KIT.procedural.geometry.inspectUV` | function | `(source,{size=1024,padding=4,maxChecks=3000000,protectedSeams=source?.protectedSeams ?? []}={})` | [guide](../mesh-uv.md#reduce-an-authored-mesh), [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
+| `KIT.procedural.geometry.inspectUV` | function | `(source,{size=1024,padding=4,maxChecks=3000000,protectedSeams=source?.protectedSeams ?? [],cutSeams=source?.cutSeams ?? []}={})` | [guide](../mesh-uv.md#reduce-an-authored-mesh), [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
 | `KIT.procedural.geometry.intersectConvexPlans` | function | `(subject, boundary)` | [guide](../procedural.md#intersecting-convex-plans), [source](../../src/kit/paf-convex-plans.js) |
 | `KIT.procedural.geometry.meshPaths` | function | `(mesh, { sources, edgeCost, maxCost = Infinity, maxEdges = 1e6 } = {})` | [source](../../src/kit/pao-mesh-paths.js) |
 | `KIT.procedural.geometry.modelFur` | function | `(mesh, surface, noise, color, { maxLocks = 1000, density = 20 } = {})` | [source](../../src/kit/py-model-fur.js) |
@@ -395,7 +411,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.geometry.surfaceNets` | function | `(field,bounds,options)` | [source](../../src/kit/p75-regular-dual-surfaces.js) |
 | `KIT.procedural.geometry.toKitMesh` | function | `(mesh, resolveMaterial)` | [source](../../src/kit/p02-procedural-mesh.js) |
 | `KIT.procedural.geometry.topology` | function | `(mesh)` | [source](../../src/kit/pao-mesh-paths.js) |
-| `KIT.procedural.geometry.triangulate2D` | function | `(points)` | [source](../../src/kit/p04-profile-triangulation.js) |
+| `KIT.procedural.geometry.triangulate2D` | function | `(points, { retainBoundary = false } = {})` | [source](../../src/kit/p04-profile-triangulation.js) |
 | `KIT.procedural.geometry.triangulatePolygon` | function | `(rings, options = {})` | [source](../../src/kit/p48-delaunay.js) |
 
 ## KIT.procedural.grammar
@@ -433,6 +449,8 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.graph.arrays.operations["array.filter"].specialize` | function | `(spec, groups)` | [source](../../src/kit/par-graph-arrays.js) |
 | `KIT.procedural.graph.arrays.operations["array.map"]` | namespace |  |  |
 | `KIT.procedural.graph.arrays.operations["array.map"].specialize` | function | `(spec, groups)` | [source](../../src/kit/par-graph-arrays.js) |
+| `KIT.procedural.graph.arrays.operations["array.mapById"]` | namespace |  |  |
+| `KIT.procedural.graph.arrays.operations["array.mapById"].specialize` | function | `(spec, groups)` | [source](../../src/kit/par-graph-arrays.js) |
 | `KIT.procedural.graph.arrays.operations["array.reduce"]` | namespace |  |  |
 | `KIT.procedural.graph.arrays.operations["array.reduce"].specialize` | function | `(spec, groups)` | [source](../../src/kit/par-graph-arrays.js) |
 | `KIT.procedural.graph.arrays.operations["array.sort"]` | namespace |  |  |
@@ -464,7 +482,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.graph.arrays.stableSort` | function | `(items, key, direction='asc')` | [source](../../src/kit/par-graph-arrays.js) |
 | `KIT.procedural.graph.create` | function | `(source, { operations = {}, groups = {}, planOnly = false } = {})` | [guide](../headless-authoring.md#graphs-and-reusable-groups), [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/paq-node-graph.js) |
 | `KIT.procedural.graph.each` | function | `(elements, apply, { seed = 0, limit = 100000 } = {})` | [source](../../src/kit/paq-node-graph.js) |
-| `KIT.procedural.graph.group` | function | `(spec, { operations, groups, outputs } = {})` | [source](../../src/kit/paq-node-graph.js) |
+| `KIT.procedural.graph.group` | function | `(spec, { operations, groups, outputs, system } = {})` | [source](../../src/kit/paq-node-graph.js) |
 | `KIT.procedural.graph.material` | function | `({ height = 0, wetness = 0, ink = 0, palette = 'stone', spacing = .005, normalStrength = 1 } = {})` | [source](../../src/kit/par-graph-assets.js) |
 | `KIT.procedural.graph.operationSchema` | function | `(operation)` | [source](../../src/kit/paq-node-graph.js) |
 | `KIT.procedural.graph.operations` | registry | `Operation registry. See the graph reference.` |  |
@@ -472,6 +490,1164 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.graph.repeat` | function | `(value, times, apply, { seed = 0, limit = 4096 } = {})` | [source](../../src/kit/paq-node-graph.js) |
 | `KIT.procedural.graph.simulation` | function | `({ initial, step, dt = 1 / 60, checkpoint = 15, cache = 32, maxSteps = 10000, clone = P.data.clone, seed = 0 } = {})` | [source](../../src/kit/paq-node-graph.js) |
 | `KIT.procedural.graph.tiles` | function | `({ bounds, cell = [1, 1], seed = 0, mask = () => 1, vector = () => [0, 0], scale = 1, jitter = .25, limit = 65536, time = 0 } = {})` | [source](../../src/kit/par-graph-assets.js) |
+
+## KIT.procedural.graphControl
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.graphControl` | namespace |  |  |
+| `KIT.procedural.graphControl.execution` | function | `(time,seed,size=defaultSize)` | [source](../../src/kit/paq-graph-control.js) |
+| `KIT.procedural.graphControl.groupOperators` | value | `array` |  |
+| `KIT.procedural.graphControl.operations` | namespace |  |  |
+| `KIT.procedural.graphControl.operations["fn.branch"]` | namespace |  |  |
+| `KIT.procedural.graphControl.operations["fn.branch"].description` | value | `string = "Run only the chosen declared function and return its result."` |  |
+| `KIT.procedural.graphControl.operations["fn.branch"].specialize` | function | `(node,groups)` | [source](../../src/kit/paq-graph-control.js) |
+| `KIT.procedural.graphControl.operations["fn.get"]` | namespace |  |  |
+| `KIT.procedural.graphControl.operations["fn.get"].description` | value | `string = "Read a typed variable from a local scope."` |  |
+| `KIT.procedural.graphControl.operations["fn.get"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-control.js) |
+| `KIT.procedural.graphControl.operations["fn.loop"]` | namespace |  |  |
+| `KIT.procedural.graphControl.operations["fn.loop"].description` | value | `string = "Repeat a declared state function within a literal bound, with an optional continuation test."` |  |
+| `KIT.procedural.graphControl.operations["fn.loop"].specialize` | function | `(node,groups)` | [source](../../src/kit/paq-graph-control.js) |
+| `KIT.procedural.graphControl.operations["fn.scope"]` | namespace |  |  |
+| `KIT.procedural.graphControl.operations["fn.scope"].description` | value | `string = "Open a typed local variable scope with an optional parent scope."` |  |
+| `KIT.procedural.graphControl.operations["fn.scope"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-control.js) |
+| `KIT.procedural.graphControl.operations["fn.sequence"]` | namespace |  |  |
+| `KIT.procedural.graphControl.operations["fn.sequence"].description` | value | `string = "Run declared functions in order, passing the result of each as the next state."` |  |
+| `KIT.procedural.graphControl.operations["fn.sequence"].specialize` | function | `(node,groups)` | [source](../../src/kit/paq-graph-control.js) |
+| `KIT.procedural.graphControl.operations["fn.set"]` | namespace |  |  |
+| `KIT.procedural.graphControl.operations["fn.set"].description` | value | `string = "Set a typed variable and return the next scope value."` |  |
+| `KIT.procedural.graphControl.operations["fn.set"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-control.js) |
+| `KIT.procedural.graphControl.operations["fn.system"]` | namespace |  |  |
+| `KIT.procedural.graphControl.operations["fn.system"].description` | value | `string = "Read the active position, size, time, seed, or typed context value."` |  |
+| `KIT.procedural.graphControl.operations["fn.system"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-control.js) |
+| `KIT.procedural.graphControl.operations["fn.withSystem"]` | namespace |  |  |
+| `KIT.procedural.graphControl.operations["fn.withSystem"].description` | value | `string = "Call a function with an explicit position, size and additional context values."` |  |
+| `KIT.procedural.graphControl.operations["fn.withSystem"].specialize` | function | `(node,groups)` | [source](../../src/kit/paq-graph-control.js) |
+| `KIT.procedural.graphControl.sameSystem` | function | `(a,b)` | [source](../../src/kit/paq-graph-control.js) |
+| `KIT.procedural.graphControl.typedOperators` | value | `array` |  |
+| `KIT.procedural.graphControl.validScope` | function | `(scope)` | [source](../../src/kit/paq-graph-control.js) |
+
+## KIT.procedural.graphFunctions
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.graphFunctions` | namespace |  |  |
+| `KIT.procedural.graphFunctions.compatible` | function | `(from, to)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.operations` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.branch"]` | alias | `Alias of KIT.procedural.graphControl.operations["fn.branch"]` |  |
+| `KIT.procedural.graphFunctions.operations["fn.cast"]` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.cast"].description` | value | `string = "Explicitly cast between finite numbers, signed safe integers, normalized scalars, and Booleans."` |  |
+| `KIT.procedural.graphFunctions.operations["fn.cast"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.operations["fn.color"]` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.color"].description` | value | `string = "Build RGB(A), read components or luminance, and mix colors in linear light."` |  |
+| `KIT.procedural.graphFunctions.operations["fn.color"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.operations["fn.compare"]` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.compare"].description` | value | `string = "Compare two values of a declared type and return a Boolean."` |  |
+| `KIT.procedural.graphFunctions.operations["fn.compare"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.operations["fn.get"]` | alias | `Alias of KIT.procedural.graphControl.operations["fn.get"]` |  |
+| `KIT.procedural.graphFunctions.operations["fn.logic"]` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.logic"].description` | value | `string = "Combine Boolean values with and, or, xor, or not."` |  |
+| `KIT.procedural.graphFunctions.operations["fn.logic"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.operations["fn.loop"]` | alias | `Alias of KIT.procedural.graphControl.operations["fn.loop"]` |  |
+| `KIT.procedural.graphFunctions.operations["fn.math"]` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.math"].description` | value | `string = "Evaluate a named numeric function or arithmetic operation in a declared scalar type."` |  |
+| `KIT.procedural.graphFunctions.operations["fn.math"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"]` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].description` | value | `string = "Sample a typed color texture at explicit UVs and return straight linear sRGB RGBA."` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.filter` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.filter.default` | value | `string = "image"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.filter.type` | value | `string = "string"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.mip` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.mip.default` | value | `number = 0` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.mip.type` | value | `string = "number"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.mipFilter` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.mipFilter.default` | value | `string = "linear"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.mipFilter.type` | value | `string = "string"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.source` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.uv` | value | `string = "vec2"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.wrapU` | alias | `Alias of KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.filter` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.wrapV` | alias | `Alias of KIT.procedural.graphFunctions.operations["fn.sampleColor"].inputs.filter` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].outputs` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].outputs.value` | value | `string = "srgb-linear"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleColor"].run` | function | `({source,uv,...options},context)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"]` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].description` | value | `string = "Sample a typed unitless grayscale texture or mask at explicit UVs."` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.filter` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.filter.default` | value | `string = "image"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.filter.type` | value | `string = "string"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.mip` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.mip.default` | value | `number = 0` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.mip.type` | value | `string = "number"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.mipFilter` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.mipFilter.default` | value | `string = "linear"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.mipFilter.type` | value | `string = "string"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.source` | value | `string = "grayImage"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.uv` | value | `string = "vec2"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.wrapU` | alias | `Alias of KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.filter` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.wrapV` | alias | `Alias of KIT.procedural.graphFunctions.operations["fn.sampleGray"].inputs.filter` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].outputs` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].outputs.value` | value | `string = "number"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.sampleGray"].run` | function | `({source,uv,...options},context)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.operations["fn.scope"]` | alias | `Alias of KIT.procedural.graphControl.operations["fn.scope"]` |  |
+| `KIT.procedural.graphFunctions.operations["fn.select"]` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.select"].description` | value | `string = "Choose one of two computed values that have the same declared type."` |  |
+| `KIT.procedural.graphFunctions.operations["fn.select"].specialize` | function | `({type})` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.operations["fn.sequence"]` | alias | `Alias of KIT.procedural.graphControl.operations["fn.sequence"]` |  |
+| `KIT.procedural.graphFunctions.operations["fn.set"]` | alias | `Alias of KIT.procedural.graphControl.operations["fn.set"]` |  |
+| `KIT.procedural.graphFunctions.operations["fn.system"]` | alias | `Alias of KIT.procedural.graphControl.operations["fn.system"]` |  |
+| `KIT.procedural.graphFunctions.operations["fn.text"]` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.text"].description` | value | `string = "Join strings, count UTF-16 code units or test for a substring."` |  |
+| `KIT.procedural.graphFunctions.operations["fn.text"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.operations["fn.toInteger"]` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.toInteger"].description` | value | `string = "Convert a finite number to a signed safe integer with an explicit rounding policy."` |  |
+| `KIT.procedural.graphFunctions.operations["fn.toInteger"].inputs` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.toInteger"].inputs.a` | value | `string = "number"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.toInteger"].inputs.rounding` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.toInteger"].inputs.rounding.default` | value | `string = "exact"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.toInteger"].inputs.rounding.type` | value | `string = "string"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.toInteger"].outputs` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.toInteger"].outputs.value` | value | `string = "integer"` |  |
+| `KIT.procedural.graphFunctions.operations["fn.toInteger"].run` | function | `(values)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.operations["fn.valueProcessor"]` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.valueProcessor"].description` | value | `string = "Evaluate a uniform typed program once and expose its named non-image results."` |  |
+| `KIT.procedural.graphFunctions.operations["fn.valueProcessor"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.operations["fn.vector"]` | namespace |  |  |
+| `KIT.procedural.graphFunctions.operations["fn.vector"].description` | value | `string = "Construct, swizzle, and operate on a declared two-, three-, or four-component vector."` |  |
+| `KIT.procedural.graphFunctions.operations["fn.vector"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.operations["fn.withSystem"]` | alias | `Alias of KIT.procedural.graphControl.operations["fn.withSystem"]` |  |
+| `KIT.procedural.graphFunctions.textureType` | function | `(type)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.typedOperations` | value | `array` |  |
+| `KIT.procedural.graphFunctions.types` | value | `array` |  |
+| `KIT.procedural.graphFunctions.validInputType` | function | `(type)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.validResultType` | function | `(type)` | [source](../../src/kit/paq-graph-functions.js) |
+| `KIT.procedural.graphFunctions.validType` | function | `(type)` | [source](../../src/kit/paq-graph-functions.js) |
+
+## KIT.procedural.graphImages
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.graphImages` | namespace |  |  |
+| `KIT.procedural.graphImages.advancedHeight` | namespace |  |  |
+| `KIT.procedural.graphImages.advancedHeight.bevel` | function | `(source, options = {})` | [source](../../src/kit/paq-advanced-height-images.js) |
+| `KIT.procedural.graphImages.advancedHeight.edgeWear` | function | `(source, options = {}, mask = null)` | [source](../../src/kit/paq-advanced-height-images.js) |
+| `KIT.procedural.graphImages.advancedHeight.emboss` | function | `(source, options = {})` | [source](../../src/kit/paq-advanced-height-images.js) |
+| `KIT.procedural.graphImages.advancedHeight.heightFrequency` | function | `(source, options = {})` | [source](../../src/kit/paq-advanced-height-images.js) |
+| `KIT.procedural.graphImages.advancedHeight.heightShadow` | function | `(source, options = {})` | [source](../../src/kit/paq-advanced-height-images.js) |
+| `KIT.procedural.graphImages.advancedTexture` | namespace |  |  |
+| `KIT.procedural.graphImages.advancedTexture.scanCleanup` | function | `(source, options = {}, mask = null, illumination = null)` | [source](../../src/kit/paq-advanced-texture-images.js) |
+| `KIT.procedural.graphImages.advancedTexture.seamRepair` | function | `(source, options = {})` | [source](../../src/kit/paq-advanced-texture-images.js) |
+| `KIT.procedural.graphImages.advancedTexture.slopeBlur` | function | `(source, slopeSource, options = {})` | [source](../../src/kit/paq-advanced-texture-images.js) |
+| `KIT.procedural.graphImages.blend` | function | `(background, foreground, { mode = 'copy', opacity = 1, mask = null, crop = {}, alpha = 'source', clamp = 'auto' } = {})` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.channelMath` | function | `(a, b, operation, { precision = 'float64', outOfRange = 'error' } = {})` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.convert` | function | `(source, target, { outOfRange = 'error', dropAlpha = false, onClip } = {})` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.corrections` | namespace |  |  |
+| `KIT.procedural.graphImages.corrections.autoLevels` | function | `(source, options = {})` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.corrections.colorReplace` | function | `(source, from, to, options = {})` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.corrections.colorSelect` | function | `(source, color, options = {})` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.corrections.contrast` | function | `(source, options = {})` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.corrections.curve` | function | `(source, definition, options = {})` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.corrections.exposure` | function | `(source, options = {})` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.corrections.histogram` | function | `(source, options)` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.corrections.histogramAdjust` | function | `(source, options = {})` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.corrections.hsl` | function | `(source, options = {})` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.corrections.hsv` | function | `(source, options = {})` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.corrections.invert` | function | `(source, options = {})` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.corrections.levels` | function | `(source, options = {})` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.corrections.posterize` | function | `(source, options = {})` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.corrections.threshold` | function | `(source, options = {})` | [source](../../src/kit/paq-color-corrections.js) |
+| `KIT.procedural.graphImages.declare` | function | `(source, settings)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.displaySamples` | function | `(source, bitDepth, outOfRange = 'clamp')` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.filters` | namespace |  |  |
+| `KIT.procedural.graphImages.filters.anisotropicBlur` | function | `(source, options = {})` | [source](../../src/kit/paq-filter-images.js) |
+| `KIT.procedural.graphImages.filters.antialias` | function | `(source, options = {})` | [source](../../src/kit/paq-filter-images.js) |
+| `KIT.procedural.graphImages.filters.directionalBlur` | function | `(source, options = {})` | [source](../../src/kit/paq-filter-images.js) |
+| `KIT.procedural.graphImages.filters.gaussianBlur` | function | `(source, options = {})` | [source](../../src/kit/paq-filter-images.js) |
+| `KIT.procedural.graphImages.filters.highPass` | function | `(source, options = {})` | [source](../../src/kit/paq-filter-images.js) |
+| `KIT.procedural.graphImages.filters.radialBlur` | function | `(source, options = {})` | [source](../../src/kit/paq-filter-images.js) |
+| `KIT.procedural.graphImages.filters.sharpen` | function | `(source, options = {})` | [source](../../src/kit/paq-filter-images.js) |
+| `KIT.procedural.graphImages.filters.unsharpMask` | function | `(source, options = {})` | [source](../../src/kit/paq-filter-images.js) |
+| `KIT.procedural.graphImages.filters.variableBlur` | function | `(source, radiusMap, options = {})` | [source](../../src/kit/paq-filter-images.js) |
+| `KIT.procedural.graphImages.format` | value | `string = "ink-studio/graph-image"` |  |
+| `KIT.procedural.graphImages.inspect` | function | `(source)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.layerMaterials` | function | `(base, layer, options, mask)` | [source](../../src/kit/paq-graph-image-layering.js) |
+| `KIT.procedural.graphImages.morphology` | namespace |  |  |
+| `KIT.procedural.graphImages.morphology.dilate` | function | `(source, options = {})` | [source](../../src/kit/paq-distance-images.js) |
+| `KIT.procedural.graphImages.morphology.distance` | function | `(source, options = {})` | [source](../../src/kit/paq-distance-images.js) |
+| `KIT.procedural.graphImages.morphology.edgeDetect` | function | `(source, options = {})` | [source](../../src/kit/paq-distance-images.js) |
+| `KIT.procedural.graphImages.morphology.erode` | function | `(source, options = {})` | [source](../../src/kit/paq-distance-images.js) |
+| `KIT.procedural.graphImages.morphology.outline` | function | `(source, options = {})` | [source](../../src/kit/paq-distance-images.js) |
+| `KIT.procedural.graphImages.morphology.propagate` | function | `(source, nearest)` | [source](../../src/kit/paq-distance-images.js) |
+| `KIT.procedural.graphImages.morphology.signedDistance` | function | `(source, options = {})` | [source](../../src/kit/paq-distance-images.js) |
+| `KIT.procedural.graphImages.noise` | function | `(family, width, height, options = {}, graphSeed = 0, time = 0)` | [source](../../src/kit/paq-generator-noise.js) |
+| `KIT.procedural.graphImages.normals` | namespace |  |  |
+| `KIT.procedural.graphImages.normals.encode` | function | `(target, data, p, vector, fourth, policy = 'clamp')` | [source](../../src/kit/paq-geometry-image-filters.js) |
+| `KIT.procedural.graphImages.normals.heightBlend` | function | `(baseSource, layerSource, options = {}, mask = null)` | [source](../../src/kit/paq-geometry-image-filters.js) |
+| `KIT.procedural.graphImages.normals.heightToNormal` | function | `(source, options = {})` | [source](../../src/kit/paq-geometry-image-filters.js) |
+| `KIT.procedural.graphImages.normals.mixVectors` | function | `(base, detail, method, weight)` | [source](../../src/kit/paq-geometry-image-filters.js) |
+| `KIT.procedural.graphImages.normals.normalCombine` | function | `(baseSource, detailSource, options = {}, mask = null)` | [source](../../src/kit/paq-geometry-image-filters.js) |
+| `KIT.procedural.graphImages.normals.normalDecode` | function | `(source, options = {})` | [source](../../src/kit/paq-geometry-image-filters.js) |
+| `KIT.procedural.graphImages.normals.normalInvert` | function | `(source, options = {})` | [source](../../src/kit/paq-geometry-image-filters.js) |
+| `KIT.procedural.graphImages.normals.normalNormalize` | function | `(source, options = {})` | [source](../../src/kit/paq-geometry-image-filters.js) |
+| `KIT.procedural.graphImages.normals.normalOrientation` | function | `(source, options = {})` | [source](../../src/kit/paq-geometry-image-filters.js) |
+| `KIT.procedural.graphImages.normals.normalRotate` | function | `(source, options = {})` | [source](../../src/kit/paq-geometry-image-filters.js) |
+| `KIT.procedural.graphImages.normals.normalSpace` | function | `(source, options = {}, surface = null, tangentMap = null, handednessMap = null)` | [source](../../src/kit/paq-geometry-image-filters.js) |
+| `KIT.procedural.graphImages.normals.reader` | function | `(image)` | [source](../../src/kit/paq-geometry-image-filters.js) |
+| `KIT.procedural.graphImages.normals.reencode` | function | `(image, precision, policy)` | [source](../../src/kit/paq-geometry-image-filters.js) |
+| `KIT.procedural.graphImages.operations` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.anisotropicBlur"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.anisotropicBlur"].description` | value | `string = "Apply rotated Gaussian kernels with separate along and across radii."` |  |
+| `KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options.default` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options.type` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value.type` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value.typeFrom` | value | `string = "source"` |  |
+| `KIT.procedural.graphImages.operations["image.anisotropicBlur"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.antialias"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.antialias"].description` | value | `string = "Apply edge-adaptive subpixel reconstruction to diagonal raster edges."` |  |
+| `KIT.procedural.graphImages.operations["image.antialias"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.antialias"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.antialias"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.antialias"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.antialias"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.antialias"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.autoLevels"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.autoLevels"].description` | value | `string = "Fit linked levels from exact percentiles of visible decoded samples and return the measured bounds."` |  |
+| `KIT.procedural.graphImages.operations["image.autoLevels"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.autoLevels"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.autoLevels"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.autoLevels"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.autoLevels"].outputs.report` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.autoLevels"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.autoLevels"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.bevel"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.bevel"].description` | value | `string = "Build a typed bevel height with editable distance profile and inner or outer reach."` |  |
+| `KIT.procedural.graphImages.operations["image.bevel"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.bevel"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.bevel"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.bevel"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.bevel"].outputs.value` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.bevel"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.blend"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.blend"].description` | value | `string = "Blend typed images at native precision with a grayscale opacity mask, crop, alpha policy and explicit clamping."` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.alpha` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.alpha.default` | value | `string = "source"` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.alpha.type` | value | `string = "string"` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.background` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.clamp` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.clamp.default` | value | `string = "auto"` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.clamp.type` | value | `string = "string"` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.crop` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.crop.default` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.crop.type` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.foreground` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.mask` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.mask.default` | value | `null` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.mask.type` | value | `string = "any"` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.mode` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.mode.default` | value | `string = "copy"` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.mode.type` | value | `string = "string"` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.opacity` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.opacity.default` | value | `number = 1` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].inputs.opacity.type` | value | `string = "unitScalar"` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.blend"].outputs.value` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.blend"].outputs.value.type` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].outputs.value.typeFrom` | value | `string = "background"` |  |
+| `KIT.procedural.graphImages.operations["image.blend"].run` | function | `({ background, foreground, ...options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.channelMath"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.channelMath"].description` | value | `string = "Apply arithmetic to decoded typed channels and write float64 unless an output precision is chosen."` |  |
+| `KIT.procedural.graphImages.operations["image.channelMath"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.channelMath"].inputs.a` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.channelMath"].inputs.b` | value | `string = "any"` |  |
+| `KIT.procedural.graphImages.operations["image.channelMath"].inputs.operation` | value | `string = "string"` |  |
+| `KIT.procedural.graphImages.operations["image.channelMath"].inputs.options` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.channelMath"].inputs.options.default` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.channelMath"].inputs.options.type` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.channelMath"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.channelMath"].outputs.value` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.channelMath"].outputs.value.type` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.channelMath"].outputs.value.typeFrom` | value | `string = "a"` |  |
+| `KIT.procedural.graphImages.operations["image.channelMath"].run` | function | `({ a, b, operation, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.colorReplace"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.colorReplace"].description` | value | `string = "Replace an authored color with a typed swatch while retaining coverage and precision."` |  |
+| `KIT.procedural.graphImages.operations["image.colorReplace"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.colorReplace"].inputs.from` | value | `string = "any"` |  |
+| `KIT.procedural.graphImages.operations["image.colorReplace"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.colorReplace"].inputs.source` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.colorReplace"].inputs.to` | value | `string = "any"` |  |
+| `KIT.procedural.graphImages.operations["image.colorReplace"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.colorReplace"].outputs.value` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.colorReplace"].run` | function | `({ source, from, to, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.colorSelect"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.colorSelect"].description` | value | `string = "Generate a typed mask for a swatch using RGB, OKLab or OKLab chroma distance."` |  |
+| `KIT.procedural.graphImages.operations["image.colorSelect"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.colorSelect"].inputs.color` | value | `string = "any"` |  |
+| `KIT.procedural.graphImages.operations["image.colorSelect"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.colorSelect"].inputs.source` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.colorSelect"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.colorSelect"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.colorSelect"].run` | function | `({ source, color, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.contrast"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.contrast"].description` | value | `string = "Scale the distance of decoded samples from an authored pivot."` |  |
+| `KIT.procedural.graphImages.operations["image.contrast"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.contrast"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.contrast"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.contrast"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.contrast"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.contrast"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.convert"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.convert"].description` | value | `string = "Convert the channel layout, precision, color space or alpha convention of a typed image."` |  |
+| `KIT.procedural.graphImages.operations["image.convert"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.crop"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.crop"].description` | value | `string = "Extract a pixel or normalized source rectangle with an optional output extent."` |  |
+| `KIT.procedural.graphImages.operations["image.crop"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.crop"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.crop"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.crop"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.crop"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.crop"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.curve"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.curve"].description` | value | `string = "Apply an editable channel curve with named stops, cubic handles and clamp or repeat addressing."` |  |
+| `KIT.procedural.graphImages.operations["image.curve"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.curve"].inputs.curve` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.curve"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.curve"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.curve"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.curve"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.curve"].run` | function | `({ source, curve, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.declare"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.declare"].description` | value | `string = "Attach a verified image contract to a legacy raster using a literal descriptor."` |  |
+| `KIT.procedural.graphImages.operations["image.declare"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.dilate"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.dilate"].description` | value | `string = "Grow a typed mask by an exact Euclidean radius with per-axis border handling."` |  |
+| `KIT.procedural.graphImages.operations["image.dilate"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.dilate"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.dilate"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.dilate"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.dilate"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.dilate"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.directionalBlur"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.directionalBlur"].description` | value | `string = "Average along a centered line with subpixel samples and a clockwise angle."` |  |
+| `KIT.procedural.graphImages.operations["image.directionalBlur"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.directionalBlur"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.directionalBlur"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.directionalBlur"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.directionalBlur"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.directionalBlur"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.directionalWarp"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.directionalWarp"].description` | value | `string = "Displace a typed image along a fixed angle using a scalar map."` |  |
+| `KIT.procedural.graphImages.operations["image.directionalWarp"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.directionalWarp"].inputs.intensity` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.directionalWarp"].inputs.intensity.default` | value | `null` |  |
+| `KIT.procedural.graphImages.operations["image.directionalWarp"].inputs.intensity.type` | value | `string = "any"` |  |
+| `KIT.procedural.graphImages.operations["image.directionalWarp"].inputs.map` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.directionalWarp"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.directionalWarp"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.directionalWarp"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.directionalWarp"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.directionalWarp"].run` | function | `({ source, map, direction: angleMap, intensity, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.distance"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.distance"].description` | value | `string = "Measure exact nearest-seed distance and return original seed coordinates and a validity mask."` |  |
+| `KIT.procedural.graphImages.operations["image.distance"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.distance"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.distance"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.distance"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.distance"].outputs.nearest` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.distance"].outputs.valid` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.distance"].outputs.value` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.distance"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.edgeDetect"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.edgeDetect"].description` | value | `string = "Measure Sobel or Scharr gradient magnitude and return a thresholded typed mask."` |  |
+| `KIT.procedural.graphImages.operations["image.edgeDetect"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.edgeDetect"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.edgeDetect"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.edgeDetect"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.edgeDetect"].outputs.magnitude` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.edgeDetect"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.edgeDetect"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.edgeWear"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.edgeWear"].description` | value | `string = "Select convex or concave height features and optionally cut the selected surface."` |  |
+| `KIT.procedural.graphImages.operations["image.edgeWear"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask.default` | value | `null` |  |
+| `KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask.type` | value | `string = "any"` |  |
+| `KIT.procedural.graphImages.operations["image.edgeWear"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.edgeWear"].inputs.source` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.edgeWear"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.edgeWear"].outputs.height` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.edgeWear"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.edgeWear"].run` | function | `({ source, mask, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.emboss"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.emboss"].description` | value | `string = "Shade height as a neutral-centered emboss mask using an editable light direction."` |  |
+| `KIT.procedural.graphImages.operations["image.emboss"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.emboss"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.emboss"].inputs.source` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.emboss"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.emboss"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.emboss"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.erode"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.erode"].description` | value | `string = "Shrink a typed mask by an exact Euclidean radius with per-axis border handling."` |  |
+| `KIT.procedural.graphImages.operations["image.erode"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.erode"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.erode"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.erode"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.erode"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.erode"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.exposure"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.exposure"].description` | value | `string = "Apply exposure stops in linear light, retaining HDR in floating linear images."` |  |
+| `KIT.procedural.graphImages.operations["image.exposure"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.exposure"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.exposure"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.exposure"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.exposure"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.exposure"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.floodRegions"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.floodRegions"].description` | value | `string = "Label connected typed-image regions, with stable IDs and unwrapped charts at tile seams."` |  |
+| `KIT.procedural.graphImages.operations["image.floodRegions"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.floodRegions"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.floodRegions"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.floodRegions"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.floodRegions"].outputs.labels` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.floodRegions"].outputs.regions` | value | `string = "array<record>"` |  |
+| `KIT.procedural.graphImages.operations["image.floodRegions"].outputs.value` | value | `string = "regionField"` |  |
+| `KIT.procedural.graphImages.operations["image.floodRegions"].run` | function | `({ source, options }, context)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.gaussianBlur"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.gaussianBlur"].description` | value | `string = "Blur a typed material image with a separable Gaussian kernel."` |  |
+| `KIT.procedural.graphImages.operations["image.gaussianBlur"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.gaussianBlur"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.gaussianBlur"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.gaussianBlur"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.gaussianBlur"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.gaussianBlur"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.gradient"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.gradient"].description` | value | `string = "Sample an authored gradient ramp into a typed RGBA image along a UV segment."` |  |
+| `KIT.procedural.graphImages.operations["image.gradient"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.gradient"].inputs.height` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.gradient"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.gradient"].inputs.ramp` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.gradient"].inputs.width` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.gradient"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.gradient"].outputs.value` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.gradient"].run` | function | `({ ramp, width, height, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.gradientFromImage"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.gradientFromImage"].description` | value | `string = "Sample editable gradient pins along a UV path in an input color image."` |  |
+| `KIT.procedural.graphImages.operations["image.gradientFromImage"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.gradientFromImage"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.gradientFromImage"].inputs.source` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.gradientFromImage"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.gradientFromImage"].outputs.value` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.gradientFromImage"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.gradientMap"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.gradientMap"].description` | value | `string = "Map a typed measurement channel through a gradient ramp while retaining image alignment and coverage."` |  |
+| `KIT.procedural.graphImages.operations["image.gradientMap"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.gradientMap"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.gradientMap"].inputs.ramp` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.gradientMap"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.gradientMap"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.gradientMap"].outputs.value` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.gradientMap"].run` | function | `({ source, ramp, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.heightBlend"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.heightBlend"].description` | value | `string = "Blend aligned physical heights and return the shared material transition mask."` |  |
+| `KIT.procedural.graphImages.operations["image.heightBlend"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.heightBlend"].inputs.base` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.heightBlend"].inputs.layer` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.heightBlend"].inputs.mask` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.heightBlend"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.heightBlend"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.heightBlend"].outputs.value` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.heightBlend"].outputs.weight` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.heightBlend"].run` | function | `({ base, layer, mask, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.heightFrequency"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.heightFrequency"].description` | value | `string = "Separate relief into fine, middle and coarse bands and recombine them with independent gains."` |  |
+| `KIT.procedural.graphImages.operations["image.heightFrequency"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.heightFrequency"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.heightFrequency"].inputs.source` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.heightFrequency"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.heightFrequency"].outputs.coarse` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.heightFrequency"].outputs.fine` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.heightFrequency"].outputs.mid` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.heightFrequency"].outputs.value` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.heightFrequency"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.heightShadow"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.heightShadow"].description` | value | `string = "Trace a directional heightfield horizon and return hard or softened cast-shadow coverage."` |  |
+| `KIT.procedural.graphImages.operations["image.heightShadow"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.heightShadow"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.heightShadow"].inputs.source` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.heightShadow"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.heightShadow"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.heightShadow"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.heightToNormal"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.heightToNormal"].description` | value | `string = "Differentiate typed height into a tangent normal using physical spacing."` |  |
+| `KIT.procedural.graphImages.operations["image.heightToNormal"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.heightToNormal"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.heightToNormal"].inputs.source` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.heightToNormal"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.heightToNormal"].outputs.value` | value | `string = "normalImage"` |  |
+| `KIT.procedural.graphImages.operations["image.heightToNormal"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.highPass"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.highPass"].description` | value | `string = "Extract signed detail by subtracting a Gaussian, optionally adding a display bias."` |  |
+| `KIT.procedural.graphImages.operations["image.highPass"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.highPass"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.highPass"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.highPass"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.highPass"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.highPass"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.histogram"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.histogram"].description` | value | `string = "Count decoded samples with explicit bins, clipping counts and range."` |  |
+| `KIT.procedural.graphImages.operations["image.histogram"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.histogram"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.histogram"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.histogram"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.histogram"].outputs.value` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.histogram"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.histogramAdjust"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.histogramAdjust"].description` | value | `string = "Equalize, remap, shift, scan or select an interval of sample values."` |  |
+| `KIT.procedural.graphImages.operations["image.histogramAdjust"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.histogramAdjust"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.histogramAdjust"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.histogramAdjust"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.histogramAdjust"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.histogramAdjust"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.hsl"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.hsl"].description` | value | `string = "Rotate HSL hue and adjust saturation and lightness in display RGB."` |  |
+| `KIT.procedural.graphImages.operations["image.hsl"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.hsl"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.hsl"].inputs.source` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.hsl"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.hsl"].outputs.value` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.hsl"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.hsv"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.hsv"].description` | value | `string = "Rotate HSV hue and adjust saturation and value in display RGB."` |  |
+| `KIT.procedural.graphImages.operations["image.hsv"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.hsv"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.hsv"].inputs.source` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.hsv"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.hsv"].outputs.value` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.hsv"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.inspect"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.inspect"].description` | value | `string = "Report image extent and the full sampling and sample encoding contract."` |  |
+| `KIT.procedural.graphImages.operations["image.inspect"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.inspect"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.inspect"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.inspect"].outputs.value` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.inspect"].run` | function | `({ source })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.invert"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.invert"].description` | value | `string = "Invert decoded samples around a pivot while preserving alpha."` |  |
+| `KIT.procedural.graphImages.operations["image.invert"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.invert"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.invert"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.invert"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.invert"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.invert"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.levels"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.levels"].description` | value | `string = "Map input black and white through gamma to an output range."` |  |
+| `KIT.procedural.graphImages.operations["image.levels"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.levels"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.levels"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.levels"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.levels"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.levels"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.multiDirectionalWarp"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.multiDirectionalWarp"].description` | value | `string = "Chain or blend opposed displacements along one, two or four axes."` |  |
+| `KIT.procedural.graphImages.operations["image.multiDirectionalWarp"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.multiDirectionalWarp"].inputs.intensity` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.multiDirectionalWarp"].inputs.intensity.default` | value | `null` |  |
+| `KIT.procedural.graphImages.operations["image.multiDirectionalWarp"].inputs.intensity.type` | value | `string = "any"` |  |
+| `KIT.procedural.graphImages.operations["image.multiDirectionalWarp"].inputs.map` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.multiDirectionalWarp"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.multiDirectionalWarp"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.multiDirectionalWarp"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.multiDirectionalWarp"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.multiDirectionalWarp"].run` | function | `({ source, map, direction: angleMap, intensity, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.noise"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.noise"].description` | value | `string = "Bake a named scalar noise family into a typed image with spatial controls and optional looping motion."` |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs.family` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs.family.default` | value | `string = "perlin"` |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs.family.type` | value | `string = "string"` |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs.height` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs.height.default` | value | `number = 128` |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs.height.type` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs.time` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs.time.default` | value | `number = 0` |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs.time.type` | value | `string = "seconds"` |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs.width` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs.width.default` | value | `number = 128` |  |
+| `KIT.procedural.graphImages.operations["image.noise"].inputs.width.type` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.noise"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.noise"].outputs.info` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.noise"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.noise"].run` | function | `({ family, width, height, options,time }, context)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.noise"].seed` | value | `string = "options"` |  |
+| `KIT.procedural.graphImages.operations["image.nonuniformWarp"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.nonuniformWarp"].description` | value | `string = "Drive displacement strength and local direction with independent scalar maps."` |  |
+| `KIT.procedural.graphImages.operations["image.nonuniformWarp"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.nonuniformWarp"].inputs.direction` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.nonuniformWarp"].inputs.intensity` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.nonuniformWarp"].inputs.intensity.default` | value | `null` |  |
+| `KIT.procedural.graphImages.operations["image.nonuniformWarp"].inputs.intensity.type` | value | `string = "any"` |  |
+| `KIT.procedural.graphImages.operations["image.nonuniformWarp"].inputs.map` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.nonuniformWarp"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.nonuniformWarp"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.nonuniformWarp"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.nonuniformWarp"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.nonuniformWarp"].run` | function | `({ source, map, direction: angleMap, intensity, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.normalCombine"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalCombine"].description` | value | `string = "Combine aligned normal maps with reoriented, whiteout or normalized interpolation and an optional mask."` |  |
+| `KIT.procedural.graphImages.operations["image.normalCombine"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalCombine"].inputs.base` | value | `string = "normalImage"` |  |
+| `KIT.procedural.graphImages.operations["image.normalCombine"].inputs.detail` | value | `string = "normalImage"` |  |
+| `KIT.procedural.graphImages.operations["image.normalCombine"].inputs.mask` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.normalCombine"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.normalCombine"].outputs` | alias | `Alias of KIT.procedural.graphImages.operations["image.heightToNormal"].outputs` |  |
+| `KIT.procedural.graphImages.operations["image.normalCombine"].run` | function | `({ base, detail, mask, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.normalDecode"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalDecode"].description` | value | `string = "Declare raw RGB or RGBA normal samples and their coordinate conventions."` |  |
+| `KIT.procedural.graphImages.operations["image.normalDecode"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalDecode"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.normalDecode"].inputs.source` | value | `string = "raster"` |  |
+| `KIT.procedural.graphImages.operations["image.normalDecode"].outputs` | alias | `Alias of KIT.procedural.graphImages.operations["image.heightToNormal"].outputs` |  |
+| `KIT.procedural.graphImages.operations["image.normalDecode"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.normalInvert"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalInvert"].description` | value | `string = "Reverse selected normal components in the declared coordinate space."` |  |
+| `KIT.procedural.graphImages.operations["image.normalInvert"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalInvert"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.normalInvert"].inputs.source` | value | `string = "normalImage"` |  |
+| `KIT.procedural.graphImages.operations["image.normalInvert"].outputs` | alias | `Alias of KIT.procedural.graphImages.operations["image.heightToNormal"].outputs` |  |
+| `KIT.procedural.graphImages.operations["image.normalInvert"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.normalNormalize"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalNormalize"].description` | value | `string = "Normalize normal vectors and fill zero vectors with an authored direction."` |  |
+| `KIT.procedural.graphImages.operations["image.normalNormalize"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalNormalize"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.normalNormalize"].inputs.source` | value | `string = "normalImage"` |  |
+| `KIT.procedural.graphImages.operations["image.normalNormalize"].outputs` | alias | `Alias of KIT.procedural.graphImages.operations["image.heightToNormal"].outputs` |  |
+| `KIT.procedural.graphImages.operations["image.normalNormalize"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.normalOrientation"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalOrientation"].description` | value | `string = "Convert the Y convention of a tangent normal map between OpenGL and DirectX."` |  |
+| `KIT.procedural.graphImages.operations["image.normalOrientation"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalOrientation"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.normalOrientation"].inputs.source` | value | `string = "normalImage"` |  |
+| `KIT.procedural.graphImages.operations["image.normalOrientation"].outputs` | alias | `Alias of KIT.procedural.graphImages.operations["image.heightToNormal"].outputs` |  |
+| `KIT.procedural.graphImages.operations["image.normalOrientation"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.normalRotate"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalRotate"].description` | value | `string = "Rotate normal vectors around an authored three-dimensional axis."` |  |
+| `KIT.procedural.graphImages.operations["image.normalRotate"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalRotate"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.normalRotate"].inputs.source` | value | `string = "normalImage"` |  |
+| `KIT.procedural.graphImages.operations["image.normalRotate"].outputs` | alias | `Alias of KIT.procedural.graphImages.operations["image.heightToNormal"].outputs` |  |
+| `KIT.procedural.graphImages.operations["image.normalRotate"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.normalSpace"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalSpace"].description` | value | `string = "Convert world and tangent normals through a uniform or per-texel tangent frame with handedness."` |  |
+| `KIT.procedural.graphImages.operations["image.normalSpace"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.normalSpace"].inputs.handedness` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.normalSpace"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.normalSpace"].inputs.source` | value | `string = "normalImage"` |  |
+| `KIT.procedural.graphImages.operations["image.normalSpace"].inputs.surface` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.normalSpace"].inputs.tangent` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.normalSpace"].outputs` | alias | `Alias of KIT.procedural.graphImages.operations["image.heightToNormal"].outputs` |  |
+| `KIT.procedural.graphImages.operations["image.normalSpace"].run` | function | `({ source, surface, tangent, handedness, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.outline"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.outline"].description` | value | `string = "Return combined, inner and outer distance outlines with optional coverage feathering."` |  |
+| `KIT.procedural.graphImages.operations["image.outline"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.outline"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.outline"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.outline"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.outline"].outputs.inner` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.outline"].outputs.outer` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.outline"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.outline"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.pack"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.pack"].description` | value | `string = "Pack selected typed image channels and numeric constants into one image."` |  |
+| `KIT.procedural.graphImages.operations["image.pack"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.perspective"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.perspective"].description` | value | `string = "Project the source onto a convex four-corner destination plane."` |  |
+| `KIT.procedural.graphImages.operations["image.perspective"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.perspective"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.perspective"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.perspective"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.perspective"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.perspective"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.polar"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.polar"].description` | value | `string = "Convert between Cartesian images and angular strips with aspect-correct radii."` |  |
+| `KIT.procedural.graphImages.operations["image.polar"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.polar"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.polar"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.polar"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.polar"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.polar"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.posterize"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.posterize"].description` | value | `string = "Quantize decoded samples to tonal steps or an ordered RGB palette."` |  |
+| `KIT.procedural.graphImages.operations["image.posterize"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.posterize"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.posterize"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.posterize"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.posterize"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.posterize"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.propagate"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.propagate"].description` | value | `string = "Copy original typed source samples through a nearest-seed coordinate image."` |  |
+| `KIT.procedural.graphImages.operations["image.propagate"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.propagate"].inputs.nearest` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.propagate"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.propagate"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.propagate"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.propagate"].run` | function | `({ source, nearest })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.radialBlur"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.radialBlur"].description` | value | `string = "Blur by rotating or zooming around an authored image center."` |  |
+| `KIT.procedural.graphImages.operations["image.radialBlur"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.radialBlur"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.radialBlur"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.radialBlur"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.radialBlur"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.radialBlur"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.regionLookup"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.regionLookup"].description` | value | `string = "Sample a typed texture by region-local UV, centroid, seed or unwrapped position."` |  |
+| `KIT.procedural.graphImages.operations["image.regionLookup"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.regionLookup"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.regionLookup"].inputs.regions` | value | `string = "regionField"` |  |
+| `KIT.procedural.graphImages.operations["image.regionLookup"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.regionLookup"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.regionLookup"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.regionLookup"].run` | function | `({ regions: field, source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.regionMap"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.regionMap"].description` | value | `string = "Bake position, geometry, random color, local UV or gradients from a flood region field."` |  |
+| `KIT.procedural.graphImages.operations["image.regionMap"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.regionMap"].inputs.kind` | value | `string = "string"` |  |
+| `KIT.procedural.graphImages.operations["image.regionMap"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.regionMap"].inputs.source` | value | `string = "regionField"` |  |
+| `KIT.procedural.graphImages.operations["image.regionMap"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.regionMap"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.regionMap"].run` | function | `({ source, kind, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.resize"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.resize"].description` | value | `string = "Resample a typed image using its own per-axis tiling and sampling policy. The output keeps the source port type."` |  |
+| `KIT.procedural.graphImages.operations["image.resize"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.resize"].inputs.height` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.resize"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.resize"].inputs.width` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.resize"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.resize"].outputs.value` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.resize"].outputs.value.type` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.resize"].outputs.value.typeFrom` | value | `string = "source"` |  |
+| `KIT.procedural.graphImages.operations["image.resize"].run` | function | `({ source, width, height })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.scanCleanup"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scanCleanup"].description` | value | `string = "Remove locally unsupported scan specks and optionally divide out a measured illumination map."` |  |
+| `KIT.procedural.graphImages.operations["image.scanCleanup"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scanCleanup"].inputs.illumination` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.scanCleanup"].inputs.mask` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.scanCleanup"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.scanCleanup"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.scanCleanup"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scanCleanup"].outputs.repaired` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.scanCleanup"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.scanCleanup"].run` | function | `({ source, mask, illumination, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.scatterColor"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].description` | value | `string = "Apply a solid or UV texture to selected color stamp surfaces."` |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].inputs.base` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].inputs.selection` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].inputs.selection.default` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].inputs.selection.type` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].inputs.source` | value | `string = "scatterSurface"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].inputs.textures` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].inputs.textures.default` | value | `array` |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].inputs.textures.type` | value | `string = "array<typedImage>"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].outputs.mask` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].outputs.value` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].run` | function | `({source,base,textures,selection,options},{seed})` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.scatterColor"].seed` | value | `string = "options"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterEdit"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterEdit"].description` | value | `string = "Turn a scatter selection into a hide or replacement edit for a fresh shape bake."` |  |
+| `KIT.procedural.graphImages.operations["image.scatterEdit"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterEdit"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.scatterEdit"].inputs.selection` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterEdit"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterEdit"].outputs.value` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterEdit"].run` | function | `({selection,options})` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].description` | value | `string = "Apply a solid or UV texture to selected grayscale stamp surfaces."` |  |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].inputs.base` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].inputs.selection` | alias | `Alias of KIT.procedural.graphImages.operations["image.scatterColor"].inputs.selection` |  |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].inputs.source` | value | `string = "scatterSurface"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].inputs.textures` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].inputs.textures.default` | value | `array` |  |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].inputs.textures.type` | value | `string = "array<typedImage>"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].outputs.mask` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].run` | function | `({source,base,textures,selection,options},{seed})` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.scatterGrayscale"].seed` | value | `string = "options"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterInspect"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterInspect"].description` | value | `string = "Inspect a resolved stamp at a texel or by instance ID."` |  |
+| `KIT.procedural.graphImages.operations["image.scatterInspect"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterInspect"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.scatterInspect"].inputs.source` | value | `string = "scatterSurface"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterInspect"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterInspect"].outputs.mask` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterInspect"].outputs.value` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterInspect"].run` | function | `({source,options})` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.scatterMask"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterMask"].description` | value | `string = "Select visible stamps by instance or shape ID, range, or stable seeded subset."` |  |
+| `KIT.procedural.graphImages.operations["image.scatterMask"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterMask"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.scatterMask"].inputs.source` | value | `string = "scatterSurface"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterMask"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterMask"].outputs.selection` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterMask"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterMask"].run` | function | `({source,options},{seed})` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.scatterMask"].seed` | value | `string = "options"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterSurface"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterSurface"].description` | value | `string = "Reassemble aligned scatter maps from independent typed images."` |  |
+| `KIT.procedural.graphImages.operations["image.scatterSurface"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterSurface"].inputs.coverage` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterSurface"].inputs.height` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.scatterSurface"].inputs.instanceId` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterSurface"].inputs.layout` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.scatterSurface"].inputs.normal` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.scatterSurface"].inputs.shapeId` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterSurface"].inputs.uv` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterSurface"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.scatterSurface"].outputs.value` | value | `string = "scatterSurface"` |  |
+| `KIT.procedural.graphImages.operations["image.scatterSurface"].run` | function | `(inputs)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.seamRepair"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.seamRepair"].description` | value | `string = "Join opposite tile edges with a scoped, alpha-safe crossfade that preserves the interior."` |  |
+| `KIT.procedural.graphImages.operations["image.seamRepair"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.seamRepair"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.seamRepair"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.seamRepair"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.seamRepair"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.seamRepair"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.shape"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shape"].description` | value | `string = "Bake a signed planar shape to aligned coverage, scalar profile, distance and bevel height at a chosen resolution."` |  |
+| `KIT.procedural.graphImages.operations["image.shape"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shape"].inputs.height` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shape"].inputs.height.default` | value | `number = 64` |  |
+| `KIT.procedural.graphImages.operations["image.shape"].inputs.height.type` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.shape"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.shape"].inputs.source` | value | `string = "shape2d"` |  |
+| `KIT.procedural.graphImages.operations["image.shape"].inputs.width` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shape"].inputs.width.default` | value | `number = 64` |  |
+| `KIT.procedural.graphImages.operations["image.shape"].inputs.width.type` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.shape"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shape"].outputs.distance` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.shape"].outputs.height` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.shape"].outputs.info` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.shape"].outputs.mask` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.shape"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.shape"].run` | function | `({source,width,height,options})` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].description` | value | `string = "Scatter signed planar and volumetric shapes and project aligned material maps from the highest visible surfaces."` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.background` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.clip` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.columns` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.columns.default` | value | `number = 8` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.columns.type` | value | `string = "number"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.density` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.edits` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.height` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.height.default` | value | `number = 64` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.height.type` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.mask` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.rows` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.rows.default` | value | `number = 6` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.rows.type` | value | `string = "number"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.shapes` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.shapes.default` | value | `array` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.shapes.type` | value | `string = "array<shape2d>"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.time` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.time.default` | value | `number = 0` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.time.type` | value | `string = "seconds"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.volumes` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.volumes.default` | value | `array` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.volumes.type` | value | `string = "array<field>"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.width` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.width.default` | value | `number = 96` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].inputs.width.type` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].outputs.coverage` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].outputs.instanceId` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].outputs.layout` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].outputs.materialId` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].outputs.normal` | value | `string = "normalImage"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].outputs.objectId` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].outputs.pigment` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].outputs.shapeId` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].outputs.surface` | value | `string = "scatterSurface"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].outputs.uv` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].outputs.value` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].run` | function | `({width,height,columns,rows,shapes,volumes,options,time,edits,...maps},{seed})` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.shapeSplatter"].seed` | value | `string = "options"` |  |
+| `KIT.procedural.graphImages.operations["image.sharpen"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.sharpen"].description` | value | `string = "Sharpen with a four-neighbor cross while retaining original coverage."` |  |
+| `KIT.procedural.graphImages.operations["image.sharpen"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.sharpen"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.sharpen"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.sharpen"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.sharpen"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.sharpen"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.shuffle"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.shuffle"].description` | value | `string = "Reorder, repeat or replace channels of one typed image."` |  |
+| `KIT.procedural.graphImages.operations["image.shuffle"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.signedDistance"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.signedDistance"].description` | value | `string = "Measure positive distance outside and negative distance inside a thresholded selection."` |  |
+| `KIT.procedural.graphImages.operations["image.signedDistance"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.signedDistance"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.signedDistance"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.signedDistance"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.signedDistance"].outputs.value` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.signedDistance"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.slopeBlur"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.slopeBlur"].description` | value | `string = "Follow a height gradient and accumulate a directional trail using average, minimum or maximum samples."` |  |
+| `KIT.procedural.graphImages.operations["image.slopeBlur"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.slopeBlur"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.slopeBlur"].inputs.slope` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.slopeBlur"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.slopeBlur"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.slopeBlur"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.slopeBlur"].run` | function | `({ source, slope, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.slopeWarp"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.slopeWarp"].description` | value | `string = "Displace uphill or downhill along the gradient of a scalar height or data map."` |  |
+| `KIT.procedural.graphImages.operations["image.slopeWarp"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.slopeWarp"].inputs.intensity` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.slopeWarp"].inputs.intensity.default` | value | `null` |  |
+| `KIT.procedural.graphImages.operations["image.slopeWarp"].inputs.intensity.type` | value | `string = "any"` |  |
+| `KIT.procedural.graphImages.operations["image.slopeWarp"].inputs.map` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.slopeWarp"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.slopeWarp"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.slopeWarp"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.slopeWarp"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.slopeWarp"].run` | function | `({ source, map, direction: angleMap, intensity, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.split"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.split"].description` | value | `string = "Split explicitly selected native channels into named scalar images, including alpha coverage."` |  |
+| `KIT.procedural.graphImages.operations["image.split"].specialize` | function | `({ params, inputs })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.symmetry"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.symmetry"].description` | value | `string = "Reflect an authored side across horizontal, vertical or paired axes."` |  |
+| `KIT.procedural.graphImages.operations["image.symmetry"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.symmetry"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.symmetry"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.symmetry"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.symmetry"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.symmetry"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.threshold"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.threshold"].description` | value | `string = "Create a typed coverage mask from a threshold with optional feathering."` |  |
+| `KIT.procedural.graphImages.operations["image.threshold"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.threshold"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.threshold"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.threshold"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.threshold"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.threshold"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].description` | value | `string = "Bake seeded grid, brick, column-stagger and checker patterns from an editable signed stamp."` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.columns` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.columns.default` | value | `number = 4` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.columns.type` | value | `string = "number"` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.height` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.height.default` | value | `number = 128` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.height.type` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.rows` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.rows.default` | value | `number = 6` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.rows.type` | value | `string = "number"` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.stamp` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.stamp.default` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.stamp.default.size` | value | `array` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.stamp.default.type` | value | `string = "rectangle"` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.stamp.type` | value | `string = "shape2d"` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.width` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.width.default` | value | `number = 128` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].inputs.width.type` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].outputs.course` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].outputs.coverage` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].outputs.layout` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].outputs.tileId` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].outputs.value` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].run` | function | `({width,height,columns,rows,stamp,options},{seed})` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.tileGenerator"].seed` | value | `string = "options"` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].description` | value | `string = "Drive signed tile selection, transforms, tint, density, visibility and overlap priority with independent typed maps."` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.color` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.columns` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.columns.default` | value | `number = 4` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.columns.type` | value | `string = "number"` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.controls` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.density` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.height` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.height.default` | value | `number = 128` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.height.type` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.position` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.priority` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.rotation` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.rows` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.rows.default` | value | `number = 6` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.rows.type` | value | `string = "number"` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.scale` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.selection` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.stamps` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.stamps.default` | value | `array` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.stamps.type` | value | `string = "array<shape2d>"` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.visibility` | alias | `Alias of KIT.procedural.graphImages.operations["image.edgeWear"].inputs.mask` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.width` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.width.default` | value | `number = 128` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].inputs.width.type` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].outputs.course` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].outputs.coverage` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].outputs.layout` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].outputs.stampId` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].outputs.tileId` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].outputs.value` | value | `string = "colorImage"` |  |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].run` | function | `({width,height,columns,rows,stamps,options,controls,...maps},{seed})` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.tileSampler"].seed` | value | `string = "options"` |  |
+| `KIT.procedural.graphImages.operations["image.toDisplay"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.toDisplay"].description` | value | `string = "Convert typed color to straight-alpha sRGB8 for legacy compositing and PNG exports."` |  |
+| `KIT.procedural.graphImages.operations["image.toDisplay"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.toDisplay"].inputs.outOfRange` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.toDisplay"].inputs.outOfRange.default` | value | `string = "clamp"` |  |
+| `KIT.procedural.graphImages.operations["image.toDisplay"].inputs.outOfRange.type` | value | `string = "string"` |  |
+| `KIT.procedural.graphImages.operations["image.toDisplay"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.toDisplay"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.toDisplay"].outputs.value` | value | `string = "displayRaster"` |  |
+| `KIT.procedural.graphImages.operations["image.toDisplay"].run` | function | `({ source, outOfRange })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.toHeight"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].description` | value | `string = "Map linear-light color or scalar samples to height using an explicit scale and units."` |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].inputs.channel` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].inputs.channel.default` | value | `string = "luminance"` |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].inputs.channel.type` | value | `string = "string"` |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].inputs.offset` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].inputs.offset.default` | value | `number = 0` |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].inputs.offset.type` | value | `string = "number"` |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].inputs.scale` | value | `string = "number"` |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].inputs.units` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].inputs.units.default` | value | `string = "art-px"` |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].inputs.units.type` | value | `string = "string"` |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].outputs.value` | value | `string = "heightImage"` |  |
+| `KIT.procedural.graphImages.operations["image.toHeight"].run` | function | `({ source, ...options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.toRaster"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.toRaster"].description` | value | `string = "Explicitly hand the raw samples of a typed image to a legacy raster operation."` |  |
+| `KIT.procedural.graphImages.operations["image.toRaster"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.toRaster"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.toRaster"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.toRaster"].outputs.value` | value | `string = "raster"` |  |
+| `KIT.procedural.graphImages.operations["image.toRaster"].run` | function | `({ source })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.transferPreset"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.transferPreset"].description` | value | `string = "Load a fresh editable curve or gradient ramp preset by stable name."` |  |
+| `KIT.procedural.graphImages.operations["image.transferPreset"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.transferPreset"].inputs.name` | value | `string = "string"` |  |
+| `KIT.procedural.graphImages.operations["image.transferPreset"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.transferPreset"].outputs.kind` | value | `string = "string"` |  |
+| `KIT.procedural.graphImages.operations["image.transferPreset"].outputs.label` | value | `string = "string"` |  |
+| `KIT.procedural.graphImages.operations["image.transferPreset"].outputs.value` | value | `string = "record"` |  |
+| `KIT.procedural.graphImages.operations["image.transferPreset"].run` | function | `({ name })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.transform"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.transform"].description` | value | `string = "Apply an affine matrix, scale, rotation and translation around an editable pivot."` |  |
+| `KIT.procedural.graphImages.operations["image.transform"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.transform"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.transform"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.transform"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.transform"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.transform"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.uniform"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.uniform"].description` | value | `string = "Promote a scalar or a tuple to a typed constant image. UNORM inputs use normalized values, linear float color can be HDR."` |  |
+| `KIT.procedural.graphImages.operations["image.uniform"].specialize` | function | `(node)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.unsharpMask"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.unsharpMask"].description` | value | `string = "Add back Gaussian detail with independent intensity and contrast threshold."` |  |
+| `KIT.procedural.graphImages.operations["image.unsharpMask"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.unsharpMask"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.unsharpMask"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.unsharpMask"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.unsharpMask"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.unsharpMask"].run` | function | `({ source, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.variableBlur"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.variableBlur"].description` | value | `string = "Scale the local Gaussian footprint per texel using an aligned scalar radius map."` |  |
+| `KIT.procedural.graphImages.operations["image.variableBlur"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.variableBlur"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.variableBlur"].inputs.radiusMap` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.variableBlur"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.variableBlur"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.variableBlur"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.variableBlur"].run` | function | `({ source, radiusMap, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.operations["image.vectorWarp"]` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.vectorWarp"].description` | value | `string = "Use a signed or centered RG displacement map with a selectable Y convention."` |  |
+| `KIT.procedural.graphImages.operations["image.vectorWarp"].inputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.vectorWarp"].inputs.intensity` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.vectorWarp"].inputs.intensity.default` | value | `null` |  |
+| `KIT.procedural.graphImages.operations["image.vectorWarp"].inputs.intensity.type` | value | `string = "any"` |  |
+| `KIT.procedural.graphImages.operations["image.vectorWarp"].inputs.map` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.vectorWarp"].inputs.options` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].inputs.options` |  |
+| `KIT.procedural.graphImages.operations["image.vectorWarp"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.graphImages.operations["image.vectorWarp"].outputs` | namespace |  |  |
+| `KIT.procedural.graphImages.operations["image.vectorWarp"].outputs.value` | alias | `Alias of KIT.procedural.graphImages.operations["image.anisotropicBlur"].outputs.value` |  |
+| `KIT.procedural.graphImages.operations["image.vectorWarp"].run` | function | `({ source, map, direction: angleMap, intensity, options })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.pack` | function | `(sources, routes, target = { intent: 'data' })` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.regions` | namespace |  |  |
+| `KIT.procedural.graphImages.regions.floodRegions` | function | `(source, options = {}, graphSeed = 0)` | [source](../../src/kit/paq-flood-region-images.js) |
+| `KIT.procedural.graphImages.regions.regionLookup` | function | `(source, texture, options = {})` | [source](../../src/kit/paq-flood-region-images.js) |
+| `KIT.procedural.graphImages.regions.regionMap` | function | `(source, kind, options = {})` | [source](../../src/kit/paq-flood-region-images.js) |
+| `KIT.procedural.graphImages.regions.valid` | function | `(value)` | [source](../../src/kit/paq-flood-region-images.js) |
+| `KIT.procedural.graphImages.resize` | function | `(source, width, height)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.scatterMappers` | namespace |  |  |
+| `KIT.procedural.graphImages.scatterMappers.color` | function | `(src,base,textures,select,options,seed)` | [source](../../src/kit/paq-def-scatter-mappers.js) |
+| `KIT.procedural.graphImages.scatterMappers.edit` | function | `(selection,options={})` | [source](../../src/kit/paq-def-scatter-mappers.js) |
+| `KIT.procedural.graphImages.scatterMappers.grayscale` | function | `(src,base,textures,select,options,seed)` | [source](../../src/kit/paq-def-scatter-mappers.js) |
+| `KIT.procedural.graphImages.scatterMappers.inspect` | function | `(input,options={})` | [source](../../src/kit/paq-def-scatter-mappers.js) |
+| `KIT.procedural.graphImages.scatterMappers.mask` | function | `(surface,options={},seed=0)` | [source](../../src/kit/paq-def-scatter-mappers.js) |
+| `KIT.procedural.graphImages.scatterMappers.surface` | function | `({instanceId,shapeId,uv,coverage,height=null,normal=null,layout=null})` | [source](../../src/kit/paq-def-scatter-mappers.js) |
+| `KIT.procedural.graphImages.scatterMappers.valid` | function | `(source)` | [source](../../src/kit/paq-def-scatter-mappers.js) |
+| `KIT.procedural.graphImages.shape` | function | `(source,width,height,options={})` | [guide](../material-shape-library.md#share-shapes-across-bakes), [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.shapeSplatter` | function | `(...args)` | [guide](../material-shape-splatter.md#aligned-outputs), [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.shuffle` | function | `(source, routes, target)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.spatial` | namespace |  |  |
+| `KIT.procedural.graphImages.spatial.crop` | function | `(source, options = {})` | [source](../../src/kit/paq-coordinate-sampling.js) |
+| `KIT.procedural.graphImages.spatial.perspective` | function | `(source, options = {})` | [source](../../src/kit/paq-coordinate-sampling.js) |
+| `KIT.procedural.graphImages.spatial.polar` | function | `(source, options = {})` | [source](../../src/kit/paq-coordinate-sampling.js) |
+| `KIT.procedural.graphImages.spatial.symmetry` | function | `(source, options = {})` | [source](../../src/kit/paq-coordinate-sampling.js) |
+| `KIT.procedural.graphImages.spatial.transform` | function | `(source, options = {})` | [source](../../src/kit/paq-coordinate-sampling.js) |
+| `KIT.procedural.graphImages.split` | function | `(source, channels)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.textureSampling` | namespace |  |  |
+| `KIT.procedural.graphImages.textureSampling.createCache` | function | `()` | [source](../../src/kit/paq-coordinate-sampling.js) |
+| `KIT.procedural.graphImages.textureSampling.sampleColor` | function | `(source,uv,options,cache)` | [source](../../src/kit/paq-coordinate-sampling.js) |
+| `KIT.procedural.graphImages.textureSampling.sampleGray` | function | `(source,uv,options,cache)` | [source](../../src/kit/paq-coordinate-sampling.js) |
+| `KIT.procedural.graphImages.textureSampling.valid` | function | `(type,source,cache)` | [source](../../src/kit/paq-coordinate-sampling.js) |
+| `KIT.procedural.graphImages.tileGenerator` | function | `(width,height,columns=4,rows=6,source=stamp,options={},seed=0)` | [guide](../material-tile-generator.md#outputs), [source](../../src/kit/paq-def-tile-generator.js) |
+| `KIT.procedural.graphImages.tileSampler` | function | `(width,height,columns=4,rows=6,stamps=stampDefaults,maps={},options={},controls={},seed=0)` | [guide](../material-tile-sampler.md#seeds-and-controls), [source](../../src/kit/paq-def-tile-sampler.js) |
+| `KIT.procedural.graphImages.toDisplay` | function | `(source, outOfRange = 'clamp')` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.toHeight` | function | `(source, { scale, offset = 0, units = 'art-px', channel = 'luminance' } = {})` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.toRaster` | function | `(source)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.transfers` | namespace |  |  |
+| `KIT.procedural.graphImages.transfers.gradient` | function | `(definition, width, height, options = {})` | [source](../../src/kit/paq-color-transfers.js) |
+| `KIT.procedural.graphImages.transfers.gradientFromImage` | function | `(source, options = {})` | [source](../../src/kit/paq-color-transfers.js) |
+| `KIT.procedural.graphImages.transfers.gradientMap` | function | `(source, definition, options = {})` | [source](../../src/kit/paq-color-transfers.js) |
+| `KIT.procedural.graphImages.transfers.preset` | function | `(name)` | [source](../../src/kit/paq-color-transfers.js) |
+| `KIT.procedural.graphImages.transfers.ramp` | function | `(definition)` | [source](../../src/kit/paq-color-transfers.js) |
+| `KIT.procedural.graphImages.uniform` | function | `(value, width, height, settings)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.valid` | function | `(value, intent)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.validGray` | function | `(source)` | [source](../../src/kit/paq-graph-images.js) |
+| `KIT.procedural.graphImages.version` | value | `number = 1` |  |
+| `KIT.procedural.graphImages.warps` | namespace |  |  |
+| `KIT.procedural.graphImages.warps.directionalWarp` | function | `(source, map, options = {}, intensity = null)` | [source](../../src/kit/paq-displacement-images.js) |
+| `KIT.procedural.graphImages.warps.multiDirectionalWarp` | function | `(source, map, options = {}, intensity = null)` | [source](../../src/kit/paq-displacement-images.js) |
+| `KIT.procedural.graphImages.warps.nonuniformWarp` | function | `(source, map, direction, options = {}, intensity = null)` | [source](../../src/kit/paq-displacement-images.js) |
+| `KIT.procedural.graphImages.warps.slopeWarp` | function | `(source, map, options = {}, intensity = null)` | [source](../../src/kit/paq-displacement-images.js) |
+| `KIT.procedural.graphImages.warps.vectorWarp` | function | `(source, map, options = {}, intensity = null)` | [source](../../src/kit/paq-displacement-images.js) |
 
 ## KIT.procedural.graphTypes
 
@@ -482,6 +1658,25 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.graphTypes.conversion` | function | `(from, to)` | [source](../../src/kit/pap-graph-types.js) |
 | `KIT.procedural.graphTypes.description` | function | `(type)` | [source](../../src/kit/pap-graph-types.js) |
 | `KIT.procedural.graphTypes.validator` | function | `(type)` | [source](../../src/kit/pap-graph-types.js) |
+
+## KIT.procedural.graphVisibility
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.graphVisibility` | namespace |  |  |
+| `KIT.procedural.graphVisibility.inspect` | function | `({ inputs = {}, controls = {}, outputs = {} }, { values = {}, path = '/graph' } = {})` | [guide](../editable-material-graph.md#show-controls-and-ports-conditionally), [source](../../src/kit/paq-graph-visibility.js) |
+
+## KIT.procedural.gridSculptBrush
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.gridSculptBrush` | namespace |  |  |
+| `KIT.procedural.gridSculptBrush.check` | function | `(brush, mode)` | [source](../../src/kit/p59-grid-sculpt-brush.js) |
+| `KIT.procedural.gridSculptBrush.maxCells` | value | `number = 1024` |  |
+| `KIT.procedural.gridSculptBrush.modes` | value | `array` |  |
+| `KIT.procedural.gridSculptBrush.point` | function | `({ origin,right,down,forward,perspective }, [w,h], x,y,depth)` | [source](../../src/kit/p59-grid-sculpt-brush.js) |
+| `KIT.procedural.gridSculptBrush.prepare` | function | `(brush, mode, change)` | [source](../../src/kit/p59-grid-sculpt-brush.js) |
+| `KIT.procedural.gridSculptBrush.settings` | function | `(raw,mode)` | [source](../../src/kit/p59-grid-sculpt-brush.js) |
 
 ## KIT.procedural.growth
 

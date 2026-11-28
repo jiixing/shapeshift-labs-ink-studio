@@ -17,7 +17,7 @@ Origin: toolkit.
 | Input | `options` | `record` | `{}` | {"layout":"Plain named object"} |
 | Output | `value` | `raster` | — | {"layout":"Interleaved samples on a positive integer grid","channels":[1,4],"finite":true} |
 
-Guides: [guide](../headless-authoring.md#layers-depth-and-height)
+Guides: [guide](../headless-authoring.md#layers-depth-and-height), [guide](../material-image-blend.md)
 
 Get the runnable example with `ink-studio graph describe raster.blend --example > example.json`.
 Run it with `ink-studio graph run example.json`.
@@ -37,7 +37,7 @@ Origin: toolkit.
 
 - Width × height may not exceed 16,777,216 pixels.
 
-Guides: [guide](../headless-authoring.md#standalone-raster-composition)
+Guides: [guide](../headless-authoring.md#standalone-raster-composition), [guide](../material-base-settings.md#use-the-settings-in-a-graph)
 
 Get the runnable example with `ink-studio graph describe raster.canvas --example > example.json`.
 Run it with `ink-studio graph run example.json`.
@@ -54,7 +54,7 @@ Origin: toolkit.
 | Input | `options` | `record` | `{}` | {"layout":"Plain named object"} · {"channel":{"type":"number\|string","default":0}} |
 | Output | `value` | `raster` | — | {"layout":"Interleaved samples on a positive integer grid","channels":[1,4],"finite":true} |
 
-Guides: [guide](../curve-raster-map.md#coordinates), [guide](../headless-authoring.md#standalone-raster-composition)
+Guides: [guide](../curve-raster-map.md#coordinates), [guide](../headless-authoring.md#standalone-raster-composition), [guide](../material-graph-ports.md)
 
 Get the runnable example with `ink-studio graph describe raster.channel --example > example.json`.
 Run it with `ink-studio graph run example.json`.

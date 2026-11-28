@@ -45,7 +45,7 @@ function runtimeSubcommands(cliDirectory, commands) {
 
   // Use the option allowlists from CLI families that expose them. The remaining
   // guards below read dispatch branches and action arrays from the handlers.
-  for (const [group, file] of [['graph', 'graph-cli.js'], ['patch', 'patch-cli.js']]) {
+  for (const [group, file] of [['graph', 'graph-cli.js'], ['patch', 'patch-cli.js'], ['effect-recipe', 'effect-recipes.js']]) {
     if (commands.has(group)) add(group, file, require(path.join(cliDirectory, file)).commandOptions);
   }
   if (commands.has('project')) {
@@ -56,10 +56,13 @@ function runtimeSubcommands(cliDirectory, commands) {
   if (commands.has('pixel-art')) {
     const file = 'pixel-art.js';
     const { actions, sessionActions, paletteActions, stackActions } = require(path.join(cliDirectory, file));
-    add('pixel-art', file, withoutFlags([...actions, 'session', 'palette', 'stack']));
+    add('pixel-art', file, withoutFlags([...actions, 'session', 'palette', 'stack', 'directions', 'tilemap', 'slices', 'export']));
     add('pixel-art session', file, withoutFlags(sessionActions));
     add('pixel-art palette', file, withoutFlags(paletteActions));
     add('pixel-art stack', file, withoutFlags(stackActions));
+    add('pixel-art directions', 'pixel-directional-views.js', withoutFlags(['open','review','export','uv-clips']));
+    add('pixel-art slices', file, withoutFlags(['inspect','export']));
+    add('pixel-art tilemap', file, withoutFlags(['inspect','draw','neighbors']));
   }
   for (const [group, file, start, end] of [
     ['music', 'music-composer.js', 'function musicCommand('],

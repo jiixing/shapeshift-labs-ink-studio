@@ -39,13 +39,18 @@ function estimateGraphMemory({ graph, groups, assets, overrides, kit, hostOperat
   }
 
   for (const [name, { format, value, type }] of assets) {
-    if (format === 'indexed-png') {
+    if (format === 'bitmap') {
+      const { width, height, channels, descriptor, decodedBytes } = value.info;
+      const bytes = { unorm8: 1, unorm16: 2, float32: 4 }[descriptor?.precision];
+      reserve(decodedBytes);
+      external.set(name, { value: raster(width, height, channels, bytes) });
+    } else if (format === 'indexed-png') {
       const index = raster(value.value.width, value.value.height, 1);
       const alpha = raster(index.width, index.height, 1);
       external.set(name, { value: index, alpha });
       reserve(index.bytes + alpha.bytes);
     } else if (type === 'raster') {
-      const info = raster(value.width, value.height, value.channels ?? 4, value.data?.BYTES_PER_ELEMENT ?? 1);
+      const info = raster(value.width, value.height, value.channels ?? 4, value.data?.BYTES_PER_ELEMENT ?? value.sampleBytes ?? 1);
       external.set(name, { value: info });
       if (info) reserve(info.bytes);
     }
@@ -79,12 +84,29 @@ function estimateGraphMemory({ graph, groups, assets, overrides, kit, hostOperat
       case 'data.typed': return { outputs: { value: args.value } };
       case 'data.record': return { outputs: { value: args } };
       case 'data.get': return { outputs: { value: args.record?.[args.key] } };
+      case 'material.base': {
+        if (!args.settings) return;
+        return { outputs: kit.KIT.procedural.materialBase.operations['material.base'].run(args) };
+      }
+      case 'material.pack': case 'material.replace': {
+        if (!args.maps || op === 'material.replace' && !source?.channels) return;
+        const channels = { ...source?.channels };
+        for (const [name, map] of Object.entries(args.maps))
+          channels[name] = { raster: map, metadata: args.metadata?.[name] ?? channels[name]?.metadata ?? {} };
+        return { outputs: { value: { channels } } };
+      }
+      case 'material.channel': {
+        if (!source?.channels || !own(source.channels, args.name)) return;
+        const { raster, metadata } = source.channels[args.name];
+        return { outputs: { value: raster, metadata } };
+      }
       case 'data.collect':
         return { outputs: { value: Array.isArray(args.keys) ? args.keys.map(key => args.source?.[key]) : undefined } };
-      case 'pngAsset': case 'rasterAsset': case 'indexedPngAsset': {
+      case 'pngAsset': case 'rasterAsset': case 'indexedPngAsset': case 'bitmapAsset': {
         const outputs = external.get(args.name);
         return outputs && { outputs };
       }
+      case 'image.toDisplay': return source?.[rasterKind] && image(raster(source.width, source.height, 4));
       case 'raster.canvas': return image(raster(width, height));
       case 'draw.render': {
         const value = raster(width, height);

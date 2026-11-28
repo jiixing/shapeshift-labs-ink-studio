@@ -151,6 +151,9 @@ function makeBuilder(seed, hex, { renderMetadata = true, initialCapacity = 1 << 
     else engravingRanges.push([first, end, prepared, frame]);
   }
   let ownerRows, materialRows, targetRows, muteEmission, materialAlbedo, materialPixelStyles, opticalSplats;
+  let shadingNormals, paintedEmission, inkControls;
+  let paintFinish;
+  const paintSpills = new Map();
   let unnamedOwners = new WeakMap(), unnamedMaterials = new WeakMap();
   const ownerIds = new Map(), materialIds = new Map();
   const ownerNames = [null], materialNames = [null];
@@ -228,6 +231,39 @@ function makeBuilder(seed, hex, { renderMetadata = true, initialCapacity = 1 << 
     for (let i = first; i < end; i++) opticalSplats.set(packed, i * stride);
   }
 
+  function describePaintedShading(first,end,normal,emission,controls) {
+    function write(values,row) {
+      if(!row||first===end)return values;
+      const stride=row.length;
+      if(!values||values.length<cap*stride){
+        const next=new Float32Array(cap*stride);
+        if(values)next.set(values);
+        values=next;
+      }
+      for(let i=first;i<end;i++)values.set(row,i*stride);
+      return values;
+    }
+    shadingNormals=write(shadingNormals,normal);
+    paintedEmission=write(paintedEmission,emission);
+    inkControls=write(inkControls,controls);
+  }
+
+  function describePaintFinish(first, end, row, spills) {
+    const stride = PaintFinish.stride;
+    if (row) {
+      if (!paintFinish || paintFinish.length < end * stride) {
+        const next = new Float32Array(Math.max(256, 2 * (paintFinish?.length ?? 0), end * stride));
+        if (paintFinish) next.set(paintFinish);
+        paintFinish = next;
+      }
+      for (let i = first; i < end; i++) paintFinish.set(row, i * stride);
+    }
+    for (const [id, spill, weight] of spills ?? []) {
+      if (!paintSpills.has(id)) paintSpills.set(id, { id, spill, rows: [] });
+      paintSpills.get(id).rows.push(first, weight);
+    }
+  }
+
   function describeSplats(first, end, { object, material, target } = {}) {
     if (!renderMetadata || first === end) return;
     if (!Number.isSafeInteger(first) || !Number.isSafeInteger(end) || first < 0 || end < first || end > n)
@@ -271,6 +307,11 @@ function makeBuilder(seed, hex, { renderMetadata = true, initialCapacity = 1 << 
     if (!renderMetadata) return { normals };
     return {
       normals,
+      ...(shadingNormals && {shadingNormals:Float32Array.from({length:n*3},(_,i)=>shadingNormals[i]??0)}),
+      ...(paintedEmission && {paintedEmission:Float32Array.from({length:n*3},(_,i)=>paintedEmission[i]??0)}),
+      ...(inkControls && {inkControls:Float32Array.from({length:n*4},(_,i)=>inkControls[i]??0)}),
+      ...(paintFinish && { paintFinish: paintFinish.slice(0, n * PaintFinish.stride) }),
+      ...(paintSpills.size && { paintSpills: [...paintSpills.values()] }),
       muteEmission: muteEmission?.slice(0, n),
       objectIds: ownerRows?.slice(0, n),
       materialIds: materialRows?.slice(0, n),
@@ -1122,8 +1163,8 @@ function makeBuilder(seed, hex, { renderMetadata = true, initialCapacity = 1 << 
       CurveSplat.writeClips(curveClips, n - 1, center, clips);
     }
   }
-  function finish(meta) {
-    const pending = globalThis.INK_DECAL_NEXT;
+  function finish(meta, {consumePendingPaint=true} = {}) {
+    const pending = consumePendingPaint && globalThis.INK_DECAL_NEXT;
     if (pending) globalThis.INK_DECAL_NEXT = null;
     const paint = meta?.paint ?? pending, px = 1 / (meta?.detail || 12);
     const legacy = Array.isArray(paint) ? paint : paint?.decals ?? [];
@@ -1226,6 +1267,10 @@ function makeBuilder(seed, hex, { renderMetadata = true, initialCapacity = 1 << 
     if (world.atmosphereEmitters) world.atmosphereEmitters = KIT.atmosphere.emitters.compile(world.atmosphereEmitters);
     if (world.splatFields) world.splatFields = KIT.splatFields.compile(world.splatFields);
     if (world.surfaceEffects) world.surfaceEffects = KIT.splatEffects.context(world.surfaceEffects);
+    if (world.materialResponse !== undefined) {
+      const { recipe, contacts, particleImpacts } = world.materialResponse;
+      KIT.materialResponse.create(recipe, { contacts, particleImpacts }).bind(world);
+    }
     if (world.pixelStamps !== undefined) {
       const placed = PixelStamps.placements(world.pixelStamps, { scenePalette: world.pal, paletteRoles: world.paletteRoles });
       const atlases = world.spriteAtlases === false ? [] : world.spriteAtlases ?? [];
@@ -1263,6 +1308,9 @@ function makeBuilder(seed, hex, { renderMetadata = true, initialCapacity = 1 << 
     footprintRecorder = undefined;
     engravingRanges=undefined;
     ownerRows = materialRows = muteEmission = materialAlbedo = materialPixelStyles = opticalSplats = undefined;
+    shadingNormals = paintedEmission = inkControls = undefined;
+    paintFinish = undefined;
+    paintSpills.clear();
     unnamedOwners = new WeakMap();
     unnamedMaterials = new WeakMap();
     ownerIds.clear();
@@ -1300,6 +1348,14 @@ function makeBuilder(seed, hex, { renderMetadata = true, initialCapacity = 1 << 
       if(typeof draw!=='function'||typeof color!=='function'&&(!Array.isArray(color)||color.length!==3||!color.every(v=>Number.isFinite(v)&&v>=0&&v<=255)))throw new TypeError('withColor needs RGB bytes or a transform and a drawing function');
       const previous=colorOverride;colorOverride=color;try{return draw();}finally{colorOverride=previous;}
     },
+    tintSplatColors(first,end,tint,base,material) {
+      for (let i=first;i<end;i++) {
+        const q=i*16+7, packed=data[q], color=[packed&255,packed>>8&255,packed>>16&255].map(n=>n/255);
+        const [r,g,b]=tint(color).map(n=>Math.round(n*255));
+        base.set(i,{ color:packed,material });
+        data[q]=r | g<<8 | b<<16;
+      }
+    },
     detailBudget,
     shadowArt,
     shadowNext,
@@ -1310,6 +1366,8 @@ function makeBuilder(seed, hex, { renderMetadata = true, initialCapacity = 1 << 
     keepReferenceSdf: keepSdf(referenceSdfs),
     describeSplats: renderMetadata ? describeSplats : undefined,
     describeAlbedo,
+    describePaintedShading,
+    describePaintFinish,
     describePixelStyle,
     describeFootprint,
     describeEngraving,

@@ -5,6 +5,7 @@ const { document, readGlb, embed } = require('./glb-file');
 const files = require('./asset-files');
 const writeRig = require('./glb-rig');
 const writeMesh = require('./glb-mesh');
+const writeHelpers = require('./glb-helpers');
 const registeredMaterial = require('./registered-material-bake.js');
 
 function summarize({ meshes = [], skins = [], accessors = [] }) {
@@ -21,7 +22,8 @@ function summarize({ meshes = [], skins = [], accessors = [] }) {
   };
 }
 
-function exportGlb(modelOrFile, { out, uvMargin = 0.008, textureSize, bakeDir, paintViews, capturePaint, rebakeFrom, chartEdits } = {}) {
+function exportGlb(modelOrFile, { out, uvMargin = 0.008, textureSize, bakeDir, paintViews, capturePaint, rebakeFrom, chartEdits,
+  geometryMasks, cageBake, registeredPages, onModelingWork } = {}) {
   if (!out || path.extname(out).toLowerCase() !== '.glb') throw new Error('Choose an .glb output filename');
   if (!Number.isFinite(uvMargin) || uvMargin <= 0 || uvMargin >= 0.1)
     throw new Error('UV margin must be between 0 and 0.1');
@@ -30,7 +32,7 @@ function exportGlb(modelOrFile, { out, uvMargin = 0.008, textureSize, bakeDir, p
   const input = typeof modelOrFile === 'string' ? path.resolve(modelOrFile) : null, output = path.resolve(out);
   if (input === output) throw new Error('Choose an output different from the input mesh');
   const studio = require('../index'), extension = input && path.extname(input).toLowerCase();
-  const registered = registeredMaterial.prepare({bakeDir,paintViews,capturePaint,rebakeFrom,chartEdits});
+  const registered = registeredMaterial.prepare({bakeDir,paintViews,capturePaint,rebakeFrom,chartEdits,geometryMasks,cageBake,registeredPages,onModelingWork});
   let bytes, report;
   if (extension === '.gltf' || extension === '.glb') {
     if (registered) throw new TypeError('Registered baking uses an authored model or OBJ input');
@@ -41,15 +43,22 @@ function exportGlb(modelOrFile, { out, uvMargin = 0.008, textureSize, bakeDir, p
     bytes = preserved ? original : embed(gltf, input, bin);
     report = { ...summarize(gltf), preserved };
   } else {
-    if (input && extension !== '.obj') throw new Error('Mesh input must be an OBJ, glTF or GLB');
+    if (input && !['.obj', '.json'].includes(extension)) throw new Error('Mesh input must be an OBJ, glTF, GLB or retained topology JSON');
     const { KIT: K } = studio.load();
     if (K.authoring.gltfAssets.is(modelOrFile)) {
       if (registered) throw new TypeError('Registered baking uses an authored model or OBJ input');
       return { ...summarize(modelOrFile.snapshot().document), preserved: true, ...studio.writeGltfAsset(modelOrFile, { out }) };
     }
-    if (input) modelOrFile = K.model.fromMesh(studio.readMesh(input, { attributes: true }));
+    if (input && extension === '.obj') modelOrFile = K.model.fromMesh(studio.readMesh(input, { attributes: true }));
+    if (input && extension === '.json') {
+      modelOrFile = JSON.parse(fs.readFileSync(input, 'utf8'));
+      if (modelOrFile?.format !== 'ink-studio/mesh-topology') throw new TypeError('Expected retained mesh topology JSON');
+    }
+    if (modelOrFile?.format === 'ink-studio/mesh-topology') modelOrFile = K.model.fromTopology(modelOrFile);
     const model = modelOrFile?.meshes ? modelOrFile : { meshes: [modelOrFile] };
-    if (!model.meshes.length || model.meshes.some(m => !m)) throw new Error('GLB export requires a model');
+    if ((!model.meshes.length && !model.helpers?.length) || model.meshes.some(m => !m))
+      throw new Error('GLB export requires a model');
+    if (registered && !model.meshes.length) throw new Error('Registered baking requires visual mesh geometry');
     const doc = document(), rig = writeRig(doc, model, K);
     const geometry = model.meshes.flatMap(mesh => K.model.mapModelMeshes(mesh, part => part));
     registered?.validate(geometry.length);
@@ -57,8 +66,9 @@ function exportGlb(modelOrFile, { out, uvMargin = 0.008, textureSize, bakeDir, p
       ...mesh,
       name: mesh.name || registered?.name(i) || path.parse(output).name + (geometry.length > 1 ? ' ' + (i + 1) : '')
     }, rig, K, { uvMargin, textureSize, registered, meshIndex:i }));
+    const helpers = model.helpers?.length && writeHelpers(doc, model.helpers, rig, K.sceneGraph);
     bytes = doc.finish();
-    report = { meshes, joints: rig.size };
+    report = { meshes, joints: rig.size, ...(helpers && { helpers }) };
   }
   files.write(output, bytes);
   if(registered)report.materialBake=registered.write(output);

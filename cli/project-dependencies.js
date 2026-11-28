@@ -6,6 +6,8 @@ const { validateTake } = require('./take-document.js');
 const { resolveCheckpoint } = require('./checkpoint-file.js');
 const { isModel, mapModels, requireRevision } = require('./simulation-model-files.js');
 const { groupEntries, groupReference, groupDocument, requireGroupReference } = require('./graph-groups.js');
+const Bitmap = require('../src/bitmap-resources.js');
+const MaterialGraph = require('./material-graph.js');
 const Experiment = require('./experiment-schema.js');
 const Assets = require('./asset-references.js');
 const SoundPacks = require('./world-sound-pack.js');
@@ -16,6 +18,7 @@ const formats = {
   'ink-studio/world': 'world',
   'ink-studio/simulation-model': 'world',
   'ink-studio/graph-project': 'graph',
+  [MaterialGraph.format]: 'graph',
   'ink-studio/graph-group': 'group',
   'ink-studio/scene-audio': 'audio',
   [SoundPacks.format]: 'world-sound-pack',
@@ -43,7 +46,7 @@ const digest = record => createHash('sha256').update(bytes(record)).digest('hex'
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const values = value => Object.values(value ?? {});
 
-function collectDependencies(bundles, entry, get, attachments = {}) {
+function collectDependencies(bundles, entry, get, attachments = {}, {colorFiles} = {}) {
   const { resolvePath } = bundles, visited = new Map(), atlasPaths = new Set(), activeGroups = new Set();
   const virtualRoot = path.resolve(path.sep, 'ink-project');
   const activeModels = new Set();
@@ -254,9 +257,27 @@ function collectDependencies(bundles, entry, get, attachments = {}) {
       follow(document.checkpoint, 'checkpoints');
       for (const ref of values(document.shots)) follow(ref, 'shot');
     } else if (kind === 'graph') {
-      const bind = select(file, document);
-      graphGroups(file, document.groups);
-      for (const asset of values(document.assets)) {
+      const graph = document.format === MaterialGraph.format ?
+        MaterialGraph.toGraphProject(document, { requireOutputs: false }) : document;
+      if (document.format === MaterialGraph.format && document.metadata?.thumbnail)
+        requireFile(resolvePath(file, document.metadata.thumbnail.file));
+      const bind = select(file, graph);
+      graphGroups(file, graph.groups);
+      if (graph.colorManagement) {
+        requireFile(resolvePath(file,graph.colorManagement.config));
+        colorFiles?.(file,graph.colorManagement);
+      }
+      for (const asset of values(graph.assets)) {
+        if (asset?.format===Bitmap.format) {
+          const {rows,missing}=Bitmap.layout(asset);
+          for (const row of rows) {
+            if (!row.file) continue;
+            const member=resolvePath(file,row.file);
+            if (missing.policy==='error') requireFile(member);
+            else get(member);
+          }
+          continue;
+        }
         const ref = asset?.file, target = assetApi().isRef(ref) ?
           bind(ref, Assets.graphKinds(asset.format)).filename : resolvePath(file, ref);
         if (asset?.format === 'json') visit(target, undefined, true);

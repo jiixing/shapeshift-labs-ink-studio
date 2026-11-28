@@ -38,7 +38,7 @@ vec4 relightAt(int row) { return texelFetch(u_relight, ivec2(row & 511, row >> 9
 export function splatShaderSources(ascii, sampleCoverage, {
   water = false, airPockets = false, layered = false, atlas = false, portal = false, instances = false,
   contributions = false, masked = false, textured = false, layeredGlass = false, coverageRules, materialStyles = false,
-  environment = false, emitterFog=false, relighting = false, optical = false, stableDetail, cutaway, airflow, footprints = false, footprintGLSL, engraving=false, marks=false, screenPrintGLSL, spriteReconstruction, facingColors = false, gaussianDegree, splatPaint = false, gaussianProxy = false, coverageVote = false, coverageFilter = false, gaussianMaterials = false, surfaceOrder = false, depthMeshProxy = false, gaussianFilter = false
+  environment = false, emitterFog=false, relighting = false, optical = false, stableDetail, cutaway, airflow, footprints = false, footprintGLSL, engraving=false, marks=false, screenPrintGLSL, spriteReconstruction, facingColors = false, gaussianDegree, splatPaint = false, gaussianProxy = false, coverageVote = false, coverageFilter = false, gaussianMaterials = false, surfaceOrder = false, depthMeshProxy = false, gaussianFilter = false, pbr, sharedContours = false
 } = {}) {
   if (footprints && typeof footprintGLSL !== 'string') throw new Error('Footprint shaders need SplatFootprints.glsl');
   const coverageStride = coverageRules?.coverageStride ?? 4;
@@ -50,6 +50,12 @@ export function splatShaderSources(ascii, sampleCoverage, {
     if(!footprintPlane||v_coverage==${softMode}||v_color.a<1.0||g<0.5${optical?'||hasOptical':''})discard;
     o=vec4(0.0);od=vec4(0.0);oa=vec4(0.0);return;
   }` : '';
+  const hitColor = `
+  if (stat) { for (int i = 0; i < 4; i++) { vec4 h4 = u_hitf[i]; if (h4.w > 0.0 && distance(pos, h4.xyz) < h4.w) color = vec3(1.0, 0.97, 0.88); } }
+  else { float ai = float(a_index); for (int i = 0; i < 8; i++) { vec3 f3 = u_fl[i]; if (f3.z > 0.0 && ai >= f3.x && ai < f3.y) color = vec3(1.0, 0.97, 0.88); } }`;
+  const textMask = `
+  v_as = (flags & 128) != 0 ? 1.0 : 0.0; v_ast = v_as > 0.5 ? float(((kraw >> 12) & 1) | (((kraw >> 14) & 1) << 1)) : 0.0;
+  for (int i = 0; i < 4; i++) { if (i >= u_azn) break; vec4 z4 = u_az[i]; float zm = clamp(0.5 + (z4.w - distance(pos, z4.xyz)) / (2.0 * u_asoft), 0.0, 1.0); if (zm > v_as) { v_as = zm; v_ast = u_azst; } }`;
   const SPLAT_VS = `#version 300 es
 precision highp float; precision highp int;
 uniform highp sampler2D u_data;
@@ -98,6 +104,7 @@ layout(location=1) in int a_index;
 ${instances ? 'layout(location=2) in int a_instance; uniform highp sampler2D u_instances;' : ''}
 ${footprints ? 'uniform highp sampler2D u_footprintRows,u_footprintParams; flat out vec4 v_footprintMap; flat out vec2 v_footprintStyle, v_footprintZ; flat out vec4 v_footprintPlane;' : ''}
 out vec2 v_d; out vec3 v_conic; out vec4 v_color; out float v_depth;
+${pbr ? 'uniform highp sampler2D u_pbrRows;uniform int u_pbrRowCount;flat out vec4 v_pbrRow,v_pbrPigment;flat out vec3 v_pbrCenter;flat out int v_pbrIndex;' : ''}
 ${gaussianFilter ? `uniform vec4 u_gaussianFilter;
 flat out vec4 v_gaussianX,v_gaussianY,v_gaussianZ;
 flat out float v_gaussianGain;
@@ -121,7 +128,57 @@ ${materialStyles ? 'uniform highp sampler2D u_materialStyles; uniform bool u_mat
 ${engraving ? engravingVertexUniforms : ''}
 ${marks ? markVertexUniforms : ''}
 uniform bool u_preserveSceneY;
+${sharedContours ? `
+uniform int u_contourStage;
+layout(location=2) in vec4 a_highBounds;
+layout(location=3) in vec4 a_highConic;
+layout(location=4) in vec4 a_nativeBounds;
+layout(location=5) in vec4 a_nativeConic;
+layout(location=6) in vec4 a_contourColor;
+layout(location=7) in vec4 a_contourDepth;
+layout(location=8) in vec4 a_contourStyle;
+out vec4 highBounds, highConic, nativeBounds, nativeConic, contourColor, contourDepth, contourStyle;
+
+void projectGrid(vec2 ndc, vec3 screenCov, bool continuous, bool snap, vec2 viewport,
+    float gridScale, out vec4 bounds, out vec4 conic) {
+  bounds = conic = vec4(0.0);
+  float variance = continuous ? ${variance} * gridScale * gridScale : u_dilate;
+  float A = screenCov.x + variance, B = screenCov.y, C = screenCov.z + variance;
+  float det = A * C - B * B;
+  if (det <= 0.0) return;
+  vec2 ext = min(3.0 * sqrt(vec2(A, C)), vec2(2048.0));
+  if (snap) { vec2 px = floor((ndc * 0.5 + 0.5) * viewport) + 0.5; ndc = px / viewport * 2.0 - 1.0; }
+  if (any(greaterThan(abs(ndc) - ext * 2.0 / viewport, vec2(1.0)))) return;
+  bounds = vec4(ndc, ext);
+  conic = vec4(vec3(C, -B, A) / det, 1.0);
+}
+` : ''}
 void main(){
+  ${sharedContours ? `
+  if (u_contourStage >= 2) {
+    vec4 bounds = u_contourStage == 2 ? a_highBounds : a_nativeBounds;
+    vec4 conic = u_contourStage == 2 ? a_highConic : a_nativeConic;
+    if (conic.w == 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    v_conic = conic.xyz;
+    v_d = a_corner * bounds.zw;
+    v_color = a_contourColor;
+    v_depth = a_contourDepth.x;
+    v_lit = a_contourDepth.y;
+    v_gl = a_contourDepth.z;
+    v_paint = int(a_contourDepth.w);
+    v_ix = a_contourStyle.x;
+    v_coverage = int(a_contourStyle.y);
+    v_as = a_contourStyle.z;
+    v_ast = a_contourStyle.w;
+    v_ownerDepth = 0.0;
+    v_fm = v_ft = vec4(0.0);
+    v_fk = -1.0;
+    ${stableDetail ? 'v_detailGeometry = v_detailTexture = 1.0;' : ''}
+    gl_Position = vec4(bounds.xy + a_corner * (bounds.zw * 2.0 / u_viewport), 0.0, 1.0);
+    return;
+  }
+  highConic = nativeConic = vec4(0.0);
+  ` : ''}
   int record = a_index;
   ${instances ? `ivec2 inst = ivec2((a_instance & 15) * 16, a_instance >> 4);
   vec4 meta;
@@ -198,6 +255,15 @@ void main(){
     }
   }` : ''}
   vec3 color = vec3(mod(t1.w, 256.0), mod(floor(t1.w / 256.0), 256.0), floor(t1.w / 65536.0)) / 255.0;
+  ${pbr ? `
+  v_pbrIndex=a_index;
+  v_pbrRow=a_index>=0&&a_index<u_pbrRowCount?texelFetch(u_pbrRows,ivec2(a_index&511,a_index>>9),0):vec4(0);
+  v_pbrPigment=vec4(color,0);
+  if(v_pbrRow.z>0.0){
+    int albedo=int(v_pbrRow.z)-1;
+    v_pbrPigment.rgb=vec3(albedo>>16,(albedo>>8)&255,albedo&255)/255.0;
+  }
+  ` : ''}
   vec3 color0 = color; mat3 FM = mat3(1.0); v_fk = -1.0; v_lit = 0.0; v_fm = vec4(0.0); v_ft = vec4(0.0);
   int kraw = int(t2.w), flags = kraw / 16, kind = kraw - flags * 16;
   ${sampleCoverage ? 'if (!sampleCoverageVisible(kraw, u_sampleWithdrawal)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }' : ''}
@@ -332,6 +398,7 @@ ${environment ? '  v_envAxial = -cam.z;' : ''}
         if (ci >= 0) { if (!stat) steps = min(steps, 1);   /* (whoever carries the light is not washed out by it) */
           for (int k = 0; k < 3; k++) { if (k >= steps) break; ci = clamp(u_lup[ci], 0, u_lpal.length() - 1); } color = u_lpal[ci]; color0 = color; } } } }
   bool plain = color == color0 && (kraw & 32768) == 0; float fogk = (flags & 2) == 0 && u_fogp.y > 0.0 && u_fogp.x < 1.0 ? smoothstep(u_fogp.x, 1.0, dn) * u_fogp.y : 0.0;   // (smoothstep from 1 to 1 is undefined: some cards give NaN, a black pixel)
+  ${pbr ? 'v_pbrCenter=pos;v_pbrPigment.a=fogk;' : ''}
   ${optical ? `
   ivec2 opticalUV = ivec2((a_index & 511) * 3, a_index >> 9);
   v_optical = texelFetch(u_optical, opticalUV, 0);
@@ -369,6 +436,20 @@ ${environment ? '  v_envAxial = -cam.z;' : ''}
   ${engraving ? engravingVertex : ''}
   ${marks ? markVertex : ''}
   mat3 c2 = T * cov * transpose(T);
+  ${sharedContours ? `
+  if (u_contourStage == 1) {
+    vec2 center = clip.xy / clip.w;
+    vec3 screenCov = vec3(c2[0][0], c2[0][1], c2[1][1]);
+    projectGrid(center, screenCov, continuous, false, u_viewport, 2.0, highBounds, highConic);
+    projectGrid(center, screenCov * 0.25, continuous, snap, u_viewport * 0.5, 1.0, nativeBounds, nativeConic);
+    ${hitColor}
+    ${textMask}
+    contourColor = vec4(min(color, 1.0), alpha);
+    contourDepth = vec4(v_depth, v_lit, float((flags & 16) != 0), float(v_paint));
+    contourStyle = vec4(v_ix, float(v_coverage), v_as, v_ast);
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }` : ''}
   float variance = continuous ? ${variance} * u_materialGridScale * u_materialGridScale : u_dilate;
   ${gaussianFilter ? `
   if (filtered) {
@@ -468,8 +549,7 @@ ${environment ? '  v_envAxial = -cam.z;' : ''}
   vec2 extN = ext * 2.0 / u_viewport;
   if (any(greaterThan(abs(ndc) - extN, vec2(1.0)))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   v_d = a_corner * ext;
-  if (stat) { for (int i = 0; i < 4; i++) { vec4 h4 = u_hitf[i]; if (h4.w > 0.0 && distance(pos, h4.xyz) < h4.w) color = vec3(1.0, 0.97, 0.88); } }
-  else { float ai = float(a_index); for (int i = 0; i < 8; i++) { vec3 f3 = u_fl[i]; if (f3.z > 0.0 && ai >= f3.x && ai < f3.y) color = vec3(1.0, 0.97, 0.88); } }
+  ${hitColor}
   if (${instances ? 'a_instance == 0 && ' : ''}u_fineOn > 0.5 && plain && color == colorF) {   // (a dab that has been recoloured since it was baked, by anything, is drawn plain)
     ivec2 fq = ivec2((a_index & 511) * 3, row); vec4 f1 = texelFetch(u_fine, fq + ivec2(1, 0), 0), f2 = texelFetch(u_fine, fq + ivec2(2, 0), 0);
     if (f2.w > 0.5 && f1.w == t1.w) { vec3 pu = T * (FM * f1.xyz) * sc, pw = T * (FM * f2.xyz) * sc; float dt = pu.x * pw.y - pw.x * pu.y;
@@ -487,8 +567,7 @@ ${environment ? '  v_envAxial = -cam.z;' : ''}
     alpha >= 1.0 && v_depth >= 0.0, fogk);` : ''}
   v_color = vec4(min(color, 1.0), alpha);
   v_gl = (flags & 16) != 0 ? 1.0 : 0.0;   // glass
-  v_as = (flags & 128) != 0 ? 1.0 : 0.0; v_ast = v_as > 0.5 ? float(((kraw >> 12) & 1) | (((kraw >> 14) & 1) << 1)) : 0.0;   // text (K.ascii): the dab asks for it (and maybe for a set of its own), or it lies inside a zone (0.5 on the zone's surface)
-  for (int i = 0; i < 4; i++) { if (i >= u_azn) break; vec4 z4 = u_az[i]; float zm = clamp(0.5 + (z4.w - distance(pos, z4.xyz)) / (2.0 * u_asoft), 0.0, 1.0); if (zm > v_as) { v_as = zm; v_ast = u_azst; } }
+  ${textMask}
 
 ${ascii ? ascii.vsMain : ''}  gl_Position = vec4(ndc + a_corner * extN, u_geometryDepth ? clip.z/clip.w : 0.0, 1.0);
 }`;
@@ -506,9 +585,9 @@ ${stableDetail ? 'flat in float v_detailGeometry, v_detailTexture;' : ''}
 ${portal ? 'flat in vec3 v_portalDepth; uniform vec4 u_splatPlane, u_portalCoverPlane;' : ''}
 ${!portal || layeredGlass || depthMeshProxy ? 'flat in float v_ownerDepth;' : ''}
 ${portal || cutaway || footprints ? 'uniform mat4 u_proj;' : ''}
-${portal || cutaway || footprints || facingColors ? 'uniform float u_ortho;' : ''}
+${portal || cutaway || footprints || facingColors || pbr ? 'uniform float u_ortho;' : ''}
 ${facingColors ? facingColors.splatFragmentGLSL : ''}
-${footprints || facingColors || gaussianFilter ? 'uniform float u_focal;' : ''}
+${footprints || facingColors || gaussianFilter || pbr ? 'uniform float u_focal;' : ''}
 ${gaussianFilter && !cutaway ? 'uniform float u_near;' : ''}
 ${footprints && !cutaway ? 'uniform bool u_geometryDepth;' : ''}
 ${cutaway ? cutaway + `
@@ -520,7 +599,8 @@ uniform bool u_geometryDepth;` : ''}
 in float v_gl; in float v_as; in float v_ast;
 ${ascii ? ascii.fsDecl : 'uniform float u_gly;\n'}uniform float u_crisp, u_hard;
 flat in vec4 v_fm; flat in vec4 v_ft; flat in float v_fk; flat in float v_lit; flat in float v_ix; uniform vec3 u_fpal[${scenePaletteSize}]; uniform vec3 u_fog;
-${materialStyles ? `flat in vec4 v_pixelStyle; flat in float v_pixelFog; uniform float u_materialGridScale;
+${materialStyles || pbr ? 'uniform float u_materialGridScale;' : ''}
+${materialStyles ? `flat in vec4 v_pixelStyle; flat in float v_pixelFog;
 ${materialStyleThreshold}` : ''}
 uniform float u_idx, u_gaussianNormalCutoff;
 uniform bool u_paintPass,u_historyOwner; flat in int v_paint;
@@ -539,7 +619,31 @@ flat in float v_glassNearDepth;
 float glassDepth(vec4 sampleDepth) {
   return dot(floor(sampleDepth.rgb*255.0+0.5),vec3(1.0,256.0,65536.0)) / 16777215.0;
 }` : ''}
-${water || portal || environment || cutaway || footprints || facingColors || gaussianFilter ? 'uniform vec2 u_viewport;' : ''}
+${water || portal || environment || cutaway || footprints || facingColors || gaussianFilter || pbr ? 'uniform vec2 u_viewport;' : ''}
+${pbr ? `
+flat in vec4 v_pbrRow,v_pbrPigment;
+flat in vec3 v_pbrCenter;
+flat in int v_pbrIndex;
+uniform mat4 u_pbrView;
+uniform float u_pbrReach;
+${pbr}
+PbrTap pbrSplatTap(vec2 pixel,vec3 normal){
+  vec2 screen=(pixel-u_viewport*.5)/u_focal;
+  mat3 toWorld=transpose(mat3(u_pbrView));
+  bool ortho=u_ortho>0.5;
+  vec3 ray=ortho?vec3(0,0,-1):vec3(screen,-1);
+  vec3 origin=ortho?vec3(screen,0):vec3(0);
+  vec3 direction=toWorld*ray, from=toWorld*(origin-u_pbrView[3].xyz);
+  vec3 point=v_pbrCenter;
+  float facing=dot(normal,direction);
+  if(abs(facing)>1e-7){
+    float travel=dot(normal,point-from)/facing;
+    float centerDepth=-(u_pbrView*vec4(point,1)).z;
+    if(travel>=0.0&&abs(travel-centerDepth)<=u_pbrReach)point=from+travel*direction;
+  }
+  return PbrTap(point,normal,normal,-direction,1.0);
+}
+` : ''}
 ${environment ? environmentMediaSource(emitterFog) + 'flat in float v_envAxial;' : ''}
 ${portal || cutaway ? axialPosition : ''}
 ${footprints ? footprintGLSL : ''}
@@ -720,6 +824,20 @@ ${materialStyles ? `
     rgb = ${stableDetail ? 'mix(rgb, tile, v_detailTexture)' : 'tile'}; }
 ${facingColors ? 'rgb = facingFragment(rgb, u_fog, u_viewport, u_focal, u_ortho > 0.5);' : ''}
 ${relighting ? 'if (v_relight.w > 0.0) rgb = mix(min(vec3(1.0), rgb * v_relight.xyz), u_fog, v_relight.w - 1.0);' : ''}
+${pbr ? `
+  if(abs(v_pbrRow.w)>=1.0){
+    vec3 normal=pbrDecodeNormal(v_pbrRow.xy);
+    PbrTap center=pbrSplatTap(gl_FragCoord.xy,normal);
+    PbrTap taps[4];
+    if(pbrSampleSpecular)for(int j=0;j<4;j++){
+      vec2 offset=pbrTapOffset(gl_FragCoord.xy,u_materialGridScale,j);
+      taps[j]=pbrSplatTap(gl_FragCoord.xy+offset,normal);
+      ${cutaway ? 'if(sectionMargin(taps[j].position,sectionAxial)<0.0)taps[j].coverage=0.0;' : ''}
+    }
+    rgb=pbrShade(int(v_pbrRow.w),v_pbrPigment.rgb,normal,normal,vec3(0),center.view,center.position,pbrRestPoint(v_pbrIndex,center.position),
+      fract(abs(v_pbrRow.w))*2.0,0.0,0.0,vec3(0),taps);
+    rgb=mix(rgb,u_fog,${optical?'hasOptical?0.0:':''}v_pbrPigment.a);
+  }` : ''}
 ${optical ? `
   if (hasOptical) {
     rgb = (v_scatterTint.x >= 0.0 ? v_scatterTint : rgb) * v_optical.y + v_reflectTint * v_optical.z;

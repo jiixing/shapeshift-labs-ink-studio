@@ -18,7 +18,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.ArtEffects.prepare` | function | `(definition, palette)` | [source](../../src/art-effects.js) |
 | `toolkit.ArtEffects.tintReflection` | function | `(rgb, coverage, emission, w, h, layer, time)` | [source](../../src/art-effects.js) |
 | `toolkit.ArtInk` | namespace |  |  |
-| `toolkit.ArtInk.apply` | function | `(frame, passes, settings, palette, signals, { world, time = 0, depthOffset = 0, inspect } = {})` | [source](../../src/art-ink.js) |
+| `toolkit.ArtInk.apply` | function | `(frame, passes, settings, palette, signals, { world, time = 0, depthOffset = 0, inspect, paintShadowBands=true } = {})` | [source](../../src/art-ink.js) |
 | `toolkit.ArtInk.channels` | value | `array` |  |
 | `toolkit.ArtInk.labels` | value | `array` |  |
 | `toolkit.ArtInk.prepare` | function | `(definition, palette, shot)` | [source](../../src/art-ink.js) |
@@ -29,6 +29,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.ArtPasses.cutoff` | value | `number = 0.5` |  |
 | `toolkit.ArtPasses.environment` | value | `array` |  |
 | `toolkit.ArtPasses.glsl` | value | `string` |  |
+| `toolkit.ArtPasses.inkControls` | value | `array` |  |
 | `toolkit.ArtPasses.needsPartMotion` | function | `(selected)` | [guide](../art-passes.md), [source](../../src/art-passes.js) |
 | `toolkit.ArtPasses.needsStrandMotion` | function | `(selected)` | [guide](../art-passes.md), [source](../../src/art-passes.js) |
 | `toolkit.ArtPasses.needsSurfaceMotion` | function | `(selected)` | [guide](../art-passes.md), [source](../../src/art-passes.js) |
@@ -39,6 +40,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.ArtPasses.pick` | function | `(passes,x,y)` | [guide](../art-passes.md), [source](../../src/art-passes.js) |
 | `toolkit.ArtPasses.proxies` | value | `array` |  |
 | `toolkit.ArtPasses.select` | function | `(request)` | [guide](../art-passes.md), [source](../../src/art-passes.js) |
+| `toolkit.ArtPasses.sourceBindings` | value | `array` |  |
 | `toolkit.ArtPasses.strands` | value | `array` |  |
 | `toolkit.ArtPasses.subset` | function | `(passes, selected)` | [guide](../art-passes.md), [source](../../src/art-passes.js) |
 | `toolkit.ArtPasses.surfaceKinds` | value | `array` |  |
@@ -81,6 +83,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.CameraLens.matrix` | function | `(value)` | [source](../../src/camera-lens.js) |
 | `toolkit.CameraLens.orbitPose` | function | `(yaw, pitch, distance, at)` | [source](../../src/camera-lens.js) |
 | `toolkit.CameraLens.pose` | function | `(value)` | [source](../../src/camera-lens.js) |
+| `toolkit.CameraLens.rasterProjector` | function | `({ view, focal, ortho, width, height })` | [source](../../src/camera-lens.js) |
 | `toolkit.CameraLens.rays` | function | `(view, eye, W, H, focal, ortho)` | [source](../../src/camera-lens.js) |
 | `toolkit.CameraLens.resolve` | function | `(base = {}, override = {})` | [source](../../src/camera-lens.js) |
 | `toolkit.CameraLens.snapView` | function | `(view, pixelsPerUnit, anchor)` | [source](../../src/camera-lens.js) |
@@ -214,10 +217,16 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.MathFields.systems.thomas.start` | value | `array` |  |
 | `toolkit.MeshUV` | namespace |  |  |
 | `toolkit.MeshUV.area2` | function | `(a,b,c)` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
-| `toolkit.MeshUV.inspect` | function | `(source,{size=1024,padding=4,maxChecks=3000000,protectedSeams=source?.protectedSeams ?? []}={})` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
+| `toolkit.MeshUV.changedOverlaps` | function | `(rows, maxChecks, visit)` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
+| `toolkit.MeshUV.inspect` | function | `(source,{size=1024,padding=4,maxChecks=3000000,protectedSeams=source?.protectedSeams ?? [],cutSeams=source?.cutSeams ?? []}={})` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
+| `toolkit.MeshUV.metrics` | function | `([a,b,c], uv)` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
 | `toolkit.MeshUV.overlaps` | function | `(a,b,epsilon=uvEpsilon)` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
 | `toolkit.MeshUV.sameUV` | function | `(a,b)` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
-| `toolkit.MeshUV.topology` | function | `(points, triangles, uvs, protectedSeams = [])` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
+| `toolkit.MeshUV.sampleCoverage` | function | `(faces, crop, image, maxRows = 4000000)` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
+| `toolkit.MeshUV.scanOverlaps` | function | `(rows, coordinates, maxChecks, visit, eligible)` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
+| `toolkit.MeshUV.scanSampled` | function | `(tri, {x,y,width,height}, work, emit)` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
+| `toolkit.MeshUV.texelMask` | function | `(triangles, width, height, {sampled=false} = {})` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
+| `toolkit.MeshUV.topology` | function | `(points, triangles, uvs, protectedSeams = [], cutSeams = [])` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
 | `toolkit.MeshUV.validate` | function | `(points, triangles, uvs, missing = false)` | [guide](../mesh-uv.md), [source](../../src/mesh-uv.js) |
 | `toolkit.PALETTES` | value | `array` |  |
 | `toolkit.PAL_HEX` | value | `array` |  |
@@ -331,7 +340,9 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.SceneOptics.volumeHistory` | function | `({ weight = .55, depthTolerance = .08, maxGap = .14 } = {})` | [source](../../src/volume-light.js) |
 | `toolkit.ScreenPrint` | alias | `Alias of KIT.engraving.print` |  |
 | `toolkit.SemanticTextureMipmaps` | namespace |  |  |
-| `toolkit.SemanticTextureMipmaps.build` | function | `({width,height,pigment,normal,roughness=.65,emission,emissionStrength=1,indices,palette,scan}, config=true)` | [guide](../semantic-texture-mipmaps.md), [source](../../src/semantic-texture-mipmaps.js) |
+| `toolkit.SemanticTextureMipmaps.build` | function | `({width,height,pigment,normal,roughness=.65,metalness,emission,emissionStrength=1,indices,palette,scan}, config=true)` | [guide](../semantic-texture-mipmaps.md), [source](../../src/semantic-texture-mipmaps.js) |
+| `toolkit.SemanticTextureMipmaps.filterNormal` | function | `(mean, roughnessSquared, variance = 1)` | [guide](../semantic-texture-mipmaps.md), [source](../../src/semantic-texture-mipmaps.js) |
+| `toolkit.SemanticTextureMipmaps.fromSRGBByte` | function | `(value)` | [guide](../semantic-texture-mipmaps.md), [source](../../src/semantic-texture-mipmaps.js) |
 | `toolkit.SemanticTextureMipmaps.levelAt` | function | `(chain,footprint)` | [guide](../semantic-texture-mipmaps.md), [source](../../src/semantic-texture-mipmaps.js) |
 | `toolkit.SemanticTextureMipmaps.rank` | value | `array` |  |
 | `toolkit.SemanticTextureMipmaps.sample` | function | `(chain,u,v,footprint=1)` | [guide](../semantic-texture-mipmaps.md), [source](../../src/semantic-texture-mipmaps.js) |
@@ -339,6 +350,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.SemanticTextureMipmaps.settings` | function | `(value)` | [guide](../semantic-texture-mipmaps.md), [source](../../src/semantic-texture-mipmaps.js) |
 | `toolkit.SemanticTextureMipmaps.shade` | function | `(color,normal,view,{roughness,emission,sheen,captured},rule, options)` | [guide](../semantic-texture-mipmaps.md), [source](../../src/semantic-texture-mipmaps.js) |
 | `toolkit.SemanticTextureMipmaps.texture` | function | `(input)` | [guide](../semantic-texture-mipmaps.md), [source](../../src/semantic-texture-mipmaps.js) |
+| `toolkit.SemanticTextureMipmaps.toSRGBByte` | function | `(value)` | [guide](../semantic-texture-mipmaps.md), [source](../../src/semantic-texture-mipmaps.js) |
 | `toolkit.SilhouetteProtection` | namespace |  |  |
 | `toolkit.SilhouetteProtection.prepare` | function | `(authored, override)` | [guide](../silhouette-protection.md), [source](../../src/silhouette-protection.js) |
 | `toolkit.SimulationMaterialLayers` | namespace |  |  |
@@ -363,6 +375,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.SplatFootprints` | alias | `Alias of KIT.splatFootprints` |  |
 | `toolkit.SplatProvenance` | alias | `Alias of KIT.procedural.splatProvenance` |  |
 | `toolkit.SpriteSurface` | namespace |  |  |
+| `toolkit.SpriteSurface.forkGeometry` | function | `(atlas)` | [source](../../src/sprite-surface.js) |
 | `toolkit.SpriteSurface.geometryUpdatesSince` | function | `(atlas,revision)` | [source](../../src/sprite-surface.js) |
 | `toolkit.SpriteSurface.make` | function | `(width = 1024, limit = 4096)` | [source](../../src/sprite-surface.js) |
 | `toolkit.SpriteSurface.markDirty` | function | `(atlas, rect = { x: 0, y: 0, width: atlas.width, height: atlas.height })` | [source](../../src/sprite-surface.js) |
@@ -371,6 +384,15 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.SpriteSurface.samplingGLSL` | value | `string` |  |
 | `toolkit.SpriteSurface.samplingPlan` | function | `(atlas)` | [source](../../src/sprite-surface.js) |
 | `toolkit.SpriteSurface.setShadowShell` | function | `(atlas, id, definition)` | [source](../../src/sprite-surface.js) |
+| `toolkit.SpriteSurface.tileWrap` | function | `(value)` | [source](../../src/sprite-surface.js) |
+| `toolkit.SpriteSurface.tileWrapIndex` | function | `(index, start, size, mode)` | [source](../../src/sprite-surface.js) |
+| `toolkit.SpriteSurface.tileWrapPoint` | function | `(wrap,x,y)` | [source](../../src/sprite-surface.js) |
+| `toolkit.SpriteSurface.tileWrapRegion` | function | `(rect, rule)` | [source](../../src/sprite-surface.js) |
+| `toolkit.SpriteSurface.tilesetLight` | namespace |  |  |
+| `toolkit.SpriteSurface.tilesetLight.ambient` | value | `number = 0.32` |  |
+| `toolkit.SpriteSurface.tilesetLight.direction` | value | `array` |  |
+| `toolkit.SpriteSurface.tilesetLight.intensity` | value | `number = 0.68` |  |
+| `toolkit.SpriteSurface.tilesetMaterial` | function | `(value)` | [source](../../src/sprite-surface.js) |
 | `toolkit.SpriteSurface.update` | function | `(atlas, rect, { w, h, rgba } = {})` | [source](../../src/sprite-surface.js) |
 | `toolkit.SpriteSurface.updatesSince` | function | `(atlas, revision)` | [source](../../src/sprite-surface.js) |
 | `toolkit.SpriteSurface.uvSlip` | function | `(atlas, edits = [])` | [source](../../src/sprite-surface.js) |
@@ -395,6 +417,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.SurfaceLook.prepareDirection` | function | `(settings, palette, paletteRoles)` | [source](../../src/surface-look.js) |
 | `toolkit.SurfaceLook.prepareFacing` | function | `(settings, palette, paletteRoles, inheritedRamp, validateOnly)` | [source](../../src/surface-look.js) |
 | `toolkit.SurfaceLook.prepareLightTrack` | function | `(keys)` | [source](../../src/surface-look.js) |
+| `toolkit.SurfaceLook.prepareLightingRamp` | function | `(definition, palette, roles, id, type)` | [source](../../src/surface-look.js) |
 | `toolkit.SurfaceLook.shade` | function | `(prepared, sample, base, output = [0, 0, 0, 1, 0], trace, visit, onClip, reflected, paint)` | [source](../../src/surface-look.js) |
 | `toolkit.SurfaceLook.shadowBandPaint` | alias | `Alias of KIT.surface.shadowBandPaint` |  |
 | `toolkit.SurfaceLook.withLightRamps` | function | `(settings, ramps)` | [source](../../src/surface-look.js) |

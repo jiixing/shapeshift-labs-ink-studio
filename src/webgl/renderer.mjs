@@ -1,5 +1,6 @@
 import { gaussianFilter } from './gaussian-filter.mjs';
 import { surfaceHistory, createSurfaceHistory } from './surface-history.mjs';
+import { createLivePixelBoundaries } from './live-pixel-boundaries.mjs';
 import { createCoverageVote } from './coverage-vote.mjs';
 import { coverageFilter, createCoverageFilter, filterUnit } from './coverage-filter.mjs';
 import { createGaussianProxyRenderer, gaussianProxyPlan } from './gaussian-part-proxies.mjs';
@@ -21,7 +22,8 @@ import { createInspection, inspectionDepth } from './inspection.mjs';
 import { waterReflectionPlan, selectReflectionWorld } from './reflections.mjs';
 import { readHybridDepth } from './hybrid-depth.mjs';
 import { createFiniteCurvePass, finiteCurveMode, prepareFiniteCurves } from './finite-curves.mjs';
-import { createRenderGraph, graphOwner, graphCapture } from './render-graph.mjs';
+import { createRenderGraph, graphOwner, graphCapture, graphEffectPixel } from './render-graph.mjs';
+import { createPixelLightingPass } from './pixel-lighting.mjs';
 import { createFrameComposite, frameCamera, captureFrameCamera } from './frame-composite.mjs';
 import { createSurfacePipeline } from './surfaces.mjs';
 import { createDepthMeshPass } from './depth-mesh-proxies.mjs';
@@ -138,12 +140,14 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
     const footprintAPI = toolkit.KIT?.splatFootprints;
     const spriteLOD = toolkit.KIT?.sprite?.reconstruction;
     const spriteLodUnit = 28, meshDepthUnit = 29; // Temporarily borrows the surface emitter shadow slot.
+    const pbrUnit = 30;
+    let pbrRows, pbrTable, pbrRowSource, uploadedPbrRamps, pbrRest;
     let spriteLodTable, uploadedSpriteMask, spriteReconstructionPipeline;
     let footprintBinding,engravingBinding,restBinding,restTarget,surfaceEngraving;
     const engravingAPI=toolkit.KIT?.engraving;
     const stability=toolkit.ArtStability??toolkit.KIT?.artStability;
     const airflow = toolkit.KIT?.procedural?.airflow, climateAPI = toolkit.KIT?.environmentFrame;
-    pipeline = createSplatPipeline(gl, { specialize: false, sampleCoverage, coverageRules, stableDetail: stableDetailAPI, cutaway:cutawayAPI?.glsl, airflow, footprintGLSL:footprintAPI?.glsl,screenPrintGLSL:engravingAPI?.print?.glsl, spriteReconstructionGLSL:spriteLOD?.glsl });
+    pipeline = createSplatPipeline(gl, { specialize: false, sampleCoverage, coverageRules, stableDetail: stableDetailAPI, cutaway:cutawayAPI?.glsl, airflow, footprintGLSL:footprintAPI?.glsl,screenPrintGLSL:engravingAPI?.print?.glsl, spriteReconstructionGLSL:spriteLOD?.glsl, pbrGLSL:toolkit.KIT?.pbr?.glsl });
     const emptyVao = resources.allocate('VertexArray');
     const maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE), maxBuffers = gl.getParameter(gl.MAX_DRAW_BUFFERS);
     const targets = createTargets(gl, resources);
@@ -175,7 +179,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
     let opticsDefinition, opticsWorld, opticsPlan, opticsTime;
     const cleaned = target(), finished = target();
     const holdSettings = surfaceHistory.prepare(true);
-    let lightingHistory, paletteHistory;
+    let lightingHistory, paletteHistory, liveBoundaries;
     const detailAPI = toolkit.DetailBudgets ?? toolkit.KIT?.detailBudgets;
     const detailResolveUnit = 26; // Unit 7 can hold a palette constraint or layered glass during resolve.
     const qualityAPI = toolkit.KIT?.passQuality;
@@ -227,7 +231,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
     let toneKey, tone, uploadedTone, sorted, instanceDraw, expandInstances, lastInstances;
 
     function orderFor(world, frame, camera, time, isNew, plan, width, height, scale,
-      tolerance, histories, source, rainClocks, rainWind, quality, spriteMask, curveRows) {
+      tolerance, histories, source, rainClocks, rainWind, quality, spriteMask, curveRows, rasterRows) {
       const far = spriteMask?.hasFar ? spriteMask : null;
       const keep = i => !curveRows?.[i] && (!quality || quality.keep[i]) && !spriteLOD?.hidden(far?.codes[i]);
       function submitted(indices, references) {
@@ -261,7 +265,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       if (canReuse && !isNew && (frame.changedRows?.length === 0 || plan && !world.count && !frame.changedRows) &&
           !frame.resetTransparency && !seeking && sorted?.tolerance === tolerance && sameValues(sorted.clock,clock) &&
           (!tolerance || sorted.histories === histories) &&
-          sorted.quality === quality && sorted.far === far &&
+          sorted.quality === quality && sorted.far === far && sorted.rasterRows === rasterRows &&
           (sorted.curveRows === curveRows || curveRows && sameValues(sorted.curveRows,curveRows)) &&
           sorted.revision === plan?.orderRevision && sameValues(sorted.viewport,viewport) &&
           sameValues(sorted.view, camera.view) && sameValues(sorted.moving, moving) && sameValues(sorted.back, back)) {
@@ -275,10 +279,11 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
         data: source.data, layout: frame.instances, view: camera.view, time: sceneTime, tolerance, depthAt: i => depths[i],
         transparentAt: i => transparencyAPI.isTransparent(data, i, data[i * 16 + 3], opticalSplats?.[i * 12 + 3], backRows)
       }) : undefined;
-      const order = sort(world, camera.view, time, visible, plan?.rows, stabilize, rainClocks, rainWind, camera.ortho ? undefined : camera.eye);
+      const order = sort(world, camera.view, time, visible, plan?.rows, stabilize, rainClocks, rainWind,
+        camera.ortho ? undefined : camera.eye, rasterRows);
       pipeline.setOrder(submitted(order,!!plan), !!plan);
       sorted = canReuse ? { view: camera.view, moving: Int32Array.from(moving), back: Int32Array.from(back),
-        clock, tolerance, sceneTime, source, histories, revision:plan?.orderRevision, viewport, quality, far, curveRows } : null;
+        clock, tolerance, sceneTime, source, histories, revision:plan?.orderRevision, viewport, quality, far, curveRows, rasterRows } : null;
     }
 
     function prepareDetail(world, budget) {
@@ -628,7 +633,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       const hasPlanes = !!shader.footprints && footprintBinding.hasPlanes && options.u_idx!==3;
       if (hasSurfaces || hasProxies || hasPlanes || options.surfaceFrame?.lighting?.display) {
         const weightsOnly = options.u_splatPaintPass || options.u_coverageVotePass || options.u_gaussianMaterialPass;
-        const surfaceOptions = { geometryUpdatesSince: toolkit.SpriteSurface?.geometryUpdatesSince,
+        const surfaceOptions = { geometryUpdatesSince: toolkit.SpriteSurface?.geometryUpdatesSince,pbrGLSL:toolkit.KIT?.pbr?.glsl,
           updatesSince: toolkit.SpriteSurface?.updatesSince ?? toolkit.KIT?.ecology?.atlasUpdates, cutaway: cutawayAPI?.glsl,
           projectionPlan: toolkit.SpriteSurface?.projectionPlan, spriteLOD:spriteLOD?.glsl,
           samplingPlan: toolkit.SpriteSurface?.samplingPlan, samplingGLSL: toolkit.SpriteSurface?.samplingGLSL,print:engravingAPI?.print?.glsl };
@@ -639,6 +644,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
         const surfaceFrame = { ...options.surfaceFrame, water, wet, width, height,
           glassLayers: !!options.layeredGlass,
           anchors:options.u_markPass ? options.surfaceFrame?.anchors : undefined,
+          pbr:!weightsOnly && !options.u_markPass && !options.coverageFilter ? options.surfaceFrame?.pbr : undefined,
           coverageFilter: options.coverageFilter, historyOwner:!!options.historyOwner };
         if(surfaceFrame.engraving && !surfaceFrame.index){
           gl.activeTexture(gl.TEXTURE0+14);previousMarks=gl.getParameter(gl.TEXTURE_BINDING_2D);
@@ -651,14 +657,19 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
               brickPipelines.set(atlas.sceneMeshId,createSurfacePipeline(gl,{...surfaceOptions,sharedShaders:brickShaders}));
             surface=brickPipelines.get(atlas.sceneMeshId);
           } else surface=surfacePipelines[i] ??= createSurfacePipeline(gl,surfaceOptions);
-          if (atlas.sceneMeshId) gl.depthFunc(gl.LESS);
+          if (atlas.sceneMeshId || atlas.surfaceDecalId) gl.depthFunc(gl.LESS);
           surface.draw(atlas, { ...surfaceFrame, historyFirst:options.historyOwner?.(atlas),
             samplingScale: options.u_materialGridScale ?? 1,
             geometryCode: options.surfaceFrame?.meshCodes?.get(atlas.sceneMeshId),
             partGrid: options.spriteGrid });
+          if (atlas.sceneMeshId && surfaceFrame.onModelingWork) {
+            const {geometryBytes,textureBytes,blockBytes}=surface.stats;
+            if (geometryBytes || textureBytes) surfaceFrame.onModelingWork({kind:'upload',
+              sourceIds:[atlas.sceneMeshId], counts:{geometryBytes,textureBytes,blockBytes}});
+          }
           if (atlas.blockTextures && !surfaceFrame.index && !options.u_markPass)
             surfaceFrame.sceneryDeliveryFrame?.({id:atlas.sceneMeshId,...surface.stats});
-          if (atlas.sceneMeshId) gl.depthFunc(gl.LEQUAL);
+          if (atlas.sceneMeshId || atlas.surfaceDecalId) gl.depthFunc(gl.LEQUAL);
         }
         if (previews) {
           gl.depthFunc(gl.LESS);
@@ -674,7 +685,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
             ...surfaceFrame, artScale:options.spriteGrid??[1,1]
           });
         }
-        if(!options.u_markPass&&options.surfaceFrame?.lighting?.display){emitterSurfacePipeline??=createSurfacePipeline(gl,{cutaway:cutawayAPI?.glsl});emitterSurfacePipeline.draw(options.surfaceFrame.lighting.display,{...surfaceFrame,lighting:null,historyFirst:options.historyOwner?.(options.surfaceFrame.lighting.display)});}
+        if(!options.u_markPass&&options.surfaceFrame?.lighting?.display){emitterSurfacePipeline??=createSurfacePipeline(gl,{cutaway:cutawayAPI?.glsl});emitterSurfacePipeline.draw(options.surfaceFrame.lighting.display,{...surfaceFrame,pbr:null,lighting:null,historyFirst:options.historyOwner?.(options.surfaceFrame.lighting.display)});}
         if (hasProxies) {
           if (shader.gaussianRows) gaussianRows.rebind();
           if (options.u_splatPaintPass) gl.colorMask(true,true,true,true);
@@ -692,6 +703,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       if (shader.gaussianRows) gaussianRows.rebind();
       if (shader.footprints) footprintBinding.rebind();
       if (shader.gaussianMaterials) gaussianMaterialBinding.rebind();
+      if (shader.pbr) pbrTable.bind();
       gl.useProgram(shader.p);
       shader.set({
         ...options,u_markPass:!!options.u_markPass,u_filterMatte:!!options.coverageFilter,u_meshDepthProxy:meshDepthUnit,u_geometryDepth:+(hasSurfaces||hasProxies||hasPlanes),
@@ -701,6 +713,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
         u_historyOwner:!!options.historyOwner,
         u_gaussianMaterialPass: !!options.u_gaussianMaterialPass, u_surfacePeel: false,
         u_gaussianNormalCutoff: options.u_gaussianNormalCutoff ?? 0,
+        u_contourStage: options.contourStage ?? 0,
         u_materialGridScale: options.u_materialGridScale ?? 1,
         u_facingGridScale: options.u_materialGridScale ?? 1,
         u_spriteLodGrid: options.spriteGrid ?? [1,1],
@@ -723,6 +736,13 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       if(options.u_idx===3){
         pipeline.drawSubset(options.indices);
         gl.disable(gl.DEPTH_TEST);
+      } else if (options.contourStage) {
+        if (options.contourStage === 2) {
+          shader.set({ u_contourStage: 1, u_snap: 1 });
+          pipeline.projectContours();
+          shader.set({ u_contourStage: 2, u_snap: options.u_snap });
+        }
+        pipeline.drawProjectedContours();
       } else pipeline.draw();
       if (meshDepth) textureUnit(meshDepthUnit,previousMeshBinding);
       gl.disable(gl.DEPTH_TEST);gl.depthMask(true);
@@ -869,6 +889,19 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       const raw = colorMode === 'baked' ? frame.raw ?? false : colorMode === 'rgb';
       const { outline = true, dither = 0.35, scale = 1 } = frame;
       const look = world.look ?? {};
+      const pbrDefinition = frame.pbrMaterials ?? look.pbrMaterials;
+      if (pbrDefinition && !toolkit.KIT?.pbr) throw new Error('PBR materials need the Ink Studio KIT');
+      const pbrRampOverrides = frame.surfaceLightRamps ?? look.surfaceLightRamps;
+      const pbr = toolkit.KIT?.pbr?.prepare(pbrDefinition, frame.pbrLights, {
+        palette:world.pal, paletteRoles:world.paletteRoles, surfaceLightRamps:pbrRampOverrides,
+        specularSampling:frame.pbrSpecularSampling, paintShadowBands:frame.shadowBandPaint !== false
+      });
+      const boundaryView = plane === zero && !cover && !reflectionCapture;
+      const liveBoundaryDefinition = boundaryView && (frame.livePixelBoundaries ?? look.livePixelBoundaries);
+      const liveBoundaryAPI = toolkit.KIT?.livePixelBoundaries;
+      if (liveBoundaryDefinition !== undefined && liveBoundaryDefinition !== false && !liveBoundaryAPI)
+        throw new Error('Live pixel boundaries need the Ink Studio KIT');
+      const liveBoundarySettings = liveBoundaryAPI?.prepare(liveBoundaryDefinition);
       const gaussianProfile = gaussianFilter.prepare(frame.gaussianFilter ?? look.gaussianFilter);
       const stable=!raw && stability?.prepare(look.stable,frame.stable,frame.ditherSpace);
       const orderMode = frame.splatOrder ?? look.splatOrder;
@@ -958,7 +991,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       const rules = trails ? afterimagesAPI.prepare(afterimageDefinition) : [];
       const normalCaptures = simpleOnly || rules.length ? null : captureWater(world, frame, camera, width, height, 0, quality);
       // Per-pixel material, palette, and detail rules index the expanded world.
-      if (group && (materialControls.has(world) || canStage || quality?.rows || rules.length || clusters || frame[graphOwner] || frame.order || tolerance || wantsRelight || wantsShot || wantsEmitters || stable?.anchorSpaces?.size || world.engraving || world.splatFootprints || instancePlan(group).hasSplatFootprints || world.opticalSplats || instancePlan(group).hasOpticalSplats || !raw && (constraintDefinition || look.pixel && world.pix ||
+      if (group && (pbr || materialControls.has(world) || canStage || quality?.rows || rules.length || clusters || liveBoundarySettings || frame[graphOwner] || frame.order || tolerance || wantsRelight || wantsShot || wantsEmitters || stable?.anchorSpaces?.size || world.engraving || world.splatFootprints || instancePlan(group).hasSplatFootprints || world.opticalSplats || instancePlan(group).hasOpticalSplats || !raw && (constraintDefinition || look.pixel && world.pix ||
           needsDetailFlags || budget?.fineOn || budget?.fineOff || filterSettings?.varied))) {
         expandInstances ??= createExpandedInstances();
         const expanded = expandInstances(world,group,frame.changedRows);
@@ -1017,10 +1050,28 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
         !cover && plane === zero && !reflectionCapture && !proxyPlan && colorMode === 'baked' ? filterSettings : null;
       const historyView = plane === zero && !cover && !reflectionCapture && !raw && !portableStages && !coverage &&
         !masked && !sourceWater && !glass && !proxyPlan && colorMode === 'baked' && !group;
-      const temporal = historyView && surfaceHistory.prepare(frame.surfaceHistory ?? look.surfaceHistory);
-      const dampingAllowed = historyView && !filter && !temporal && !spatialMarks && !frameTone && !constraints &&
+      // These combinations use distinct visibility/resolve contracts. Leave
+      // their color and depth intact if a live boundary look is also authored.
+      let liveBoundaryRegion, liveBoundaryPass;
+      if (liveBoundarySettings) {
+        if (coverage || masked || filter || sourceWater || glass || world.opticalSplats ||
+            finiteCurves || proxyPlan || colorMode !== 'baked' || localOrder) {
+          frame.livePixelBoundaryFrame?.({w:width,h:height,skipped:'incompatible-visibility'});
+        } else {
+          liveBoundaryRegion=liveBoundaryAPI.region(liveBoundarySettings,width,height);
+          if (width*2>Math.min(maxSize,viewportLimit[0]) || height*2>Math.min(maxSize,viewportLimit[1]))
+            throw new RangeError('Live pixel boundary samples exceed the WebGL device limit');
+          liveBoundaries ??= createLivePixelBoundaries(gl,{api:liveBoundaryAPI,kit:toolkit.KIT,
+            target,table,program,textureUnit,fullscreen,maxSize,resources});
+          if (liveBoundaries.prepare(world,liveBoundarySettings)) liveBoundaryPass=liveBoundaries;
+          else frame.livePixelBoundaryFrame?.({w:width,h:height,skipped:'no-matching-features'});
+        }
+      }
+      if (plane===zero&&!reflectionCapture&&!liveBoundaryPass) liveBoundaries?.clear();
+      const temporal = !pbr && !liveBoundaryPass && historyView && surfaceHistory.prepare(frame.surfaceHistory ?? look.surfaceHistory);
+      const dampingAllowed = !pbr && !liveBoundaryPass && historyView && !filter && !temporal && !spatialMarks && !frameTone && !constraints &&
         !!look.pixel && frame.damp !== false;
-      const packedDepth = needsPresentationDepth || hybridDepthCapture || finiteCurves || !!temporal || dampingAllowed;
+      const packedDepth = needsPresentationDepth || hybridDepthCapture || finiteCurves || !!temporal || dampingAllowed || !!liveBoundaryPass;
       let owner = packedDepth ? (graphOwnership ??= target(3)) : masked && !coverage ? maskOwner : plainOwner;
       const ao = world.ao ? world.ao.k ?? 0.5 : 0;
       const paletteFrame = toolkit.PixelLook.framePalette?.(world, frame, { grading: !raw && !portableStages, tone: !raw && !coverage }) ??
@@ -1143,7 +1194,11 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       }
       geometry.resize(rw, rh);
       contours.resize(colored ? width : 1, colored ? height : 1);
-      const ownsPixels = needsPresentationDepth || !!historyOwner || !!clusters || !!boundaries || !!frame[graphOwner] || patterned || !!constraints && !coverage || scopedCleanup;
+      if (liveBoundaryPass) {
+        if (!colored) liveBoundaryPass.sampleColor.resize(width*2,height*2);
+        liveBoundaryPass.sampleOwner.resize(width*2,height*2);
+      }
+      const ownsPixels = !!liveBoundaryPass || needsPresentationDepth || !!historyOwner || !!clusters || !!boundaries || !!frame[graphOwner] || patterned || !!constraints && !coverage || scopedCleanup;
       const drawOwnership = ownsPixels || hybridDepthCapture || finiteCurves;
       owner.resize(drawOwnership ? width : 1, drawOwnership ? height : 1);
       const captureNormals = harmonics && frame[gaussianNormalFrame];
@@ -1243,6 +1298,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       lastOptical = opticalMaterials;
       const K = toolkit.KIT;
       const sample = (wantsRelight || wantsShot) && K.splatFrames.create(world, time, K.M);
+      const pbrTargets = pbr && K.pbr.splatBindings(world, pbr);
       let lightRows;
       if (wantsRelight) {
         const timeline = K.environmentFrame.timeline(world, frame, t,
@@ -1261,7 +1317,10 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
         relightData ??= table(512, relightUnit, maxSize);
         relightData.upload(lightRows);
       }
-      const emitterFrame=emitterLighting.prepare(world,frame,t,reflectionCapture,camera);
+      const brickAPI=K?.procedural?.brickMeshes;
+      const brickFrames=world.brickMeshes ? brickAPI.frame(world,frame.brickMeshes) : [];
+      const brickCasters=brickFrames.flatMap(({assets})=>assets.shadow ? [assets.shadow] : []);
+      const emitterFrame=emitterLighting.prepare(world,frame,t,reflectionCapture,camera,brickCasters);
       const highlightRows = highlightPlan?.length && highlightAPI.frame(highlightPlan, world, camera, {
         w: width, h: height, time: t, lights: emitterFrame?.areas ?? [], cutoutShadows: frame.cutoutShadows, shadowShells: frame.shadowShells,
         spriteSurfaces: frame.spriteSurfaces === false ? false : world.spriteSurfaces,
@@ -1326,7 +1385,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       if (source.spriteReconstruction && !spriteLOD) throw new Error('Sprite reconstruction needs the Ink Studio KIT');
       const spritePlan = source.spriteReconstruction && spriteLOD.resolve(source, {
         eye:camera.eye,back,ortho:camera.ortho,focal:camera.projection[5]*height*.5,
-        setback:camera.setback,time:t,mode:frame.spriteReconstruction,impostorBlend:frame.impostorBlend
+        setback:camera.setback,time:t,mode:frame.spriteReconstruction,impostorBlend:frame.impostorBlend,protectedLOD:frame.protectedLOD
       });
       const spriteMask = spritePlan?.mask, spriteRows = spritePlan?.rows;
       if (spriteMask) {
@@ -1341,7 +1400,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       const withdrawal = sampleCoverage?.amount(frame.sampleWithdrawal ?? world.sampleWithdrawal ?? 0) ?? 0;
       const reliefMeshes=world.reliefLOD!==undefined ? toolkit.KIT.procedural.lod.relief.frame(world,frame,{
         view:camera.view,width,height,focal:camera.projection[5]*height*.5,ortho:camera.ortho,
-        near:camera.clipNear,far:camera.clipFar
+        near:camera.clipNear,far:camera.clipFar,setback:camera.setback
       },!reflectionCapture&&plane===zero?frame.reliefLODFrame:undefined) : [];
       if(!reflectionCapture&&plane===zero){
         if(reliefMeshes.length!==lastReliefMeshes.length || reliefMeshes.some((mesh,index)=>mesh!==lastReliefMeshes[index]))
@@ -1349,10 +1408,9 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
         lastReliefMeshes=reliefMeshes;
       }
       const meshLayers = frame.meshes===false || (world.meshes===undefined&&!reliefMeshes.length) ? [] :
-        toolkit.KIT.sceneMeshes.layers(world,frame.meshes,reliefMeshes)
+        toolkit.KIT.sceneMeshes.layers(world,frame.meshes,reliefMeshes,frame.scanPaint)
           .filter(atlas=>!spriteLOD?.hidden(spriteMask?.meshCodes.get(atlas.sceneMeshId)));
-      const brickAPI=toolkit.KIT?.procedural?.brickMeshes;
-      const brickLayers=world.brickMeshes ? brickAPI.layers(brickAPI.frame(world,frame.brickMeshes)) : [];
+      const brickLayers=brickFrames.length ? brickAPI.layers(brickFrames) : [];
       const spriteSurfaces = frame.spriteSurfaces === false ? null : world.spriteSurfaces;
       const decals=frame.surfaceDecals !== false && world.surfaceDecals?.sample(t,frame).layers;
       const atlases=[spriteSurfaces].flat().concat(meshLayers,brickLayers,decals || []);
@@ -1364,6 +1422,59 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
         const changes=simulationLayers?.size?JSON.stringify([...simulationLayers.values()].map(row=>row.amounts)):undefined;
         if(changes!==lastSimulationMaterials)historyValid=false;
         lastSimulationMaterials=changes;
+      }
+      const pbrFrames=pbr && (sample || K.splatFrames.create(world,time,K.M));
+      if(pbr)pbr.shadows=K.pbr.shadows.prepare(pbr,world,pbrFrames,{
+        layers:atlases,enabled:frame.pbrShadows!==false,curveMode:finiteCurves?'curves':'splats',shadowArt:frame.shadowArt,
+        footprint:2*(camera.distance-(camera.setback??0))*camera.tangent/height,
+        surfaceOptions:{time:t,interfaceTime:frame.interfaceTime,enabled:frame.cutoutShadows!==false,shadowShells:frame.shadowShells,
+          surfaces:spriteSurfaces,sprites:frame.spriteAtlases===true?world.spriteAtlases:frame.spriteAtlases??world.spriteAtlases,
+          atlasMode:frame.spriteAtlasMode}
+      });
+      const pbrRamps = pbr && K.pbr.rampTable(pbr);
+      const pbrUseAlbedo = !portableStages && !paintActive;
+      const pbrSource = pbr && [world, world.data, world.count, world.pix, world.renderMetadata, world.surfaceData,
+        world.gaussianHarmonics, world.splatRoughness, world.materialAlbedo, pbrDefinition, time, pbrUseAlbedo,
+        world.pal,world.paletteRoles,pbrRampOverrides,frame.shadowArt,world.look?.shadowArt,!!pbr.shadows,
+        world.rest,world.curveRest,pbr.hasBands];
+      const pbrSameRows = pbr && frame.changedRows?.length === 0 && !world.anim?.bones && !world.anim?.rig &&
+        !world.reconstructionPose && pbrRowSource && pbrSource.every((value,i)=>value===pbrRowSource[i]) &&
+        sameValues(pbrRamps.rows,uploadedPbrRamps);
+      if (pbr && !pbrSameRows) pbrRest=K.pbr.restTable(world,pbr,pbrFrames,pbrTargets);
+      const pbrRestOffset = pbr && world.count + pbrRamps.rows.length/4;
+      const pbrShadowOffset = pbr && pbrRestOffset+(pbrRest.offsets?.length??0)/4+pbrRest.transforms.length/4;
+      const pbrShadowData = pbr && K.pbr.shadows.pack(pbr.shadows,pbrShadowOffset);
+      const pbrLength = pbr && (pbrShadowOffset*4+pbrShadowData.rows.length);
+      // The shared shaders read ramps, rest transforms and shadow maps after the vertex rows.
+      const pbrUniforms = pbr && {
+        ...K.pbr.uniforms(pbr,pbrRamps),...pbrShadowData.uniforms,u_pbrRows:pbrUnit,u_pbrRampOffset:world.count,
+        u_pbrRestOffset:pbrRest.offsets ? pbrRestOffset : -1
+      };
+      const pbrRetained = pbrSameRows && pbrRows?.length===pbrLength;
+      if (pbr && !pbrRetained) {
+        if (!pbrRows || pbrRows.length !== pbrLength) pbrRows = new Float32Array(pbrLength);
+        for (let i = 0; i < world.count; i++) {
+          const id = pbrTargets(i), at = i * 4;
+          const receive=pbr.shadows?.receives?.(i)!==false;
+          pbrRows[at + 3] = id ? (id+.5*(world.splatRoughness?.[i]??.45))*(receive?1:-1) : 0;
+          if (id) {
+            const normal = K.pbr.splatNormal(world, i, pbrFrames(i), K.M);
+            pbrRows.set(K.pbr.encodeNormal(normal), at);
+            pbrRows[at + 2] = pbrUseAlbedo ? world.materialAlbedo?.[i] ?? 0 : 0;
+          }
+        }
+        pbrRows.set(pbrRamps.rows,world.count*4);
+        if (pbrRest.offsets) {
+          pbrRows.set(pbrRest.offsets,pbrRestOffset*4);
+          pbrRows.set(pbrRest.transforms,pbrRestOffset*4+pbrRest.offsets.length);
+        }
+        uploadedPbrRamps = pbrRamps.rows;
+        pbrRowSource = pbrSource;
+      }
+      if(pbr && (!pbrRetained || pbr.shadows)){
+        pbrRows.set(pbrShadowData.rows,pbrShadowOffset*4);
+        pbrTable ??= table(512,pbrUnit,maxSize);
+        pbrTable.upload(pbrRows);
       }
       let marks, engraving, markOutput, filterBuffers;
       if (filter) {
@@ -1389,30 +1500,40 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
         data.bind();
       }
       const curveSettings = finiteCurves && {
+        pbrTargets,pbrUseAlbedo,pbrReceives:pbr?.shadows?.receives,
         time,restMarks:marks,engraving,filter, drawOrder:frame.order, planes:[clip,cover?.plane],
         geometryCode:spriteMask && (i=>spriteMask.codes[i]),
         curveSubdivision:cutaway ? false : frame.curveSubdivision ?? look.curveSubdivision,
         strandLod:(frame.curveLod ?? look.curveLod) !== false && !cutaway && !cover && !reflectionCapture && !clip.slice(0,3).some(Boolean),
+        protectedLOD:frame.protectedLOD,strandLODFrame:!reflectionCapture&&plane===zero ? frame.strandLODFrame : undefined,
         strandForbidden:opticalMaterials ? i=>opticalRows[i*toolkit.KIT.optical.stride+3] : undefined,
         keep:i=>(!selection || selection.keep[i]) && !spriteLOD?.hidden(spriteMask?.codes[i]),
         visible:sampleCoverage && (flags=>sampleCoverage.visible(flags,withdrawal))
       };
       const curvePlan = curveSettings && prepareFiniteCurves(toolkit.KIT,world,geometryData,camera,width,height,curveSettings);
       orderFor(world, frame, camera, time, isNew, plan, width, height, scale, tolerance, histories, source, rainClocks, rainWind,
-        selection, spriteMask, curvePlan?.rows);
+        selection, spriteMask, curvePlan?.rows, !plan && !engraved && !localOrder && geometryData === world.data ? geometryData : undefined);
       if (patterned) {
-        const pixelRows = diffuseRamps?.pixels ?? world.pix;
+        const pixelRows=()=>{
+          const source=diffuseRamps?.pixels ?? world.pix;
+          if (!pbr) return source;
+          const rows=source.slice();
+          for (let i=0;i<world.count;i++) if(Math.abs(pbrRows[i*4+3])>=1)rows[i*8]=0;
+          return rows;
+        };
+        const changedPbrPatterns = !!pbr !== materials?.pbr || pbr && !pbrRetained;
         if (isNew || materials?.world !== world || materials.values !== world.pix ||
-            materials.ramps !== world.ramps || materials.rampOff !== world.rampOff || materials.patterns !== world.pats) {
-          const patternDirty = !diffuseRamps && !lastDiffuseRamps && incremental && materials?.world === lastWorld &&
+            materials.ramps !== world.ramps || materials.rampOff !== world.rampOff || materials.patterns !== world.pats || changedPbrPatterns) {
+          const patternDirty = !pbr && !changedPbrPatterns && !diffuseRamps && !lastDiffuseRamps && incremental && materials?.world === lastWorld &&
             materials.values === lastWorld.pix ? frame.changedPatternRows : undefined;
-          pattern.upload(pixelRows, world.count * 8, patternDirty);
+          const rows=pixelRows();
+          pattern.upload(rows, world.count * 8, patternDirty);
           const gpu = materialData(pixel, world);
-          updateSprites(world, pixel);
-          materials = { world, values: world.pix, ramps: world.ramps, rampOff: world.rampOff, patterns: world.pats, gpu };
+          updateSprites(pbr ? {...world,pix:rows} : world, pixel);
+          materials = { world, values: world.pix, ramps: world.ramps, rampOff: world.rampOff, patterns: world.pats, pbr:!!pbr, gpu };
         } else if (diffuseRamps || lastDiffuseRamps || world.anim?.dynamicPatternNormals) {
-          const patternDirty = !diffuseRamps && !lastDiffuseRamps && dirty ? [...new Set(dirty.map(row => Math.floor(row / 2)))] : undefined;
-          pattern.upload(pixelRows, world.count * 8, patternDirty);
+          const patternDirty = !pbr && !diffuseRamps && !lastDiffuseRamps && dirty ? [...new Set(dirty.map(row => Math.floor(row / 2)))] : undefined;
+          pattern.upload(pixelRows(), world.count * 8, patternDirty);
         } else pattern.bind();
       }
 
@@ -1457,7 +1578,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
         }
       }
       const surfaces=meshLayers.length||brickLayers.length||decals?.length ? atlases : spriteSurfaces;
-      const depthProxy = toolkit.KIT?.sceneMeshes?.proxyPlan(world,frame.splatDepthProxies,frame.splatProxyTolerance);
+      const depthProxy = K?.sceneMeshes?.proxyPlan(world,frame.splatDepthProxies,frame.splatProxyTolerance,brickFrames.flatMap(row=>row.assets.depthProxies));
       if (depthProxy || lastDepthProxy) historyValid=false;
       lastDepthProxy=!!depthProxy;
       const preview = frame.spriteSurfaces !== false && frame.scalePreviews !== false && world.scalePreviews;
@@ -1486,6 +1607,11 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
           layers: ordering?.layers ?? 0, passes: ordering ? (ordering.layers + Number(ordering.overflow)) * (colored ? 2 : 1) : 0 };
       }
       const shader = pipeline.programFor({
+        sharedContours: frame.sharedContourProjection === true && colored && !ordering && !hasFine && !waterScene &&
+          !env && !surfaces && !preview && !proxy && !depthProxy && !spriteRows?.length && !emitterFrame?.display &&
+          detailGeometry[1] <= detailGeometry[0],
+        pbr: !!pbr,
+        pbrSpecularSampling:pbr?.specularSampling, pbrBands:pbr?.hasBands,
         water: !!wet, airPockets: wet?.airPockets, layered: wet?.layered, atlas: wet?.atlas, portal: plane !== zero || !!cover,
         gaussianDegree: gaussianUniforms ? harmonics.degree : undefined, gaussianFilter:!!gaussianProfile, splatPaint: !!splatPaint, gaussianProxy:!!proxy, depthMeshProxy:!!depthProxy, gaussianMaterials:!!gaussianMaterial, coverageVote:!!vote, coverageFilter:!!filterBuffers?.centerMatte, surfaceOrder:!!ordering,
         instances: !!plan, contributions:coverage && !!constraints, masked, textured:constraints?.textured, layeredGlass,
@@ -1495,9 +1621,11 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       shader.footprints=footprints;
       shader.gaussianRows = !!gaussianUniforms;
       shader.gaussianMaterials = !!gaussianMaterial;
+      shader.pbr = !!pbr;
       gl.useProgram(shader.p);
       const growth = world.grow ?? {};
       shader.set({
+        ...(pbr&&{...pbrUniforms,u_pbrRowCount:world.count,u_pbrView:camera.view,u_pbrReach:camera.radius}),
         u_data: 0, u_bones: 4, u_fine: 7, u_filterRows:filterUnit,
         ...(gaussianUniforms && { ...gaussianUniforms, u_eye: camera.eye }),
         ...proxyUniforms,
@@ -1542,12 +1670,16 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
         near: camera.clipNear, far: camera.clipFar
       }, reflectionCapture || plane !== zero ? undefined : frame.scalePreviewFrame) : undefined;
       const surfaceFrame={depthProxy,meshCodes:spriteMask?.meshCodes,lighting:emitterFrame,environment:env,view:camera.view,projection:camera.projection,range:[...camera.depthRange,fog.start??1,fog.max??0],
+        pbr,pbrUniforms,bindPbr:pbr ? pbrTable.bind : undefined,
         fog:rgb(world.pal[fog.c??0]??0),arrivalPlane:plane,clip,section,paletteSampling:frame.paletteSampling,
         surfaceNormals:frame.surfaceNormals,semanticMipmaps:frame.semanticMipmaps,
         scanFrame:toolkit.KIT?.sceneMeshes?.scanFrame(frame.scanDaylight,frame.scanAppearance),simulationLayers,anchors:marks,engraving,eye:camera.eye,back,ortho:camera.ortho,
         sceneryBlockTextures:frame.sceneryBlockTextures,
         sceneryDeliveryFrame:reflectionCapture || plane!==zero ? undefined : frame.sceneryDeliveryFrame,
-        sun:spriteRows?.length || meshLayers.some(layer=>layer.semanticMipmaps?.some(row=>row.objectTexels)) ?
+        onModelingWork:frame.onModelingWork,
+        tilesetLight:meshLayers.some(layer=>layer.tilesetMaterials || layer.tileWraps) ?
+          spriteLOD.light(world.liveSun,frame.liveSun,t) ?? toolkit.SpriteSurface.tilesetLight : undefined,
+        sun:spriteRows?.length || meshLayers.some(layer=>layer.semanticMipmaps?.some(row=>row.objectTexels||row.liveLight)) ?
           spriteLOD.light(world.liveSun,frame.liveSun,t) : undefined};
       if(layeredGlass){
         textureUnit(13,null);
@@ -1557,9 +1689,10 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
         textureUnit(13,glassBoundary.textures[0]);
       }
       drawGeometry(shader, geometry, rw, rh, { u_idx: 0, u_snap: +(!raw && !colored), u_hard: 0,
+        contourStage: shader.sharedContours && 2,
         u_materialGridScale: samples, background, tangent, proxy, lookGrid:coverage&&[width,height],layeredGlass,surfaces,scaleSurfaces,spriteRows,spriteGrid:[width/rw,height/rh],surfaceFrame }, water, wet, env);
       if (colored)
-        drawGeometry(shader, contours, width, height, { u_idx: 0, u_snap: 1, u_hard: 0, background, tangent,proxy,surfaces,scaleSurfaces,spriteRows,surfaceFrame }, water, wet, env);
+        drawGeometry(shader, contours, width, height, { u_idx: 0, u_snap: 1, u_hard: 0, contourStage: shader.sharedContours && 3, background, tangent,proxy,surfaces,scaleSurfaces,spriteRows,surfaceFrame }, water, wet, env);
       if (ordering) {
         function sortedGeometry(center, index, snap, scale) {
           const rect = surfaceOrderRegion(ordering.region, center.width, center.height);
@@ -1605,7 +1738,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
           tangent, lookGrid: coverage && [width, height] }, water, wet, env);
       }
       if (drawOwnership)
-        drawGeometry(shader, owner, width, height, { u_idx: 1, u_snap: 1, u_hard: 0, tangent,proxy,surfaces,scaleSurfaces,spriteRows,historyOwner,surfaceFrame:{...surfaceFrame,index:true,graphDepth:packedDepth} });
+        drawGeometry(shader, owner, width, height, { u_idx: 1, u_snap: +(!liveBoundaryPass || !raw), u_hard: 0, tangent,proxy,surfaces,scaleSurfaces,spriteRows,historyOwner,surfaceFrame:{...surfaceFrame,index:true,graphDepth:packedDepth} });
       if(marks){
         marks.bindSites();
         drawGeometry(shader,restTarget,width,height,{u_idx:1,u_markPass:true,u_snap:1,u_hard:0,tangent,proxy,
@@ -1641,12 +1774,31 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
           drawGeometry(shader,filterBuffers.tapMatte,width*2,height*2,{...sampleOpts,...matte});
         }
       }
+      if (liveBoundaryPass) {
+        const samples = { ...geometryOpts,u_snap:0,u_materialGridScale:2,spriteGrid:[.5,.5],
+          surfaceFrame:{...surfaceFrame,sceneryDeliveryFrame:undefined} };
+        if (!colored) drawGeometry(shader,liveBoundaryPass.sampleColor,width*2,height*2,{...samples,background},water,wet,env);
+        drawGeometry(shader,liveBoundaryPass.sampleOwner,width*2,height*2,{
+          ...samples,u_idx:1,surfaceFrame:{...surfaceFrame,index:true,graphDepth:true}
+        });
+        const boundaryFrame={...historyFrame,source:frame.livePixelBoundaryKey??historyFrame.source,
+          layout:world.count,output};
+        const resolved=liveBoundaryPass.resolve(colored?contours:geometry,owner,world,boundaryFrame,liveBoundarySettings,
+          liveBoundaryRegion,inverseView(camera.view,camera.eye),time,{
+            cut:frame.resetRenderHistory===true||frame.resetLivePixelBoundaries===true,
+            locks:projectedMarks?.coordinates,capture:frame.livePixelBoundaryFrame,highColor:colored?geometry:undefined
+          });
+        ({geometry,owner}=resolved);
+        if (colored) contours=resolved.contours;
+        data.bind();
+      }
       if (curvePlan?.count) {
         finiteCurvePass ??= createFiniteCurvePass(gl,{
           target,table,program,maxSize,textureUnit,fullscreen,cutaway:cutawayAPI?.glsl,spriteLOD:spriteLOD?.glsl,
-          strandLOD:toolkit.KIT.curveSplats.strandLod.glsl,print:engravingAPI?.print?.glsl
+          strandLOD:toolkit.KIT.curveSplats.strandLod.glsl,print:engravingAPI?.print?.glsl,pbrGLSL:K.pbr?.glsl
         });
         const curveOptions = { clip, section, wet, water, env, layeredGlass,engraving,
+          pbrUniforms,bindPbr:surfaceFrame.bindPbr,pbrSpecularSampling:pbr?.specularSampling,pbrBands:pbr?.hasBands,
           glass:layeredGlass ? glassBoundary.textures[0] : undefined,historyOwner,
           fog:{ color:surfaceFrame.fog,range:[fog.start ?? 1,fog.max ?? 0] },
           proxy:depthProxy && depthMeshPass.prepare(surfaceFrame,width,height) };
@@ -1665,7 +1817,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
           finiteCurvePass.draw(curvePlan,filterBuffers.centerMatte,baseOwner,camera,{...curveOptions,filterMatte:true});
         if (filter) {
           const tapCurves = prepareFiniteCurves(toolkit.KIT,world,geometryData,camera,width*2,height*2,
-            {...curveSettings,restMarks:undefined,artScale:2});
+            {...curveSettings,restMarks:undefined,strandLODFrame:undefined,artScale:2});
           if (tapCurves.count) {
             const options={...curveOptions,artScale:2,
               proxy:depthProxy && depthMeshPass.prepare(surfaceFrame,width*2,height*2)};
@@ -2060,7 +2212,14 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
           guide = { texture:depth, range:view.depthRange };
           frame[graphOwner]?.(scene, owner, frame[graphOwner].depth ? depth : undefined, view);
         }, { depth:true }) }) };
-      const layers = plan.needsCamera ? () => api.layers(plan, world, time, camera, gl, frame.time) : api.layers(plan, world, time, undefined, gl, frame.time);
+      const readLayers = () => {
+        let index = 0;
+        return api.layers(plan, world, time, camera, gl, frame.time, (spec, options) => {
+          const pass = mixedLighting[index++] ??= createPixelLightingPass(gl, toolkit.KIT.pixelLighting, resources);
+          return pass.draw(spec, options);
+        });
+      };
+      const layers = plan.needsCamera || plan.layers.some(layer => layer.lit) ? readLayers : readLayers();
       composite ??= createFrameComposite(gl, { program, resources, target, textureUnit, fullscreen });
       composite(world, drawFrame, plan, layers, output, present, plan.needsDepth ? () => guide : undefined);
     }
@@ -2078,7 +2237,8 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       gridRenderer ??= createRenderGrid(gl, { api, program, target, textureUnit, fullscreen });
       gridRenderer(world, frame, plan, width, height, output, presentGraph);
     }
-    let renderGraph;
+    const mixedLighting = [];
+    let graphLighting, renderGraph;
     function presentGraph(world, frame, width, height, output) {
       const definition = frame.renderGraph ?? world.look?.renderGraph;
       const capture = frame.renderGraphCapture;
@@ -2095,7 +2255,12 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       }
       if (width > Math.min(maxSize, viewportLimit[0]) || height > Math.min(maxSize, viewportLimit[1]))
         throw new RangeError('Render graph exceeds the WebGL viewport or texture size limit');
-      renderGraph ??= createRenderGraph(gl, { api, program, resources, target, textureUnit, fullscreen, maxSize });
+      renderGraph ??= createRenderGraph(gl, { api, program, resources, target, textureUnit, fullscreen, maxSize,
+        drawLighting(spec, options) {
+          graphLighting ??= createPixelLightingPass(gl, toolkit.KIT.pixelLighting, resources);
+          return graphLighting.draw(spec, options);
+        }
+      });
       renderGraph(world, frame, plan, width, height, output, presentMixed);
     }
     let inspection;
@@ -2258,12 +2423,20 @@ export function createRenderer(canvas, { toolkit, specialize = true, reuseOrder 
       if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1)
         throw new RangeError('Ink Studio frame width and height must be positive integers');
       backend ??= createBackend(gl, toolkit, backendOptions);
-      let captures;
-      const settings = frame.renderGraphCapture === undefined ? frame :
-        { ...frame, [graphCapture]: value => { captures = value; } };
+      let captures, effectPixel;
+      const settings = frame.renderGraphCapture === undefined && frame.effectPixel === undefined ? frame : {
+        ...frame,
+        ...(frame.renderGraphCapture !== undefined && { [graphCapture]: value => { captures = value; } }),
+        ...(frame.effectPixel !== undefined && { [graphEffectPixel]: value => { effectPixel = value; } })
+      };
       backend.render(world, settings, width, height, output);
       if (picking?.world === world && (frame.changedRows?.length !== 0 || world.anim?.bones?.length)) picking = undefined;
-      return captures;
+      return frame.effectPixel === undefined ? captures : { effectPixel, ...(captures && { passes: captures }) };
+    },
+    inspectEffectPixel(world, at, frame = {}) {
+      const result = api.render(world, { ...frame, inspection: false, renderGrid: false, effectPixel: at });
+      if (!result.effectPixel?.passes.length) throw new RangeError('Effect inspection needs a visible material-response render graph');
+      return result.effectPixel;
     },
     captureTurntable(world, options) {
       if (disposed) throw new Error('The Ink Studio renderer has been disposed');
@@ -2321,7 +2494,7 @@ export function createRenderer(canvas, { toolkit, specialize = true, reuseOrder 
         const view=makeCamera(world,frame,width,height);
         pickFrame.additionalMeshes=toolkit.KIT.procedural.lod.relief.frame(world,frame,{
           view:view.view,width,height,focal:view.projection[5]*height*.5,ortho:view.ortho,
-          near:view.clipNear,far:view.clipFar
+          near:view.clipNear,far:view.clipFar,setback:view.setback
         });
       }
       if(world.spriteReconstruction&&spriteLOD){
@@ -2329,7 +2502,7 @@ export function createRenderer(canvas, { toolkit, specialize = true, reuseOrder 
         const view=makeCamera(world,frame,width,height);
         const {eye,back}=cameraPose(view);
         const plan=spriteLOD.resolve(world,{eye,back,ortho:view.ortho,focal:view.projection[5]*height*.5,
-          setback:view.setback,time,mode:frame.spriteReconstruction,impostorBlend:frame.impostorBlend});
+          setback:view.setback,time,mode:frame.spriteReconstruction,impostorBlend:frame.impostorBlend,protectedLOD:frame.protectedLOD});
         if(plan?.mask){
           const {projection,view:m}=view;
           const axial=([x,y,z])=>-(m[2]*x+m[6]*y+m[10]*z+m[14]);
