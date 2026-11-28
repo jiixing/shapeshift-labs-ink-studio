@@ -7,4 +7,23 @@ why not just sdf rendering
 animation 
 
 
-text
+typography.html
+
+try creating simple geometry and play back
+
+we can modify some examples?
+
+examples/typography.html
+examples/water-garden.html  crap out
+examples/cinematic-camera.html
+simple scene how is it made?
+    by code in C:\work\vibecoding\shapeshift-labs-ink-studio\examples\cinematic-camera.js
+https://github.com/siliconjungle/shapeshift-labs-ink-studio/pull/114
+
+
+checking https://github.com/siliconjungle/shapeshift-labs-ink-studio/pull/443
+
+it is abot brick
+there is examples/brick-mesh-gate
+it is added in scene-meshes.js
+    used in cli/render.js

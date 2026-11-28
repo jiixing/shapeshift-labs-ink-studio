@@ -1,0 +1,15 @@
+<body>
+<canvas width="320" height="200"></canvas>
+<script src="./dist/ink-studio.bake.js"></script>
+<script type="module">
+  import { createRenderer } from './src/webgl/renderer.mjs';
+
+  const builder = makeBuilder(7);
+  const sculpt = KIT.sculpt(makeSculpt(builder));
+  sculpt.ball([0, 0, 0], 1, { r: [1, 2, 3, 4] }, { res: 0.12 });
+  sculpt.bake();
+  const world = builder.finish({ cam: { target: [0, 0, 0], dist: 7, yaw: 0.4, pitch: 0.2 } });
+  const renderer = createRenderer(document.querySelector('canvas'), { toolkit: { KIT, PixelLook } });
+  renderer.render(world);
+</script>
+</body>

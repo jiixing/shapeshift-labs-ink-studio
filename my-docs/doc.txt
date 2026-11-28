@@ -1,5 +1,63 @@
 run http-server on the root
 
 examples/typography.html
+/examples/destruction.html  physics
+examples/contour-ribbons.html  ribbon made by splat
+examples/curve-families.html
+examples/engraving.html   material
+
+water based exmample crap out, too many splats??
+
+
 
 kc-data.js has the rock and other object
+
+
+it doesn't have traidionial bundler
+
+but it is in index.js that append all the file
+
+
+README.md
+ink-studio.browser  is for browser-facing toolkit to playback
+
+
+
+
+add a test folder
+we install the package from github
+ pnpm install github:siliconjungle/shapeshift-labs-ink-studio
+
+ create pnpm-workspace.yaml first ,so pnpm will run the build entry in ink-studio pacakge
+ allowBuilds:
+   '@shapeshift-labs/ink-studio': true
+
+
+ follow the readme
+ add this in package, so we use the binary from the package and not rely on npx
+   "scripts": {
+     "test1":"ink-studio render models/model1.js --colored"
+   },
+ ouptut is in studio/out
+ C:\work\vibecoding\ink-studio-test\studio\out\sculpt-example.png
+
+for browser running, it need the ink-studio.bake.js
+see ink-studio-test project C:\work\vibecoding\ink-studio-test\public\assets\ink-studio.bake.js
+ in index.html, so vite pick it in public/ and this script run in global scope,
+   registering makeBuilder, KIT
+    used in C:\work\vibecoding\ink-studio-test\src\model1.js
+
+       <script src="/assets/ink-studio.bake.js"></script>
+
+
+cleaner version would be calling
+studio.bundle({ profile: 'bake', format: 'module' })
+in scripts/build.js
+doc in https://github.com/siliconjungle/shapeshift-labs-ink-studio/blob/main/docs/build-profiles.md
+    For module-based hosts, generate a toolkit module with studio.bundle({ profile: 'bake', format: 'module' }) and import KIT, PixelLook, makeBuilder, and makeSculpt from the generated file.
+    studio.bundle({ profile: 'bake', format: 'module' })
+
+
+
+ add vite and react tailwind
+ follow max3a3 stackblitxz
