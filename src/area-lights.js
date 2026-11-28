@@ -238,8 +238,9 @@ const AreaLights = (() => {
     }
     return out;
   }
-  function staticSources(world, data = world.data, alpha) {
-    const sources = [],
+  function staticSources(world, data = world.data, alpha, derived=[]) {
+    const retained=world.brickSnapshot?.assets?.shadow;
+    const sources = retained ? [retained,...derived] : derived.slice(),
       boned = new Set(world.anim?.boned ?? []),
       backdrop = new Set(world.back ?? []),
       owned = world.anim?.geometryOwned;
@@ -265,7 +266,10 @@ const AreaLights = (() => {
               !world.anim?.rig?.bid?.[i];
           }
         }
-      if (current) sources.push(source);
+      if (current) {
+        const casters = source.shadowGeometry === undefined ? source : source.shadowGeometry;
+        if (casters) sources.push(casters);
+      }
     }
     return sources;
   }

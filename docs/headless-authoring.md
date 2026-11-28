@@ -137,6 +137,8 @@ ink-studio graph batch examples/headless-graph.json cases.json --out graph-batch
 ink-studio graph session examples/headless-graph.json --protocol ndjson
 ```
 
+For editable material files with stable connection IDs and per-instance controls, see the [material graph guide](editable-material-graph.md).
+
 Use `"format": "ink-studio/graph-project"` and `"version": 1` with the same
 `inputs`, `nodes`, and `outputs` as a library graph. Set input defaults on the
 typed ports and pass overrides as a JSON object with `--inputs values.json`.
@@ -170,6 +172,9 @@ Use `{"format":"indexed-png","file":"sprite.png"}` with
 including duplicate swatches. The node returns the one-channel slot
 raster as `value`, the ordered swatches as `palette`, and per-pixel
 opacity bytes as `alpha`.
+
+For linked or embedded PNG and float bitmaps, use [bitmap resources](bitmap-resources.md) with `bitmapAsset`.
+Its output keeps the source precision and declares the color interpretation, with frame and tile selection as graph inputs.
 
 ### Reference a shared group
 
@@ -562,16 +567,18 @@ must stay immutable while cached.
 
 ### Array operations
 
-`array.map`, `array.filter`, `array.reduce`, and keyed `array.sort` take
+`array.map`, `array.mapById`, `array.filter`, `array.reduce`, and keyed `array.sort` take
 `items` and name a reusable callback with the node's `group` field. The group
 declares an `item` input and a `value` output. It can also declare a numeric
 `index` for the zero-based index in the input array. Further group inputs
 become ports on the array node. Each item gets a deterministic seed based
-on its index and the node seed.
+on its index and the node seed. `array.mapById` seeds each callback from
+its authored ID and keeps that ID with the result.
 
 | Operation | Group output and result |
 | --- | --- |
 | `array.map` | Replace each item with the group's `value`. |
+| `array.mapById` | Take record items with unique string IDs, and return `{id, value}` rows in input order. An optional `splitFrom` on the source carries into the row. The callback still receives the current index when declared. |
 | `array.filter` | Keep items whose group returns `true`, in input order. |
 | `array.reduce` | Pass `initial` to the group's `accumulator` input, then feed each returned `value` into the next call in input order. An empty array returns `initial`. |
 | `array.sort` | Use finite numbers or strings as keys, in `asc` or `desc` order. Equal keys preserve input order in both directions. Omit `group` to sort an array of numbers or strings directly. |
@@ -721,6 +728,8 @@ multiple closed contours from one `d` string. `draw.ribbon` accepts a
 typed `source` and returns a polygon command ready to draw. Assemble
 linked commands in explicit order with `data.record` and `data.collect`.
 
+Use [SVG and vector resources](vector-resources.md) to edit retained curves, sample a selected contour, or export a standalone SVG.
+
 `draw.text` generates a standalone bitmap raster and `metrics` with
 its width, height, line count and scale. It uses Ink's 6×8 glyphs,
 with integer `scale`, `tracking`, and `leading`, optional `columns`
@@ -730,6 +739,8 @@ spaces to draw symbols in the same grid. Use `kerning` to add an integer
 pixel adjustment after a specific pair, such as `{ AV: -2 }`. The
 `anchors` output gives the zero-based line and glyph origins on their
 source baselines, using names such as `line:0` and `glyph:0:1`.
+
+Use [Font resources](font-resources.md) and `draw.fontText` for linked or embedded TrueType faces and per-glyph fallback.
 
 ### Tracked drawing anchors
 
@@ -1698,7 +1709,7 @@ the graph clock in seconds. Set `options.time` to hold a specific sample.
 | `proc.repeat` | Repeat a raster at an explicit output size with pixel `offset` and two-axis `scale`. Channel counts and numeric values are retained. |
 | `proc.tiles` | Lay out weighted `definitions` with north, east, south and west sockets. `mode: "solve"` accepts `pins`, `ports`, `boundary` and `wrap`. `mode: "wang"` uses `labels` and a world-cell `origin` for independently generated chunks. Returns a layout with a status and, on success, row-major IDs. |
 | `proc.tileImage` | Paint a successful `layout` with an `images` record keyed by tile ID. Each tile uses the same pixel dimensions. Masked cells stay transparent. |
-| `proc.scatter` | Scatter points in 2D or 3D `bounds` at a minimum `radius`. Use a scalar field or raster `mask` and an exclusive `threshold`. A raster spans XY for planar scatter or XZ for spatial scatter. The default mask channel is alpha for RGBA and channel zero otherwise. Outputs include points, stable sample records and a work report. |
+| `proc.scatter` | Scatter points in 2D or 3D `bounds` at a minimum `radius`. Use a scalar field or raster `mask` and an exclusive `threshold`. A raster spans XY for planar scatter or XZ for spatial scatter. The default mask channel is alpha for RGBA and channel zero otherwise. Outputs include points, sample records and a work report. Set `grid` for cell IDs that persist across changes to the bounds or mask. |
 | `proc.path` | Make a typed path from planar or spatial `points`. Choose `mode: "linear"` or `"spline"`, interpolation `steps`, optional `closed`, and an optional count of equal-distance `samples`. Raw `points` and arc `length` have their own ports. |
 | `proc.reaction` | Sample Ink’s Gray–Scott grid at an integer `steps` input. Set `width`, `height`, `feed`, `kill`, `wrap`, a same-size `mask`, or authored row-major `spots`. Returns V as `value`, U as `u` and update counts as `report`. Use step easing when keying the integer step count. |
 | `proc.rain` | Rasterize `rain` or `snow` with configurable count, speed, wind, mark length, opacity and an optional raster mask. The `particles` port returns positions, tails and opacity in pixel space. |
@@ -2101,6 +2112,9 @@ Point records expose positions and available velocities or pin state. The
 report records the sampled tick, checkpoint used, and replayed steps. The
 liquid report also includes divergence before and after pressure projection.
 
+Use [volume liquid and spectral seas](liquid-3d.md) for an XYZ liquid grid,
+moving colliders, surface meshes, and a blended ocean patch.
+
 ### Replay from a saved checkpoint
 
 Export `sim.run.checkpoint` as JSON, then connect it to another
@@ -2130,9 +2144,8 @@ ink-studio graph run tideworks-review/resume-tideworks.json --out tideworks-revi
 
 ## Procedural pixel effects
 
-Use [the Effects Atlas](../examples/pixel-effects-atlas/README.md) to find
-examples of these native-grid generators and the material-point solver.
-`ink-studio graph describe <operation> --example` prints runnable inputs.
+Use `ink-studio graph describe <operation> --example` for runnable graphs
+that show the native-grid generators and material-point solver.
 
 | Node | Controls and outputs |
 | --- | --- |
@@ -2328,9 +2341,245 @@ ink-studio graph run graph-3d-review/relay-foundry.json --at 1.13 --out graph-3d
 
 ## Geometry and attributes
 
+`geo.box` exposes typed `center` and `half` sockets. `geo.tube`
+exposes typed endpoints, radius, and side count. `geo.transform`
+accepts typed position, rotation, and scale. An authored typed socket
+takes precedence over its matching option. `geo.measure` accepts an
+indexed mesh and returns its bounds, counts, material slots, and
+attribute inventory. Connect its `min`, `max`, `center`, and `size`
+vector outputs to other stages.
+
+### Inspect geometry and replay a control edit
+
+Use `graph geometry` for per-node receipts and intermediate captures.
+Each receipt includes the operation, typed ports, upstream links,
+geometry bounds and attributes where available, and the work the node
+performed. Mesh reports include face and triangle counts. Bounded
+fields include their registered object and material IDs. Attribute
+tables report their domain, interpolation, and missing elements.
+
+```sh
+ink-studio graph geometry tidegate.json --capture gate/lining,gate/surface,gateBounds:size,image --out inspection
+```
+
+Select up to 64 intermediate ports by `node[:port]`. Use slash paths
+for nodes inside groups. Captures include a SHA-256 digest, type and
+artifact path. Buffers are written as JSON arrays. Display images can
+be captured as PNG. Runtime-only values such as signed-field samplers
+save a marked summary. Connect a field to `sdf.mesh` or `sdf.slices`
+to capture its sampled geometry or slices.
+
+Keep one `graph session` open to measure incremental evaluation. Send
+a `geometry` request with a list of captures and the exposed input
+values. Requests in the same session share evaluated node values.
+
+```json
+{"id":"initial","op":"geometry","capture":["cradle","gate/surface","image"]}
+{"id":"wider","op":"geometry","inputs":{"boreRadius":0.58},"capture":["cradle","gate/surface","image"]}
+```
+
+A cached node records zero compute time and no invalidations. An
+evaluated node identifies the changed input, upstream port, or context
+that caused its cache miss. Timings cover operation execution, with
+group timings inclusive of their children. Start a new process or
+send a `clear` request for a cold evaluation. The session writes
+captures and reports per request when launched with `--out`.
+
+The [Tidegate demo](../examples/geometry-network-demo.cjs) widens one
+bore, captures signed-field metadata and meshes, and compares the
+rendered results. It checks the fixed cradle's captured bytes and
+repeats the edited input to verify complete reuse.
+
+```sh
+node examples/geometry-network-demo.cjs tidegate-review
+```
+
+### Sample geometry and surface channels
+
 `geometry.meshPaths(mesh, { sources, edgeCost, maxCost })` supports native and imported indexed meshes. It returns per-vertex distances and predecessors, plus `path(vertex)`, `curves(vertices)` and a sampled `distanceAt(point)` field. The cost function receives positions, vertex IDs, length and adjacent faces. Return infinity to block an edge.
 
-`attributes.mesh(mesh, { vertex, face })` builds a nearest-surface sampler. Use `{ type: 'number' | 'vec2' | 'vec3' | 'label', values }` per channel. Numeric values interpolate across triangles. Labels and stable IDs are assigned from the dominant vertex or authored face. `attributes.sdf(field, callback)` projects a point onto a signed field. `attributes.carrier(carrier, callback)` samples a named surface chart. Use `attributes.transfer(sampler, domain, entities)` for points, faces, vertices, curve control points or instances. Use `attributes.paths` to retain curve IDs and per-control-point attributes, `attributes.nearest` to sample another captured table, and `attributes.splats(world, sampler)` to generate a table indexed by splat slot.
+`attributes.mesh(mesh, { vertex, face, edge, corner })` builds a nearest-surface
+sampler. It accepts indexed meshes and retained mesh topology, including
+posed scene meshes with authored IDs. Use `{ type, values, interpolation }`
+for a channel. Types include `number`, `vec2`, `vec3`, `vec4`, and `label`.
+Numeric channels default to `linear`. Labels default to `dominant`. Use
+`constant` to require agreement among contributing samples.
+
+Face-corner data interpolates within its owning face. The same vertex
+can have different values on the two sides of a seam. Edge data comes
+from the nearest authored boundary of the sampled face. Use
+`edgeMaxDistance` to limit how far an edge channel reaches. Set
+`entity.source.face` or `entity.source.edge` to select an explicit
+source side or edge. Use `sourceDomain` in the transfer options to
+select a single domain. The combined sample applies vertex, face,
+corner, then edge values in that order.
+
+`attributes.sdf(field, callback)` projects a point onto a signed field.
+`attributes.carrier(carrier, callback)` samples a surface chart.
+`attributes.paths` retains curve IDs and samples per control.
+`attributes.splats(world, sampler, { identity: 'stable' })` uses stable
+splat IDs. The default retains the original slot addresses.
+
+### Transfer attributes through edits
+
+`attributes.entities(domain, geometry)` enumerates stable native
+element IDs and their positions. Use `edge` or `corner` for a mesh,
+`curve-control` for a retained spline, and `splat` for a world with
+unambiguous IDs. The graph operation `attributeElements` exposes
+these lists as points.
+
+`attributeTable` builds a versioned geometry attribute asset. Supply
+flat channel values in element order or omit `values` to read that
+channel from incoming rows' `attributes` fields. Its `field` output
+samples the nearest captured element. `attributeMesh` accepts typed
+tables on its domain inputs and publishes a surface field for
+`attributeTransfer`.
+
+Use `attributeLineage` and `attributeRemap` for topology changes.
+Each lineage row is `{ id, from: [{ id, weight }] }`. Source IDs and
+weights come from the edit evidence or an authored transfer. Remapping
+has these rules.
+
+- A retained same-domain ID copies its value. An edge split copies its
+  source edge onto both descendants. Merged edges use source length
+  weighted by the map's confidence.
+- Retained corners copy their exact mapped corner. A new corner can
+  sample within a linked source face. Equally close competing source
+  surfaces produce a review issue. The topology map pins both revisions.
+- A spline split interpolates control attributes at the authored Bézier
+  parameter. Cut copies inherit the control. A joined endpoint keeps
+  the surviving control's values.
+- Splat split children inherit per-element attributes. A merge uses
+  the redistribution solver's recorded mass fractions.
+- Cross-domain remaps require explicit ancestry. Linear channels average
+  their contributors. Dominant channels use the greatest weight with
+  ties ordered by stable ID. Constant channels retain a value when all
+  contributing values agree. Missing or conflicting channels are
+  recorded in the report. An authored null label remains a value.
+
+The SDK exposes the same operations under `KIT.procedural.attributes`.
+Use `meshLineage(domain, before, after, map)`, `curveLineage(report)`,
+or `splatLineage(report)` to prepare the lineage. A chained edit expands
+generated IDs back to the input table before applying the interpolation
+rule. The remap returns a portable `asset` and a `report` containing
+the ancestry, missing values, and unused intermediate rows.
+
+Run the [Signal Inlay example](../examples/geometry-attributes/demo.cjs)
+to follow a split seam into cable controls and a redistributed splat
+group.
+
+```sh
+node examples/geometry-attributes/demo.cjs inlay-review
+node cli/ink-studio.js graph run inlay-review/attributes.json --out inlay-review/replay
+```
+
+## Rational surfaces, curve bends and attribute edits
+
+Run the [Windgate Sail example](../examples/advanced-geometry.cjs) for a
+weighted sail with an editable eyelet, a rigging line that follows a bend
+track, and named values on mesh corners and curve controls. It saves its
+input documents, sampled poses, edit receipts and a fixed-camera sheet.
+
+```sh
+node examples/advanced-geometry.cjs windgate-demo
+node cli/ink-studio.js surface inspect windgate-demo/sail.json
+node cli/ink-studio.js surface edit windgate-demo/sail.json windgate-demo/sail-edit.json \
+  --out windgate-demo/replay-sail.json --report windgate-demo/replay-sail-edit.json
+node cli/ink-studio.js surface sample windgate-demo/replay-sail.json windgate-demo/uv-pairs.json
+node cli/ink-studio.js surface mesh windgate-demo/replay-sail.json --resolution 26 \
+  --out windgate-demo/replay-mesh.json --report windgate-demo/replay-mesh-report.json
+node cli/ink-studio.js curve bend windgate-demo/rope.json windgate-demo/rope-bend.json --at 0.6 \
+  --out windgate-demo/replay-rope.json --report windgate-demo/replay-rope-report.json
+node cli/ink-studio.js attributes inspect windgate-demo/corners-authored.json windgate-demo/corners-selection.json
+```
+
+### Weighted patches and trims
+
+An `ink-studio/rational-surface` version 1 document contains an `id`,
+axes `u` and `v` with `degree` and `knots`, and a rectangular
+`controls` net. Rows follow V and columns follow U. Each control
+has a Cartesian XYZ `position` and an optional positive `weight` that
+defaults to 1. Each axis has 2 to 64 controls, a degree from 1 to 5, and
+`control count + degree + 1` knots clamped to [0, 1]. For two controls
+at degree 1, the knots are `[0, 0, 1, 1]`. Higher weights pull the
+surface toward their controls.
+
+Optional `trims` are closed rational curves in normalized UV. Each has
+an `id`, a `kind` of `outer` or `hole`, a degree, knots, and
+weighted 2D controls with coincident first and last positions. The
+unit square is the default outer boundary. Choose the trim
+`steps` per nonempty knot span to control the polygonal approximation
+used in membership queries and tessellation. Holes must sit strictly
+inside the outer loop and cannot touch, cross or nest. The native
+triangulator keeps trim segments as mesh edges.
+
+Sample queries accept a JSON array of UV pairs. Each result gives the
+surface point, analytic U and V derivatives, normal and trim
+membership. A singular point has a null normal. At an interior
+multiple knot, derivatives use the span on the increasing side. The
+mesh export includes indexed triangles, UVs and analytic vertex normals
+when all normals are defined. Mesh resolution sets the interior UV
+grid density. Trim steps control the sampled edge density separately.
+
+Use `surface edit` with an `operations` array and an optional source
+`revision` from `surface inspect`. Supported operations are
+`set-control` with zero-based `row` and `column` plus `position`
+or `weight`, `set-axis` with `direction` of `u` or `v`, `degree`
+and `knots`, `set-trim` with a complete `trim` to add or replace by
+ID, and `remove-trim` with an `id`. The SDK exposes the same
+operations through `KIT.procedural.rationalSurface`.
+
+### Bend retained curves
+
+An `ink-studio/curve-bend` version 1 document names a retained `spline`
+and defines its bend frame with `origin`, longitudinal `axis` and
+`toward` vectors. The signed `angle` in each key gives the turn in
+radians over the reference `length`. Keys have a time in seconds and an
+optional native `ease`. The command samples the keys at `--at`, returning
+a retained spline document that Ink's existing curve consumers accept.
+
+The bend maps controls along a circular arc and transforms their
+handles with the local derivative. It keeps the cubic spans and IDs,
+so existing attachments resolve at their original segment and
+parameter. Use shorter spans for a closer approximation on a tight
+bend. The receipt reports the posed length and where each attachment
+moved. Use `KIT.curve.bend.create(splines, bend).sample(time)` for
+repeated sampling of the same track.
+
+### Named attributes by domain
+
+`attributes init` creates an `ink-studio/geometry-attributes` asset
+from an indexed or retained mesh for `vertex`, `edge`, `face` and
+`corner`, and from a retained spline document for `curve` and
+`curve-control`. Any supported domain can also take a JSON array of
+element rows with explicit `id` and XYZ `point`, including `point`,
+`instance` and `splat`. The request names a `domain` and optionally
+declares `channels`. Channel data can come from buffers in the request
+or an `attributes` dictionary on each authored element row.
+
+`attributes inspect` reports numeric ranges, label counts and missing
+values. Pass a selection JSON object with `ids` or `channels` to
+inspect specific values. IDs retain their original string or numeric
+type. `attributes edit` accepts an optional `revision` and an
+`operations` array. Use `add-channel`, `rename-channel`,
+`remove-channel`, `set-interpolation`, `set` or `clear`. Row edits
+take a channel `name` and element `id`. A null label is an authored
+value. Use `clear` to make an entry missing. The edited asset preserves
+element IDs and stays compatible with Ink's attribute transfer tools.
+The SDK exposes these commands through
+`KIT.procedural.attributeAuthoring`.
+
+## Sparse volume exchange
+
+Use [Sparse volume exchange](sparse-volumes.md) to inspect, combine, resample,
+and export density, temperature, velocity, and signed-distance fields through
+the `volume` command.
+
+## Terrain sets and streaming
+
+Use [Headless terrain sets](terrain-sets.md) to stitch and erode height
+tiles, edit routes and populations, and inspect bounded chunk residency
+with the `terrain-set` command.
 
 ## Materials, artwork and animation signals
 

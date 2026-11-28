@@ -191,7 +191,7 @@
     },
     WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
   M.gltfTransforms = Object.freeze(mat4);
-  M.gltf = (json, bins, { visitNode, visitPrimitive, attributes = false, uvSet = 0 } = {}) => {
+  M.gltf = (json, bins, { visitNode, visitPrimitive, attributes = false, uvSet = 0, allUVSets = false } = {}) => {
     if (attributes && (!Number.isSafeInteger(uvSet) || uvSet<0 || uvSet>31))
       throw new RangeError('glTF UV set must be an integer from 0 to 31');
     const g = typeof json === 'string' ? JSON.parse(json) : json,
@@ -225,10 +225,47 @@
       T = [],
       TM = [],
       uvFaces = [],
+      vertexTints = [],
       mats = [{ name: 'default', rgb: [0.7, 0.7, 0.7] }],
       matOf = new Map();
     let anyCol = false,
       skipped = 0;
+    const coordinates=new Map(), bindingValues=new Map(), textureValues=new Map(), hasMetadata=new Set();
+    function registerValue(collection,name,set) {
+      if (!collection.has(name)) collection.set(name,new Set());
+      collection.get(name).add(set);
+    }
+    function registerUVs(part,mesh,firstFace,base,count) {
+      const ink=mesh.extras?.inkStudioMaterialUV;
+      if (ink && ink.version!==1) throw new TypeError('Unsupported Ink material UV version');
+      const padding=ink?.paddingSets ?? [];
+      if (!Array.isArray(padding) || padding.some(set=>!set || !MaterialUV.layout(set) ||
+          part.attributes['TEXCOORD_'+set]!==part.attributes.TEXCOORD_0))
+        throw new TypeError('Invalid GLB UV padding sets');
+      for (const [key,index] of Object.entries(part.attributes)) {
+        const match=/^TEXCOORD_(0|[1-9]\d*)$/.exec(key), set=match && +match[1];
+        if (!match || !MaterialUV.layout(set) || padding.includes(set)) continue;
+        const attribute=acc(index);
+        if (attribute.n!==count || attribute.w!==2) throw new TypeError('glTF UVs must match the primitive vertex count');
+        if (!coordinates.has(set)) coordinates.set(set,[]);
+        const faces=coordinates.get(set);
+        for (let i=firstFace;i<TM.length;i++) faces[i]=T.slice(3*i,3*i+3).map(v=>[attribute.get(v-base,0),attribute.get(v-base,1)]);
+      }
+      const material=g.materials?.[part.material], pbr=material?.pbrMetallicRoughness;
+      const explicit=MaterialUV.bindings(ink?.bindings);
+      for(const name of Object.keys(explicit ?? {})) hasMetadata.add(name);
+      const textures={pigment:pbr?.baseColorTexture,normal:material?.normalTexture,
+        metallicRoughness:pbr?.metallicRoughnessTexture,emission:material?.emissiveTexture};
+      const primitive={...explicit};
+      for(const [name,ref] of Object.entries(textures)) if (ref) {
+        const set=ref.extensions?.KHR_texture_transform?.texCoord ?? ref.texCoord ?? 0;
+        if (ink && MaterialUV.resolve(explicit,name)!==set)
+          throw new RangeError('GLB texture conflicts with its Ink material UV binding');
+        registerValue(textureValues,name,set);
+        if (!ink) primitive[name]=set;
+      }
+      for (const [name,set] of Object.entries(primitive)) registerValue(bindingValues,name,set);
+    }
     const useMat = i => {
       if (i === undefined) return 0;
       if (!matOf.has(i)) {
@@ -267,11 +304,12 @@
             if (ca) {
               const k = ca.ints ? 1 / ca.top : 1,
                 tint = pr.material === undefined ? [1, 1, 1] : mrgb;
-              C.push(
-                Math.pow(ca.get(e, 0) * k, 1 / 2.2) * tint[0],
-                Math.pow(ca.get(e, 1) * k, 1 / 2.2) * tint[1],
-                Math.pow(ca.get(e, 2) * k, 1 / 2.2) * tint[2]
-              );
+              const color = [0, 1, 2].map(channel => ca.get(e, channel) * k);
+              C.push(...color.map((value, channel) => Math.pow(value, 1 / 2.2) * tint[channel]));
+              if (attributes && (ca.w === 3 || ca.w === 4)) {
+                if (ca.w === 4) color.push(ca.get(e, 3) * k);
+                vertexTints[base + e] = color;
+              }
               anyCol = true;
             } else C.push(mrgb[0], mrgb[1], mrgb[2]);
           }
@@ -286,8 +324,9 @@
               T.push(base + e, base + e + 1, base + e + 2);
               TM.push(mi);
             }
-          if (visitPrimitive) visitPrimitive(pr, { firstVertex:base, vertexCount:pa.n,
+          if (visitPrimitive) visitPrimitive(pr, { node:n, firstVertex:base, vertexCount:pa.n,
             firstFace, faceCount:TM.length-firstFace, accessor:acc, matrix:m.slice() });
+          if (allUVSets) registerUVs(pr,g.meshes[n.mesh],firstFace,base,pa.n);
           if (attributes) {
             const ref=pr.attributes['TEXCOORD_'+uvSet], uv=ref===undefined?null:acc(ref);
             if (uv && (uv.n!==pa.n || uv.w!==2)) throw new TypeError('glTF UVs must match the primitive vertex count');
@@ -305,9 +344,28 @@
           : (g.nodes || []).map((n, i) => i).filter(i => !(g.nodes || []).some(n => (n.children || []).includes(i)));
     for (const r of roots) walk(r, ID);
     const mesh = M.make(P, T, anyCol ? C : null, TM, mats);
+    if (vertexTints.length) mesh.vertexTints = Array.from({ length: P.length / 3 }, (_, i) => vertexTints[i] ?? null);
     if (attributes && uvFaces.some(Boolean)) {
       if (uvFaces.every(Boolean)) mesh.uvs=uvFaces;
       else mesh.uvFaces=uvFaces;
+    }
+    if (allUVSets) {
+      mesh.uvSets=Object.fromEntries([...coordinates].map(([set,rows])=>[set,Array.from({length:TM.length},(_,i)=>rows[i] ?? null)]));
+      const assignments={}, conflicts=new Map();
+      const conflict=(name,sets)=>conflicts.set(name,{channel:name,uvSets:[...sets].sort((a,b)=>a-b)});
+      for (const [name,sets] of bindingValues) {
+        const [set]=sets;
+        if (sets.size!==1) conflict(name,sets);
+        else if (set || hasMetadata.has(name)) assignments[name]=set;
+      }
+      // Include effective selectors from textures that inherit an Ink binding.
+      for (const [name,sets] of textureValues) {
+        if (conflicts.has(name)) continue;
+        const expected=new Set([...sets,MaterialUV.resolve(assignments,name)]);
+        if (expected.size>1) conflict(name,expected);
+      }
+      if (Object.keys(assignments).length) mesh.uvBindings=MaterialUV.bindings(assignments);
+      if (conflicts.size) mesh.uvBindingConflicts=[...conflicts.values()];
     }
     mesh.skipped = skipped;
     return mesh;

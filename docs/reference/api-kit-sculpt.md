@@ -12,9 +12,13 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.sculpt().AZ` | value | `array` | [guide](../../README.md#geometry-and-materials) |
 | `KIT.sculpt().adaptiveSampling` | value | `boolean` | [guide](../../README.md#geometry-and-materials) |
 | `KIT.sculpt().add` | function | `(p, mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
+| `KIT.sculpt().addPaintFinish` | function | `(entity, id, plan, coverage, mask)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
+| `KIT.sculpt().addSurfacePigment` | function | `(entity, id, sample)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
+| `KIT.sculpt().addSurfaceRelief` | function | `(entity, sample)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().amb` | value | `number` | [guide](../../README.md#geometry-and-materials) |
 | `KIT.sculpt().aoK` | value | `number` | [guide](../../README.md#geometry-and-materials) |
 | `KIT.sculpt().aoR` | value | `number` | [guide](../../README.md#geometry-and-materials) |
+| `KIT.sculpt().applyPaintRecesses` | function | `(recesses)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().attr` | function | `(name, fn)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().bake` | function | `()` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().ball` | function | `(c, r, mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
@@ -48,12 +52,13 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.sculpt().inflate` | function | `(p0, r, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/kit/k3-shapes.js) |
 | `KIT.sculpt().join` | function | `(kind, a, b, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/kit/k3-shapes.js) |
 | `KIT.sculpt().keepAttrs` | value | `boolean` | [guide](../../README.md#geometry-and-materials) |
+| `KIT.sculpt().keepPartRenderSdf` | value | `null` | [guide](../../README.md#geometry-and-materials) |
 | `KIT.sculpt().keepReferenceSdf` | value | `boolean` | [guide](../../README.md#geometry-and-materials) |
 | `KIT.sculpt().keepRenderSdf` | value | `boolean` | [guide](../../README.md#geometry-and-materials) |
 | `KIT.sculpt().lathe` | function | `(c, h, rf, mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().lights` | value | `array` | [guide](../../README.md#geometry-and-materials) |
 | `KIT.sculpt().lip` | function | `(pts, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/kit/kpx-pixel.js) |
-| `KIT.sculpt().mapSurfaceState` | function | `(material, inverse, pullNormal)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
+| `KIT.sculpt().mapSurfaceState` | function | `(material, inverse, pullNormal, pushNormal)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().mask` | value | `null` | [guide](../../README.md#geometry-and-materials) |
 | `KIT.sculpt().materialAt` | function | `(material, point, normal)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().merge` | value | `number` | [guide](../../README.md#geometry-and-materials) |
@@ -76,10 +81,13 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.sculpt().renderSurface` | function | `(x,y,z)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().res` | value | `number` | [guide](../../README.md#geometry-and-materials) |
 | `KIT.sculpt().revolve` | function | `(loops, c, mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/kit/k3-shapes.js) |
+| `KIT.sculpt().revolve.mesh` | function | `(loops, c, options)` | [guide](../../README.md#geometry-and-materials), [source](../../src/kit/k3-shapes.js) |
 | `KIT.sculpt().rock` | function | `(c, r, mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().rough` | function | `(p0, fn, amp, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/kit/k3-shapes.js) |
 | `KIT.sculpt().sdf` | function | `(x, y, z)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
+| `KIT.sculpt().sdf.forShadow` | function | `(x, y, z)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().seen` | function | `(p, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/kit/k3-shapes.js) |
+| `KIT.sculpt().shEmptySpace` | value | `string` | [guide](../../README.md#geometry-and-materials) |
 | `KIT.sculpt().shK` | value | `number` | [guide](../../README.md#geometry-and-materials) |
 | `KIT.sculpt().shLen` | value | `number` | [guide](../../README.md#geometry-and-materials) |
 | `KIT.sculpt().shSteps` | value | `number` | [guide](../../README.md#geometry-and-materials) |
@@ -100,7 +108,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.sculpt().template` | function | `(build, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().terrain` | function | `(mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().torus` | function | `(c, R, r, mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
-| `KIT.sculpt().transformSolids` | function | `({ point, inverse, direction, scale }, build)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
+| `KIT.sculpt().transformSolids` | function | `(space, build, trackModifierSpace = false)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().tree` | function | `(x, y, z, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `KIT.sculpt().trim` | function | `(pts, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/kit/kpx-pixel.js) |
 | `KIT.sculpt().tube` | function | `(pts, r0, r1, mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |

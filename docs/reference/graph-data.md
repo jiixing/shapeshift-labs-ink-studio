@@ -18,7 +18,7 @@ Origin: toolkit.
 
 - All requested keys must exist in the input record.
 
-Guides: [guide](../field-sprite-materials.md#build-a-material-slot), [guide](../headless-authoring.md#layers-depth-and-height), [guide](../headless-authoring.md#drawing-layout-and-regions), [guide](../headless-authoring.md#procedural-generation-and-recipes)
+Guides: [guide](../field-sprite-materials.md#build-a-material-slot), [guide](../headless-authoring.md#layers-depth-and-height), [guide](../headless-authoring.md#drawing-layout-and-regions), [guide](../headless-authoring.md#procedural-generation-and-recipes), [guide](../headless-scene-graphs.md#build-a-scene-from-graph-outputs)
 
 Get the runnable example with `ink-studio graph describe data.collect --example > example.json`.
 Run it with `ink-studio graph run example.json`.
@@ -37,7 +37,7 @@ Origin: toolkit.
 
 - The key must exist in the input record.
 
-Guides: [guide](../audio-mixer.md#export-and-inspect), [guide](../gesture-scores.md#run-and-connect), [guide](../graph-media.md#per-stem-control-signals), [guide](../headless-authoring.md#relative-boxes), [guide](../physical-audio.md#build-an-audio-graph)
+Guides: [guide](../audio-mixer.md#export-and-inspect), [guide](../gesture-scores.md#run-and-connect), [guide](../graph-media.md#per-stem-control-signals), [guide](../headless-authoring.md#relative-boxes), [guide](../material-texture-formats.md#write-an-export)
 
 Get the runnable example with `ink-studio graph describe data.get --example > example.json`.
 Run it with `ink-studio graph run example.json`.
@@ -55,7 +55,7 @@ Input names are the record keys you declare on the node.
 | Input | `count` | `any` | Required |  |
 | Output | `value` | `record` | — | {"layout":"Plain named object"} |
 
-Guides: [guide](../field-sprite-materials.md#build-a-material-slot), [guide](../graph-media.md#per-stem-control-signals), [guide](../headless-authoring.md#array-operations), [guide](../headless-authoring.md#layers-depth-and-height), [guide](../headless-authoring.md#drawing-layout-and-regions)
+Guides: [guide](../field-sprite-materials.md#build-a-material-slot), [guide](../font-resources.md#use-text-in-a-material-graph), [guide](../graph-media.md#per-stem-control-signals), [guide](../headless-authoring.md#array-operations), [guide](../headless-authoring.md#layers-depth-and-height)
 
 Get the runnable example with `ink-studio graph describe data.record --example > example.json`.
 Run it with `ink-studio graph run example.json`.
@@ -72,7 +72,7 @@ The declared graph type becomes the type of the value input and output.
 | Input | `value` | `number` | Required | {"finite":true} |
 | Output | `value` | `number` | — | {"finite":true} |
 
-Guides: [guide](../headless-authoring.md#legacy-and-shared-port-shapes), [guide](../physical-audio.md#build-an-audio-graph)
+Guides: [guide](../headless-authoring.md#legacy-and-shared-port-shapes), [guide](../physical-audio.md#build-an-audio-graph), [guide](../reusable-function-graphs.md#value-nodes)
 
 Get the runnable example with `ink-studio graph describe data.typed --example > example.json`.
 Run it with `ink-studio graph run example.json`.

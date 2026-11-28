@@ -30,6 +30,8 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.makeBuilder().describeEngraving` | function | `(first,end,spec,frame)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().describeFootprint` | function | `(first, end, definition, frame)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().describeOptical` | function | `(first, end, profile)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
+| `toolkit.makeBuilder().describePaintFinish` | function | `(first, end, row, spills)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
+| `toolkit.makeBuilder().describePaintedShading` | function | `(first,end,normal,emission,controls)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().describePixelStyle` | function | `(first, end, style, pair)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().describePrecipitation` | function | `(first, end, profile = false, spatial = true)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().describeScreenPrint` | function | `(first,end,spec)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
@@ -40,7 +42,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.makeBuilder().fbm` | function | `(x, y, z, oct)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().fib` | function | `(k, n)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().fineTile` | function | `(t0, t1, t2, t3, ux, uy, uz, vx, vy, vz, col)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
-| `toolkit.makeBuilder().finish` | function | `(meta)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
+| `toolkit.makeBuilder().finish` | function | `(meta, {consumePendingPaint=true} = {})` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().frame` | function | `(yaw, tilt, roll)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().gauss` | function | `()` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().ground` | function | `(rad, fade, fn, step)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
@@ -78,6 +80,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.makeBuilder().stick` | function | `(x, y, z, ax, sl, sw, col, a, an)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().surfaceNext` | function | `(settings, nx, ny, nz, light, visibility = 1, tangent, bevelDistance, facingRamp)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().take` | function | `()` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
+| `toolkit.makeBuilder().tintSplatColors` | function | `(first,end,tint,base,material)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().tube` | function | `(pts, r0, r1, cols, an)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().wet` | function | `(v)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |
 | `toolkit.makeBuilder().withColor` | function | `(color,draw)` | [guide](../../README.md#first-sculpted-scene), [source](../../src/builder.js) |

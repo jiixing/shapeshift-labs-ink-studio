@@ -7,14 +7,16 @@
    ------------------------------------------------------------------ */
 function bakedShadowMarch(settings = {}) {
   if (settings === null || typeof settings !== 'object' || Array.isArray(settings) ||
-      Object.keys(settings).some(key => key !== 'steps' && key !== 'distance'))
-    throw new TypeError('Shadow march accepts steps and distance');
-  const { steps = 20, distance = 16 } = settings;
+      Object.keys(settings).some(key => key !== 'steps' && key !== 'distance' && key !== 'emptySpace'))
+    throw new TypeError('Shadow march accepts steps, distance and emptySpace');
+  const { steps = 20, distance = 16, emptySpace = 'legacy' } = settings;
   if (!Number.isSafeInteger(steps) || steps < 0 || steps > 4096)
     throw new RangeError('Shadow march steps must be an integer from 0 to 4096');
   if (!Number.isFinite(distance) || distance < 0)
     throw new RangeError('Shadow march distance must be finite and nonnegative');
-  return { steps, distance };
+  if (emptySpace !== 'legacy' && emptySpace !== 'clear')
+    throw new RangeError('Shadow march emptySpace must be legacy or clear');
+  return { steps, distance, emptySpace };
 }
 
 function makeSculpt(B, rest) {
@@ -83,6 +85,7 @@ function makeSculpt(B, rest) {
     res: 0.09,
     adaptiveSampling: false,
     keepRenderSdf: false,
+    keepPartRenderSdf: null,
     keepReferenceSdf: false,
     sun: norm([-0.5, 0.8, 0.45]),
     amb: 0.14,
@@ -93,6 +96,7 @@ function makeSculpt(B, rest) {
     shK: 9,
     shLen: shadowMarch.distance,
     shSteps: shadowMarch.steps,
+    shEmptySpace: shadowMarch.emptySpace,
     wob: 0.05,
     fat: 0.46,
     /* inked detail: 0 is off. Set to 1 and every plain dab also carries a 4 by 4 picture of the surface under it (its pattern, the
@@ -130,32 +134,43 @@ function makeSculpt(B, rest) {
   S.grp = k => ({ g: gid++, k }); // members of a group melt into each other over distance k
   S.pick = (ramp, t) => ramp[clamp(Math.floor(t * ramp.length), 0, ramp.length - 1)];
 
-  let hasOptionalProxy = false;
+  let hasOptionalProxy = false, hasNonCaster = false;
   function add(p, mat, o) {
     o = o || {};
+    if (!p.sourceLocal) {
+      const center = p.bc.slice();
+      p.sourceLocal = point => point.map((n,i)=>n-center[i]);
+    }
     p.mat = controlled(Array.isArray(mat) ? { r: mat } : mat || {});
     p.res = o.res || S.res;
     p.k = o.k || 0;
     p.g = o.g || gid++;
     p.bump = o.bump || null;
+    if (o.bumpPhase !== undefined) p.bumpPhase = o.bumpPhase;
     p.tag = o.tag || null;
     p.renderOwner = o.objectId ?? p.tag;
     p.renderTarget = o.surfaceId !== undefined ? { surface: o.surfaceId, ...o.target } : o.target;
-    if (shadowArt?.cast) p.shadowCaster = ShadowArt.allows(shadowArt.cast, shadowTarget(p, p.mat));
+    if (o.target?.castsShadow === false) {
+      p.shadowCaster = false;
+      hasNonCaster = true;
+    } else if (shadowArt?.cast) p.shadowCaster = ShadowArt.allows(shadowArt.cast, shadowTarget(p, p.mat));
     if (budgetFor) p.detailBudget = budgetFor(p);
     p.model = o.model;
     if (p.bump) p.br += p.bump[0];
     p.reach = o.reach || 0;
     p.whole = !!o.whole;
+    if (o.paintLayer) p.paintLayer = true;
+    if (o.paintOverlay) p.paintOverlay = true;
     if (o.lowerBound !== undefined) {
       if (typeof o.lowerBound !== 'function') throw new Error('A field lower bound must be a function');
       p.lowerBound = o.lowerBound;
     }
     if (o.born !== undefined) p.born = o.born;
     if (o.hold) return p; // held: made to be combined into another solid, not drawn by itself
-    if (S.collide && (o.ghost || (p.mat.skip && !p.mat.solid))) return p; // when only what can be walked on matters, leave out what is drawn but not solid
-    (o.ghost ? ghosts : o.neg ? neg : pos).push(p);
-    if (p.mat.omitFromProxy && !o.ghost && !o.neg) hasOptionalProxy = true;
+    const separated = o.ghost || o.paintOverlay;
+    if (S.collide && (separated || (p.mat.skip && !p.mat.solid))) return p; // when only what can be walked on matters, leave out what is drawn but not solid
+    (separated ? ghosts : o.neg ? neg : pos).push(p);
+    if (p.mat.omitFromProxy && !separated && !o.neg) hasOptionalProxy = true;
     return p;
   }
   // Capture a multi-piece recipe as operands for a sculpt operation.
@@ -168,50 +183,211 @@ function makeSculpt(B, rest) {
       pos.length = start;
     }
   };
-  S.materialAt = (material, point, normal) => {
-    if (!material) return material;
+  function baseMaterialAt(material, point, normal) {
     const selected = material.materialAt?.(...point, ...normal) ?? material;
     const state = selected.surfaceState, hit = state?.locate(point, normal);
     return hit ? state.apply(selected, hit, point, normal) : selected;
+  }
+  function paintAppearance(material, point, normal, cap, program = material.sdfSpray, onPigment) {
+    const paint = !cap && material.sdfPaint?.locate(point, normal);
+    const surface = !cap && material.sdfNewSurface?.locate(point, normal);
+    const appearance = surface ? KIT.procedural.sdfBrushSurfaces.appearance(surface, paint) : paint;
+    const spray = program?.locate(point, normal, onPigment);
+    if (!spray) return surface ? { ...appearance, surface } : appearance;
+    const under = appearance?.tint;
+    return { ...appearance, ...(surface && { surface }), spray, tint: under ? rgb => spray(under(rgb)) : spray };
+  }
+  const pigmentLayers = new WeakMap();
+  S.addSurfacePigment = (entity, id, sample) => {
+    for (const solid of pos) {
+      if (solid.renderTarget?.entity !== entity) continue;
+      let stack = pigmentLayers.get(solid);
+      if (!stack) {
+        stack = [];
+        pigmentLayers.set(solid, stack);
+        const base = solid.mat.sdfSpray;
+        solid.mat = { ...solid.mat, sdfSpray: { locate(point, normal, onHit) {
+          const tints = [], under = base?.locate(point, normal, onHit);
+          if (under) tints.push(under);
+          // Painting marks are built in reverse order, with the uppermost mark first.
+          for (let i = stack.length - 1; i >= 0; i--) {
+            const layer = stack[i], tint = layer.sample(point, normal, weight => onHit?.(layer.id, weight));
+            if (tint) tints.push(tint);
+          }
+          if (tints.length) return rgb => tints.reduce((color, tint) => tint(color), rgb);
+        } } };
+      }
+      stack.push({ id, sample });
+    }
   };
-  S.mapSurfaceState = (material, inverse, pullNormal) => {
-    const state = material?.surfaceState;
-    return state ? { ...material, surfaceState: { ...state, locate(point, normal) {
+  const finishLayers = new WeakMap();
+  S.addPaintFinish = (entity, id, plan, coverage, mask) => {
+    for (const solid of pos) {
+      if (solid.renderTarget?.entity !== entity) continue;
+      let stack = finishLayers.get(solid);
+      if (!stack) {
+        stack = [];
+        finishLayers.set(solid, stack);
+        solid.mat = { ...solid.mat, paintFinish(point, normal, spillAt, onFinish) {
+          let row;
+          for (let i = stack.length - 1; i >= 0; i--) {
+            const layer = stack[i], weight = layer.coverage(point, normal) * layer.plan.opacity;
+            if (!weight) continue;
+            const remaining = layer.mask ? channel => layer.mask(channel, point) : undefined;
+            row = PaintFinish.add(row, layer.plan, weight, remaining);
+            if (onFinish) {
+              const single = PaintFinish.add(undefined, layer.plan, weight, remaining);
+              if (single[0]) onFinish(layer.id, PaintFinish.emission(single));
+            }
+            if (layer.plan.spill) spillAt?.(layer.id, layer.plan.spill,
+              weight * (remaining?.('emission') ?? 1) * (remaining?.('spill') ?? 1));
+          }
+          return row?.[0] ? row : undefined;
+        } };
+      }
+      stack.push({ id, plan, coverage, mask });
+    }
+  };
+  const reliefLayers = new WeakMap();
+  S.addSurfaceRelief = (entity, sample) => {
+    for (const solid of pos) {
+      if (solid.renderTarget?.entity !== entity) continue;
+      let stack = reliefLayers.get(solid);
+      if (!stack) {
+        stack = [];
+        reliefLayers.set(solid, stack);
+        solid.mat = { ...solid.mat, paintRelief: {
+          normal(point, normal, base = normal) {
+            let slope;
+            for (const read of stack) {
+              const value = read(point, normal);
+              if (value) slope = slope ? KIT.V.add(slope, value) : value;
+            }
+            if (slope) return norm(KIT.V.sub(base, slope));
+          }
+        } };
+      }
+      stack.push(sample);
+    }
+  };
+  function reliefMaterial(material, program, point, normal) {
+    const paintedNormal = program?.normal(point, normal, material?.paintedNormal);
+    return paintedNormal ? { ...material, paintedNormal, paintReliefActive: true } : material;
+  }
+  S.applyPaintRecesses = recesses => {
+    for (const solid of pos) {
+      const tools = recesses.get(solid.renderTarget?.entity);
+      if (!tools?.length) continue;
+      const base = { ...solid }, previous = base.mat.cutSurface;
+      const receiver = (...point) => psd(base, ...point);
+      const trimmed = S.join('cut', base, tools, { r: 0, mask: true, hold: true, mat: base.mat });
+      solid.sd = trimmed.sd;
+      solid.sample = trimmed.sample;
+      solid.bump = null;
+      solid.paintRecess = true;
+      delete solid.lowerBound;
+      delete solid.analytic;
+      delete solid.model;
+      solid.mat = { ...trimmed.mat, cutSurface: { locate(point, normal) {
+        let best = receiver(...point), material;
+        for (const tool of tools) {
+          const next = -psd(tool, ...point);
+          if (next > best + 1e-7) {
+            best = next;
+            material = tool.mat;
+          }
+        }
+        return material ?? previous?.locate(point, normal);
+      } } };
+    }
+  };
+  S.materialAt = (material, point, normal) => {
+    if (!material) return material;
+    const cap = material.cutSurface?.locate(point,normal);
+    let base = cap ?? reliefMaterial(baseMaterialAt(material, point, normal), material.paintRelief, point, normal);
+    const finish = !cap && material.paintFinish?.(point, normal);
+    if (finish) base = { ...base, paintFinishSample: finish };
+    const appearance = paintAppearance(material, point, normal, cap);
+    if (!appearance && !base.paintReliefActive) return base;
+    const { material:role,masks,tint }=appearance ?? {};
+    const next={ ...base,...(role && { materialId:role }),
+      ...(appearance?.surface && { surfaceUV:appearance.surface.uv,generatedSurface:appearance.surface.details }) };
+    if (masks || tint || base.paintReliefActive) {
+      const model=(typeof base.model==='function' ? base.model(point,normal) : base.model) ?? {};
+      const changed={ ...model.masks };
+      for (const [name,value] of Object.entries(masks ?? {})) if (value!==null) changed[name]=value;
+      next.model={ ...model,...(tint && { color:tint(model.color ?? [1,1,1]) }),
+        ...(base.paintReliefActive && { normal: base.paintedNormal }),
+        ...(Object.keys(changed).length && { masks:changed }) };
+    }
+    return next;
+  };
+  S.mapSurfaceState = (material, inverse, pullNormal, pushNormal) => {
+    const state = material?.surfaceState, paint = material?.sdfPaint, surface = material?.sdfNewSurface;
+    const cut = material?.cutSurface, spray = material?.sdfSpray;
+    if (!state && !paint && !surface && !cut && !spray) return material;
+    const map = program=>({ locate(point,normal,...options) {
       const rest = inverse(point);
-      return state.locate(rest, pullNormal ? pullNormal(normal, rest, point) : normal);
-    } } } : material;
+      return program.locate(rest,pullNormal ? pullNormal(normal,rest,point) : normal,...options);
+    } });
+    return { ...material,...(paint && { sdfPaint:map(paint) }),...(spray && { sdfSpray:map(spray) }),
+      ...(surface && {sdfNewSurface:map(surface)}),
+      ...(cut && { cutSurface:map(cut) }),
+      ...(state && { surfaceState: { ...state, locate(point, normal) {
+      const rest = inverse(point);
+      const hit = state.locate(rest, pullNormal ? pullNormal(normal, rest, point) : normal);
+      return hit && pushNormal ? { ...hit,normal,
+        ...(hit.paintedNormal && { paintedNormal:pushNormal(hit.paintedNormal) }) } : hit;
+    } } }) };
   };
   // Transform the geometry registered by one recipe, or its held boolean operand.
-  S.transformSolids = ({ point, inverse, direction, scale }, build) => {
+  S.transformSolids = (space, build, trackModifierSpace = false) => {
+    const { point, inverse, direction, scale, boundScale = scale } = space;
     const lists = [pos, neg, ghosts], starts = lists.map(list => list.length);
     const result = build();
     const solids = lists.flatMap((list, i) => list.slice(starts[i]));
     if (!solids.length && result?.sd) solids.push(result);
     for (const solid of solids) {
-      const { sd, sample, lowerBound, along, analytic, geometryBounds, mat } = solid;
+      const { sd, sample, lowerBound, along, analytic, geometryBounds, mat, sourceLocal, markWarp, markCharts } = solid;
+      if (trackModifierSpace) solid.modifierSpace=space;
       solid.bc = point(solid.bc);
-      if (solid.br < 1e8) solid.br *= scale;
-      solid.reach *= scale;
-      if (solid.bump) solid.bump = [solid.bump[0] * scale, solid.bump[1]];
-      solid.sd = (x, y, z) => scale * sd(...inverse([x, y, z]));
+      const noisy = space.affine && solid.bump && { ...solid };
+      if (solid.br < 1e8) solid.br *= boundScale;
+      solid.reach *= boundScale;
+      if (noisy) solid.bump = null;
+      else if (solid.bump) solid.bump = [solid.bump[0] * scale, solid.bump[1]];
+      const original = noisy ? (...p) => psd(noisy, ...p) : sd;
+      solid.sd = (x, y, z) => scale * original(...inverse([x, y, z]));
+      solid.sourceLocal = value => sourceLocal(inverse(value));
+      if (markWarp) solid.markWarp = { base: markWarp.base, forward: value => point(markWarp.forward(value)),
+        inverse: value => markWarp.inverse(inverse(value)) };
+      if (markCharts) solid.markCharts = id => {
+        const chart = markCharts(id);
+        if (chart) return { u: direction(chart.u), v: direction(chart.v), axis: direction(chart.axis),
+          read: (value, normal) => chart.read(inverse(value), space.inverseDirection(normal)) };
+      };
       solid.sample = function (visit) {
         const res = this.res;
-        this.res = res / scale;
+        this.res = res / boundScale;
         try {
           sample.call(this, (x, y, z) => visit(...point([x, y, z])));
         } finally {
           this.res = res;
         }
       };
-      if (lowerBound) solid.lowerBound = (x, y, z, limit) => scale * lowerBound(...inverse([x, y, z]), limit / scale);
+      if (noisy) delete solid.lowerBound;
+      else if (lowerBound) solid.lowerBound = (x, y, z, limit) => scale * lowerBound(...inverse([x, y, z]), limit / scale);
       if (along) solid.along = (x, y, z) => along(...inverse([x, y, z]));
       if (mat.rf) solid.mat = { ...mat, rf: (x, y, z) => mat.rf(...inverse([x, y, z])) };
-      if (mat.surfaceState) {
+      if (mat.surfaceState || mat.sdfPaint || mat.sdfSpray || mat.sdfNewSurface || mat.cutSurface) {
         const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(direction);
         solid.mat = S.mapSurfaceState(solid.mat, inverse,
-          normal => axes.map(axis => axis[0] * normal[0] + axis[1] * normal[1] + axis[2] * normal[2]));
+          space.affine ? space.inverseDirection : normal => axes.map(axis => axis[0] * normal[0] + axis[1] * normal[1] + axis[2] * normal[2]),
+          space.pushNormal ?? direction);
       }
-      if (analytic) {
+      if (mat.opacityAt) solid.mat = { ...solid.mat, opacityAt: (x, y, z) => mat.opacityAt(...inverse([x, y, z])) };
+      if (space.affine) delete solid.analytic;
+      else if (analytic) {
         const axes = analytic.frame ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
         solid.analytic = { ...analytic, center: point(analytic.center), frame: axes.map(direction),
           ...(analytic.radii ? { radii: analytic.radii.map(r => r * scale) } :
@@ -255,23 +431,34 @@ function makeSculpt(B, rest) {
       max: center.map((v, i) => v + extent[i])
     };
   }
-  if (measureBounds) S.geometryBounds = () => {
-    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-    for (const p of pos) {
-      if (!Number.isFinite(p.br) || p.br > 1e8) throw Error('Geometry measurement needs finite solids');
-      const bounds = p.geometryBounds, blend = Math.max(0, p.k);
+  if (measureBounds) {
+    S.geometryBound = p => {
+      if (!Number.isFinite(p.br) || p.br >= 1e8) return null;
+      const bounds = p.geometryBounds, blend = Math.max(0, p.k ?? 0);
       const margin = blend + (bounds ? Math.max(0, p.bump?.[0] || 0) : p.br);
-      for (let i = 0; i < 3; i++) {
-        min[i] = Math.min(min[i], (bounds ? bounds.min[i] : p.bc[i]) - margin);
-        max[i] = Math.max(max[i], (bounds ? bounds.max[i] : p.bc[i]) + margin);
+      return { min:(bounds?.min ?? p.bc).map(n => n-margin), max:(bounds?.max ?? p.bc).map(n => n+margin) };
+    };
+    S.geometryBounds = () => {
+      const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+      for (const p of pos) {
+        const bounds = S.geometryBound(p);
+        if (!bounds) throw Error('Geometry measurement needs finite solids');
+        for (let i = 0; i < 3; i++) {
+          min[i] = Math.min(min[i],bounds.min[i]);
+          max[i] = Math.max(max[i],bounds.max[i]);
+        }
       }
-    }
-    return pos.length ? { min, max } : null;
-  };
+      return pos.length ? { min, max } : null;
+    };
+  }
   // a solid defined in its own space: centred on c, optionally turned by the frame o.ax
   function local(c, br, sd0, sm0, mat, o) {
     const ax = o && o.ax,
       p = { bc: c, br };
+    p.sourceLocal = point => {
+      const offset = point.map((value,i)=>value-c[i]);
+      return ax ? ax.map(axis=>axis.reduce((sum,value,i)=>sum+value*offset[i],0)) : offset;
+    };
     if (ax) {
       const U = ax[0],
         V = ax[1],
@@ -630,8 +817,16 @@ function makeSculpt(B, rest) {
   function psd(p, x, y, z) {
     let d = p.sd(x, y, z);
     if (p.bump && d > p.bump[0] + 0.25) return d - p.bump[0]; // far away: skip the noise, stay conservative
-    if (p.bump) d -= p.bump[0] * (n3(x * p.bump[1] + p.g * 3.7, y * p.bump[1], z * p.bump[1]) * 1.5 - 0.75);
+    if (p.bump) d -= p.bump[0] * (n3(x * p.bump[1] + (p.bumpPhase ?? p.g) * 3.7, y * p.bump[1], z * p.bump[1]) * 1.5 - 0.75);
     return d;
+  }
+  function coveredPaint(p, d, x, y, z) {
+    for (let upper = p.paintAbove; upper; upper = upper.paintAbove) {
+      const reach = upper.br + .005;
+      const [cx, cy, cz] = upper.bc, dx = x - cx, dy = y - cy, dz = z - cz;
+      if (dx * dx + dy * dy + dz * dz <= reach * reach && Math.abs(psd(upper, x, y, z) - d) < .00001) return true;
+    }
+    return false;
   }
   // A coarse grid lists, for each cell, only the solids that can come within MARG of it; beyond that the
   // field just reports MARG, which is all the shadow and occlusion marches need.
@@ -917,8 +1112,32 @@ function makeSculpt(B, rest) {
     }
   }
   const RR = [null, 0];
+  const finishProfiles = new Map();
+  function paintedFinish(surface,roughness,row) {
+    if(roughness===undefined&&!(row?.[0]&6))return surface;
+    const specular=Object.keys(surface?.layers ?? {}).filter(key=>surface.layers[key]?.type==='specular');
+    const base = surface?.layers?.[specular[0]]?.roughness ?? .65;
+    const [coat, coatRoughness] = PaintFinish.coat(row, 0, .18);
+    roughness = PaintFinish.roughness(row, roughness ?? (row?.[0] & 2 ? base : undefined));
+    if(roughness===undefined&&!coat)return surface;
+    if(!finishProfiles.has(surface))finishProfiles.set(surface,new Map());
+    const profiles=finishProfiles.get(surface), level=roughness===undefined ? -1 : Math.round(roughness*16);
+    const coatLevel=Math.round(coat*16), coatR=Math.round(coatRoughness*16), key=level+1+(coatLevel*17+coatR)*18;
+    if(!profiles.has(key)){
+      const layers={...surface?.layers};
+      if(level>=0) {
+        for(const id of specular)layers[id]={...layers[id],roughness:level/16};
+        if(!specular.length)layers['painted-roughness']={type:'specular',roughness:level/16,strength:.28,color:'#ffffff'};
+      }
+      if(coatLevel)layers['painted-coating']={type:'specular',roughness:coatR/16,strength:.75*coatLevel/16,color:'#ffffff'};
+      profiles.set(key,{...surface,layers});
+    }
+    return profiles.get(key);
+  }
   function light(m, res, x, y, z, nx, ny, nz, full, selected, fine, coarse = false) {
     if (!coarse && S.clip && !S.clip(x, y, z)) return;
+    const mappedOpacity = m.opacityAt?.(x, y, z);
+    if (mappedOpacity === 0 && !coarse && !PRB) return;
     /* born: when this dab appears (growth you can watch). A material's or a solid's o.born: seconds, or (x, y, z, along) -> seconds */
     const bn = m.born !== undefined ? m.born : curP && curP.born !== undefined ? curP.born : null;
     if (!coarse) B.born(
@@ -941,6 +1160,8 @@ function makeSculpt(B, rest) {
       const f = m.form(x, y, z, nx, ny, nz);
       if (f) ((nx = f[0]), (ny = f[1]), (nz = f[2]));
     }
+    if (m.paintedNormal) [nx,ny,nz]=m.paintedNormal;
+    const ox = m.paintReliefActive ? gx : nx, oy = m.paintReliefActive ? gy : ny, oz = m.paintReliefActive ? gz : nz;
     let ramp = m.rf ? m.rf(x, y, z) || m.r : m.r,
       t,
       ao = 1,
@@ -958,7 +1179,7 @@ function makeSculpt(B, rest) {
             w = 1;
           for (let j = 1; j <= 3; j++) {
             const h = S.aoR * j;
-            occ += (Math.max(0, h - field(x + nx * h, y + ny * h, z + nz * h)) * w) / h;
+            occ += (Math.max(0, h - field(x + ox * h, y + oy * h, z + oz * h)) * w) / h;
             w *= 0.6;
           }
           ao = clamp(1 - (S.aoK * occ) / 1.96, 0, 1);
@@ -972,14 +1193,15 @@ function makeSculpt(B, rest) {
           if (coarse || PRB && (LSH === 0 || LSH === 1)) sh = LSH;
           else
             for (let i = 0; i < shadowMarch.steps && tt < shadowMarch.distance; i++) {
-              const h = shadowDistance(x + nx * 0.05 + L[0] * tt, y + ny * 0.05 + L[1] * tt, z + nz * 0.05 + L[2] * tt);
+              const h = shadowDistance(x + ox * 0.05 + L[0] * tt, y + oy * 0.05 + L[1] * tt, z + oz * 0.05 + L[2] * tt);
               if (h < 0.004) {
                 sh = 0;
                 break;
               }
-              // The field's outside distance is capped. It represents empty
-              // space, which should not create a distant penumbra.
-              if (!shadowArt || h < MARG) sh = Math.min(sh, (S.shK * h) / tt);
+              // Capped distances advance the ray through empty space. Keep
+              // their original shading contribution only in unstyled legacy bakes.
+              if (h < MARG || (!shadowArt && shadowMarch.emptySpace === 'legacy'))
+                sh = Math.min(sh, (S.shK * h) / tt);
               tt += h < 0.05 ? 0.05 : h > 0.9 ? 0.9 : h;
             }
           if (!probe) LSH = sh;
@@ -1010,9 +1232,9 @@ function makeSculpt(B, rest) {
             let tt = 0.08;
             for (let k = 0; k < shadowMarch.steps && tt < dist - 0.12; k++) {
               const h = shadowDistance(
-                x + nx * 0.05 + (lx / dist) * tt,
-                y + ny * 0.05 + (ly / dist) * tt,
-                z + nz * 0.05 + (lz / dist) * tt
+                x + ox * 0.05 + (lx / dist) * tt,
+                y + oy * 0.05 + (ly / dist) * tt,
+                z + oz * 0.05 + (lz / dist) * tt
               );
               if (h < 0.004) {
                 k2 = 0.12;
@@ -1148,7 +1370,7 @@ function makeSculpt(B, rest) {
     }
     /* a wet or polished thing has a small hard highlight where it mirrors the sun to the eye. The eye is taken to be at S.view (set it to the
        way the camera looks from); gloss: { c (palette index), at (how small: 0.95), c2 and at2 (a dimmer ring round it) } */
-    const surface = m.surface === undefined ? m0.surface : m.surface;
+    const surface = paintedFinish(m.surface === undefined ? m0.surface : m.surface,m0.paintedRoughness,m0.paintFinishSample);
     let glint = false;
     if (m.gloss && !style?.highlight && !surface && !m.em && !flat) {
       const g = m.gloss,
@@ -1173,6 +1395,9 @@ function makeSculpt(B, rest) {
     selected?.(m, style, style?.mode && !flat && !m.glass && shade?.[0] !== shade?.[1] ? shade : null);
     const fl =
       FLO || m.motionAt?.(x, y, z) || m.fl || (m.em ? EM : glint ? GLINT : (m.leaf || m.blade) && !m.still ? (m.leaf ? WINDL : WINDG) : undefined);
+    const opacity = mappedOpacity === undefined ? (m.a === undefined || glint ? 3 : m.a)
+      : mappedOpacity * Math.min(1, m.a ?? 1);
+    const decorationOpacity = mappedOpacity === undefined ? 3 : opacity;
     if (m.leaf && !flat) {
       const lf = m.leaf,
         a = R() * TAU,
@@ -1211,7 +1436,7 @@ function makeSculpt(B, rest) {
           lf.l,
           lf.w || res * 0.5,
           P[ci],
-          3,
+          decorationOpacity,
           fl
         );
         return;
@@ -1234,7 +1459,7 @@ function makeSculpt(B, rest) {
         size * 1.15,
         size * 0.5,
         P[ci],
-        3,
+        decorationOpacity,
         fl
       );
       return;
@@ -1253,7 +1478,7 @@ function makeSculpt(B, rest) {
         mid = ramp[k],
         hi = ramp[Math.min(n - 1, k + 1)];
       if (surface) B.surfaceNext(surface, nx, ny, nz, L, 1 - shd, undefined, bevel, facingRamp);
-      disc(x, y, z, [nx, ny, nz], res * S.fat, res * 0.3, P[lo], 3, m.fl);
+      disc(x, y, z, [nx, ny, nz], res * S.fat, res * 0.3, P[lo], decorationOpacity, m.fl);
       if (wear > 0.7 && R() < (wear - 0.7) * 6) return;
       const h = (bl.h || 0.15) * 2.1 * (0.45 + 1.1 * tall) * (0.55 + 0.75 * R()),
         w = (bl.w || 0.032) * 1.9 * (0.8 + 0.5 * R());
@@ -1270,7 +1495,7 @@ function makeSculpt(B, rest) {
         h * 0.34,
         w,
         P[lo === mid ? mid : R() < 0.55 ? lo : mid],
-        3,
+        decorationOpacity,
         fl
       );
       if (surface) B.surfaceNext(surface, nx, ny, nz, L, 1 - shd, ax, bevel, facingRamp);
@@ -1282,7 +1507,7 @@ function makeSculpt(B, rest) {
         h * 0.3,
         w * 0.55,
         P[R() < 0.3 + 0.5 * (kf - k) ? hi : mid],
-        3,
+        decorationOpacity,
         fl
       );
       return;
@@ -1317,7 +1542,7 @@ function makeSculpt(B, rest) {
       fz -= nz * fn;
       const fm = Math.hypot(fx, fy, fz) || 1;
       if (surface) B.surfaceNext(surface, nx, ny, nz, L, 1 - shd, undefined, bevel, facingRamp);
-      disc(x, y, z, [nx, ny, nz], res * S.fat, res * 0.3, P[ramp[Math.max(0, k - 2)]], 3, m.fl);
+      disc(x, y, z, [nx, ny, nz], res * S.fat, res * 0.3, P[ramp[Math.max(0, k - 2)]], decorationOpacity, m.fl);
       for (let hi = 0; hi < hairs; hi++) {
         const jx = R() - 0.5,
           jy = R() - 0.5,
@@ -1354,7 +1579,7 @@ function makeSculpt(B, rest) {
             sl * 0.62,
             w * FWID[sg],
             P[c],
-            3,
+            decorationOpacity,
             sway
           );
           qx += ax[0] * sl;
@@ -1366,7 +1591,7 @@ function makeSculpt(B, rest) {
     }
     const alternate = shadowArt?.small && hadShadow && !m.glass && !flat ?
       light(m0, res, x, y, z, gx, gy, gz, full, undefined, undefined, true) : null;
-    if ((fine ?? (S.fine || m0.fine)) && !m.glass && (m.a === undefined || m.a >= 1 || glint))
+    if (mappedOpacity === undefined && !m0.indexedPigment && !m0.paintedEmission && (fine ?? (S.fine || m0.fine)) && !m.glass && (m.a === undefined || m.a >= 1 || glint))
       fineTile(m0, res, x, y, z, nx, ny, nz, full, ci);
     if (S.bounce && !flat && !m.em)
       ((BTAP.ramp[B.count()] = ramp), (BTAP.t[B.count()] = t)); /* kept for the bounce pass */
@@ -1374,7 +1599,7 @@ function makeSculpt(B, rest) {
     /* colour worked out per pixel (S.pixel, for a diorama whose look.pixel is on): the dab says which ramp, how lit, which pattern and
        which way its surface truly faces; each pixel is then coloured from those where it lands. A colour a material chose itself
        (a texture with no pattern behind it), a glowing thing, glass and a glint keep the dab's own colour */
-    if (S.pixel && !m.optical && !surface?.opacity && !m.em && !m.glass && !glint && (m.a === undefined || m.a >= 1) && (!flat || m.pat))
+    if (mappedOpacity === undefined && S.pixel && !m0.indexedPigment && !m0.paintedEmission && !m.optical && !surface?.opacity && !m.em && !m.glass && !glint && (m.a === undefined || m.a >= 1) && (!flat || m.pat))
       B.pixNext(
         ramp,
         t,
@@ -1391,26 +1616,27 @@ function makeSculpt(B, rest) {
     if (surface) B.surfaceNext(surface, nx, ny, nz, L, 1 - shd, undefined, bevel, facingRamp);
     if (alternate) B.shadowNext(ci, alternate);
     const brushDefinition = m.brush === undefined ? (m0.brush ?? S.brush) : m.brush;
-    if (brushDefinition !== undefined && brushDefinition !== false && !m.glass && Math.hypot(nx, ny, nz) > 1e-8) {
+    if (brushDefinition !== undefined && brushDefinition !== false && !m.glass && Math.hypot(ox, oy, oz) > 1e-8) {
       const brush = brushSettings(brushDefinition);
       const frame = withBrushNormals(normalAt =>
-        SurfaceBrush.direction(brush, [x, y, z], [nx, ny, nz], { spacing: res, normalAt }));
-      SurfaceBrush.stamp(B, frame, P[ci], brush, { opacity: m.a === undefined || glint ? 3 : m.a, animation: fl });
+        SurfaceBrush.direction(brush, [x, y, z], [ox, oy, oz], { spacing: res, normalAt }));
+      SurfaceBrush.stamp(B, frame, P[ci], brush, { opacity, animation: fl });
       return;
     }
+    const geometry = m0.paintedNormal ? [gx,gy,gz] : [nx,ny,nz];
     if (S.follow && !m.glass) {
-      formDab(res, x, y, z, nx, ny, nz, P[ci], m.a === undefined || glint ? 3 : m.a, fl);
+      formDab(res, x, y, z, ...geometry, P[ci], opacity, fl);
       return;
     }
     disc(
       x,
       y,
       z,
-      [nx, ny, nz],
+      geometry,
       res * (m.fat || S.fat), // (a material may ask for bigger dabs: m.fat, against the sculpt's 0.46: stone with steps in it)
       res * 0.3,
       P[ci],
-      m.a === undefined || glint ? 3 : m.a,
+      opacity,
       m.glass ? (m.em ? GLASSEM : GLASS) : fl
     );
   }
@@ -1631,16 +1857,21 @@ function makeSculpt(B, rest) {
     return d;
   };
   S.sdf = (x, y, z) => fieldAll(x, y, z);
-  S.shadowSdf = shadowArt?.cast ? (x, y, z) => fieldAll(x, y, z, false, true) : S.sdf;
-  if (shadowArt?.cast) S.sdf.forShadow = S.shadowSdf;
-  const shadowDistance = shadowArt?.cast ? S.shadowSdf : field;
+  S.shadowSdf = (x, y, z) => fieldAll(x, y, z, false, true);
+  S.sdf.forShadow = S.shadowSdf;
+  const shadowDistance = (x, y, z) => hasNonCaster || shadowArt?.cast ? S.shadowSdf(x, y, z) : field(x, y, z);
   S.proxySdf = () => hasOptionalProxy ? (x, y, z) => fieldAll(x, y, z, true) : S.sdf;
   /* Material and part ownership at a rest-pose surface. The distance field
      is retained even when the renderer samples it at a different resolution. */
+  function cutMaterial(material, body) {
+    const spray = body?.mat.sdfSpray;
+    return spray ? { ...material, sdfSpray: spray } : material;
+  }
   S.surfaceAt = (x, y, z, provenance = false) => {
     const distance = fieldAll(x, y, z), cut = ownNeg;
     const source = cut?.mat?.r ? cut : own;
-    return { distance, material: source?.mat, tag: cut?.tag || own?.tag || null,
+    const material = source && source === cut ? cutMaterial(source.mat, own) : source?.mat;
+    return { distance, material, tag: cut?.tag || own?.tag || null,
       ...(provenance && { owner: source?.renderOwner, target: source?.renderTarget }) };
   };
   /* (before a bake the field does not yet know where its solids are: S.ready() tells it, for whoever needs to ask early) */
@@ -1662,19 +1893,27 @@ function makeSculpt(B, rest) {
   };
   /* Detach the rest field from the splat bake, which clears its live solids. */
   S.modelSource = () => {
-    const parts = [], positive = [];
+    const parts = [], positive = [], paintLayers = [];
     for (const solid of pos) {
       if ((solid.model === 'separate' || solid.model?.separate) && !solid.analytic)
         throw new Error('A separate sculpt model requires an analytic primitive');
       if (solid.analytic && (solid.model === 'separate' || solid.model?.separate)) parts.push(solid);
       else positive.push(solid);
     }
-    for (const solid of ghosts)
-      if (solid.analytic && (solid.model === 'separate' || solid.model?.separate)) parts.push(solid);
-    if (!positive.length && !parts.length) throw new Error('Model export needs an unbaked sculpt');
+    for (const solid of ghosts) {
+      if (solid.paintOverlay) {
+        const layer = makeSculpt(B, { positive: [solid] });
+        layer.ready();
+        paintLayers.push({ sculpt: layer, name: solid.renderTarget?.entity, resolution: solid.res, bounds: solid.geometryBounds,
+          clipped: solid.clippedPaint });
+      } else if (solid.analytic && (solid.model === 'separate' || solid.model?.separate)) parts.push(solid);
+    }
+    if (!positive.length && !parts.length && !paintLayers.length) throw new Error('Model export needs an unbaked sculpt');
     const field = positive.length ? makeSculpt(B, { positive, negative: [...neg, ...negAll] }) : null;
     if (field) field.ready();
-    return { field, parts, noise: n3 };
+    const maskNames = [...new Set([...positive,...neg,...negAll].flatMap(solid=>[...(solid.mat.surfaceState?.maskNames ?? []),...Object.keys(solid.mat.model?.masks ?? {})]))];
+    const paintedOpacity = [...positive,...neg,...negAll].some(solid=>solid.mat.surfaceState?.hasOpacity || solid.mat.opacityAt);
+    return { field, parts, paintLayers, noise: n3,maskNames,paintedOpacity,palette:P };
   };
   S.renderSurface = (x,y,z) => {
     fieldAll(x,y,z);
@@ -1682,7 +1921,8 @@ function makeSculpt(B, rest) {
   };
   let renderSdf, referenceSdf;
   function captureRenderSdf() {
-    const positive = pos.filter(p => !p.whole && Number.isFinite(p.br) && p.br < 1e8 && SdfAssist.opaque(p.mat));
+    const partAllowed = p => p.tag && (S.keepPartRenderSdf===true || S.keepPartRenderSdf?.has(p.renderTarget?.entity));
+    const positive = pos.filter(p => (!p.whole || partAllowed(p)) && Number.isFinite(p.br) && p.br < 1e8 && SdfAssist.opaque(p.mat));
     if (!positive.length) return null;
     const negative = neg.slice();
     const rows = new Map();
@@ -1696,7 +1936,10 @@ function makeSculpt(B, rest) {
       field.ready();
       return {bounds:field.modelBounds(.05), distance:field.sdf, locate:field.renderSurface, accepts};
     }
-    return { ...bind(()=>true,()=>true), bind, rows, owners, negative };
+    const casts = p => p.renderTarget?.castsShadow !== false;
+    const filtered = positive.some(p => !casts(p));
+    return { ...bind(()=>true,()=>true), bind, rows, owners, negative,
+      ...(filtered && { shadowGeometry: bind(casts, () => true) }) };
   }
   function captureReferenceSdf() {
     const finite = p => !p.whole && Number.isFinite(p.br) && p.br < 1e8 && !p.mat.skip;
@@ -1705,7 +1948,7 @@ function makeSculpt(B, rest) {
     const {pre,clip} = S;
     const accepts = (pre || clip) && ((x,y,z) => (!pre || pre(x,y,z)) && (!clip || clip(x,y,z)));
     const rows = new Map([...bodies, ...cuts, ...separate].map(owner => [owner, []]));
-    const isPane = mat => mat.optical || mat.glass || mat.a < 1 ||
+    const isPane = mat => mat.optical || mat.glass || mat.a < 1 || mat.opacityAt ||
       Object.values(mat.surface?.layers ?? {}).some(layer => layer?.type === 'transmission') ||
       mat.top && isPane(mat.top);
     function bind(allowed, cutsAllowed = allowed) {
@@ -1719,7 +1962,8 @@ function makeSculpt(B, rest) {
         return { bounds, distance: field.sdf, accepts, surface(point, normal) {
           const hit = field.renderSurface(...point), owner = hit.owner;
           if (!owner) return null;
-          const base = controlled(S.materialAt(owner.mat, point, normal));
+          const material = hit.body === owner ? owner.mat : cutMaterial(owner.mat, hit.body);
+          const base = controlled(S.materialAt(material, point, normal));
           const top = base.top && normal[1] > base.top.min +
             .35 * (n3(point[0]*1.9, point[1]*1.9, point[2]*1.9) - .5);
           return { owner, material: top ? base.top : base };
@@ -1835,26 +2079,46 @@ function makeSculpt(B, rest) {
   }
 
   function shadeOwned(owner, material, ...sample) {
-    if (material.materialAt || material.surfaceState)
-      material = S.materialAt(material, sample.slice(1, 4), sample.slice(4, 7));
+    const { sdfSpray: spray, paintRelief, paintFinish } = material;
+    const cap = material.cutSurface?.locate(sample.slice(1, 4), sample.slice(4, 7));
+    if (cap) material = cap;
+    else if (material.materialAt || material.surfaceState)
+      material = baseMaterialAt(material, sample.slice(1, 4), sample.slice(4, 7));
+    if (!cap && paintRelief)
+      material = reliefMaterial(material, paintRelief, sample.slice(1, 4), sample.slice(4, 7));
+    const paintCapture = S.capturePaint;
+    let spills, paintSource, emission;
+    const finish = !cap && paintFinish?.(sample.slice(1, 4), sample.slice(4, 7),
+      (...source) => (spills ??= []).push(source), paintCapture && ((id, glow) => {
+        if (paintCapture.sources.has(id)) {
+          paintSource = id;
+          emission = glow;
+        }
+      }));
+    if (finish) material = { ...material, paintFinishSample: finish };
     material = controlled(material);
     const preview = typeof globalThis !== 'undefined' && globalThis.INK_LOOK_ALBEDO;
-    const capture = B.describeAlbedo && (preview || S.captureAlbedo || stagedAlbedo(material.surface) || stagedAlbedo(material.top?.surface));
+    const pigment = material.indexedPigment, glow = material.paintedEmission;
+    const capture = B.describeAlbedo && (pigment || glow || preview || S.captureAlbedo || stagedAlbedo(material.surface) || stagedAlbedo(material.top?.surface));
     const fine = owner?.detailBudget?.fine;
     const collectFootprint = B.describeFootprint && (material.footprint !== undefined || material.top?.footprint !== undefined);
     const collectEngraving=material.engraving!==undefined||material.top?.engraving!==undefined||S.engraving!==undefined;
     const collectPrint=material.screenPrint!==undefined||material.top?.screenPrint!==undefined||S.screenPrint!==undefined;
     const collectStyle = B.describePixelStyle && (material.pixelStyle || material.top?.pixelStyle);
-    if (!renderSdf && !referenceSdf && !capture && !B.describeSplats && !collectStyle && !collectFootprint && !collectEngraving && !collectPrint && !material.optical && !material.top?.optical) return light(material, ...sample, undefined, fine);
+    if (!renderSdf && !referenceSdf && !paintCapture && !capture && !B.describeSplats && !collectStyle && !collectFootprint && !collectEngraving && !collectPrint && !material.optical && !material.top?.optical && !material.paintReliefActive)
+      return light(material, ...sample, undefined, fine);
     const first = B.count();
     let effective = material, style, pair;
-    if (material.top || collectStyle || collectFootprint || collectEngraving || collectPrint) light(material, ...sample, (used, settings, shades) => {
-      effective = used;
-      style = settings;
-      pair = shades;
-    }, fine);
-    else light(material, ...sample, undefined, fine);
+    const shade = () => light(material, ...sample, material.top || collectStyle || collectFootprint || collectEngraving || collectPrint ?
+      (used,settings,shades)=>{ effective=used; style=settings; pair=shades; } : undefined,fine);
+    const glowRGB = glow?.map(n=>Math.min(1,n<=.0031308 ? n*12.92 : 1.055*n**(1/2.4)-.055));
+    if (pigment || glowRGB?.some(Boolean)) B.withColor(rgb=>(pigment ? pigment.map(n=>n*255) : rgb)
+      .map((n,i)=>Math.min(255,Math.round(n+255*(glowRGB?.[i]??0)))),shade);
+    else shade();
     const end = B.count();
+    if ((finish || spills?.length) && end > first) B.describePaintFinish?.(first, end, finish, spills);
+    if (material.paintedNormal || glowRGB?.some(Boolean) || material.inkControls)
+      B.describePaintedShading?.(first,end,material.paintedNormal,glowRGB,material.inkControls);
     const referenceRows = referenceSdf?.rows.get(owner);
     if (referenceRows && first < end) {
       if (referenceRows.at(-1)?.[1] === first) referenceRows.at(-1)[1] = end;
@@ -1886,13 +2150,35 @@ function makeSculpt(B, rest) {
     if (effective.optical !== undefined) B.describeOptical?.(first, end, effective.optical);
     if (style) B.describePixelStyle?.(first, end, style, pair);
     const surfaceId = effective.surfaceId ?? (effective === material ? undefined : effective.surface?.id) ?? material.surfaceId;
+    const baseId = effective.materialId ?? material.materialId;
+    const ownerMat = owner?.mat;
+    const appearance = first < end && ownerMat && (ownerMat.sdfPaint || ownerMat.sdfNewSurface || spray) &&
+      paintAppearance(ownerMat, sample.slice(1, 4), sample.slice(4, 7), cap, spray,
+        paintCapture && !paintSource ? (id => { if (paintCapture.sources.has(id)) paintSource = id; }) : undefined);
+    if (appearance?.tint && B.tintSplatColors)
+      B.tintSplatColors(first,end,appearance.tint,owner.sdfPaintBase??=new Map(),baseId);
     B.describeSplats?.(first, end, {
       object: owner?.renderOwner ?? owner,
-      material: effective.materialId ?? material.materialId ?? material,
+      material: appearance?.material ?? baseId ?? material,
       target: renderTarget(owner, surfaceId)
     });
-    const albedo = effective.albedo ?? effective.r?.at(-1) ?? material.albedo ?? material.r?.at(-1);
-    if (capture && albedo !== undefined) B.describeAlbedo(first, end, albedo);
+    if (paintCapture && first < end) {
+      const entity = owner?.renderTarget?.entity;
+      if (!paintSource && paintCapture.sources.has(entity)) paintSource = entity;
+      if (paintSource) paintCapture.sample({
+        source: paintSource, point: sample.slice(1, 4), normal: sample.slice(4, 7).map(n => clamp(n, -1, 1)),
+        index: first, finish, emission, glow: paintSource === entity && effective.em,
+        material: appearance?.material ?? baseId
+      });
+    }
+    const albedo = pigment ?? effective.albedo ?? effective.r?.at(-1) ?? material.albedo ?? material.r?.at(-1);
+    if (capture && albedo !== undefined) {
+      if (appearance?.spray) {
+        const color = typeof albedo === 'number' ? P[albedo] : typeof albedo === 'string' ?
+          [1, 3, 5].map(i => Number.parseInt(albedo.slice(i, i + 2), 16)) : null;
+        B.describeAlbedo(first, end, appearance.spray(color ? color.map(n => n / 255) : albedo));
+      } else B.describeAlbedo(first, end, albedo);
+    }
   }
   function sampleAt(solid, spacing, visit) {
     const original = solid.res;
@@ -1946,7 +2232,7 @@ function makeSculpt(B, rest) {
           z -= nz * st;
           d = psd(p, x, y, z);
         }
-        if (Math.abs(d) > res * 0.5 || !p.mat.r || p.mat.skip) return;
+        if (Math.abs(d) > res * 0.5 || !p.mat.r || p.mat.skip || p.paintAbove && coveredPaint(p, d, x, y, z)) return;
         if (S.capture) {
           S.capture(p, S.materialAt(p.mat, [x, y, z], [nx, ny, nz]), res, x, y, z, nx, ny, nz, 1);
           return;
@@ -1996,7 +2282,7 @@ function makeSculpt(B, rest) {
         nz = g3[2];
       field(x, y, z);
       if (!own) return;
-      const m = ownNeg && ownNeg.mat.r ? ownNeg.mat : own.mat;
+      const m = ownNeg && ownNeg.mat.r ? cutMaterial(ownNeg.mat, own) : own.mat;
       if (!m.r || m.skip) return;
       if (S.capture) {
         const pr = ownNeg && ownNeg.mat.r ? ownNeg : own;
@@ -2171,7 +2457,7 @@ function makeSculpt(B, rest) {
     return plan.stats;
   }
   S.bake = () => {
-    shadowMarch = bakedShadowMarch({ steps: S.shSteps, distance: S.shLen });
+    shadowMarch = bakedShadowMarch({ steps: S.shSteps, distance: S.shLen, emptySpace: S.shEmptySpace });
     const override = typeof globalThis !== 'undefined' ? globalThis.INK_ADAPTIVE_SAMPLING : undefined;
     const sampling = !S.capture && SculptSampling.prepare(override ?? S.adaptiveSampling);
     const keepSdf = S.keepRenderSdf || (typeof globalThis !== 'undefined' && globalThis.INK_RETAIN_RENDER_SDF);
@@ -2181,9 +2467,14 @@ function makeSculpt(B, rest) {
     if(S.stipple&&S.stipple!==true&&(typeof S.stipple!=='object'||Array.isArray(S.stipple)))throw new TypeError('Stippling needs a boolean or settings');
     stippleProfile=Stippling.prepare(S.stipple ? {light:S.sun,ambient:S.amb,...(S.stipple===true?{}:S.stipple)} : S.stipple);stippleCandidates=stippleProfile&&!S.capture?[]:null;stippleProbes=0;
     buildGrid();
+    const topPaint = new Map();
     L = S.sun;
     for (const p of pos.concat(neg)) {
       if (p.mat.skip) continue;
+      if (p.paintLayer) {
+        p.paintAbove = topPaint.get(p.tag);
+        topPaint.set(p.tag, p);
+      }
       const adaptive = sampling && SculptSampling.surface(p.mat) ? sampling : null;
       const res0 = p.res * (p.detailBudget?.spacing ?? 1),
         bands = S.focus && !S.capture ? focusBands(p) : ONE_BAND;
@@ -2204,6 +2495,10 @@ function makeSculpt(B, rest) {
     for (const p of ghosts) {
       const res = p.res * (p.detailBudget?.spacing ?? 1),
         e = 0.012;
+      if (p.paintOverlay) {
+        bakeBand(p, -1, res, null);
+        continue;
+      }
       sampleAt(p, p.bump ? res * 0.8 : res, (x, y, z) => {
         if (S.pre && !S.pre(x, y, z)) return;
         let d = psd(p, x, y, z),

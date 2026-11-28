@@ -22,6 +22,11 @@ The package includes geometry, materials, lighting, animation, character control
 - [Retained authoring](#retained-authoring)
 - [Editable 3D drawing](#editable-3d-drawing)
 - [Headless world simulation](docs/headless-worlds.md)
+- [Playable and editable Inkwell Rebirth scenes](examples/inkwell-rebirth/README.md)
+- [Searchable effect recipes](docs/effect-recipes.md)
+- [Shared PBR materials](docs/pbr-materials.md)
+- [Material-aware secondary emission](docs/secondary-emission.md)
+- [Material pickup and transfer](docs/material-response.md#pick-up-and-transfer-material)
 - [Editable starter recipes](examples/starter-recipes/README.md)
 - [Rendering and command reference](#rendering-and-command-reference)
 - [Searchable public reference](docs/reference/index.md)
@@ -302,6 +307,7 @@ const { KIT: K } = require('@shapeshift-labs/ink-studio').load();
 const spec = {
   id: 'small-scene', name: 'Stone', seed: 1, style: 'slate',
   camera: { target: [0, 1, 0], dist: 10, pitch: 0.2, yaw: 0.4 },
+  finish: { shadowMarch: { emptySpace: 'clear' } },
   solids: [{ kind: 'ball', at: [0, 1, 0], r: 1, mat: 'stone', res: 0.15 }]
 };
 const problems = K.diorama.check(spec);
@@ -320,6 +326,8 @@ Use the [Pixel Stamp Workshop](docs/pixel-stamps.md) to draw indexed surface
 paint and contour masks, or author held cels for depth-aware effects.
 [Signal Fall](examples/signal-fall.js) shows the editable signal glyphs and
 the cels that make up a falling stream.
+[Native-grid 2D lighting](docs/pixel-lighting.md) lights indexed sprites and tiles with authored palette steps, normal or height maps, and grid-aligned cast shadows in WebGL and headless.
+
 [Animated pixel tiles](docs/pixel-tiles.md) join hand-drawn cels into
 circuits and frost that travel through corners and forks.
 [Tile color attributes](docs/tile-attributes.md) let a sprite or effect rewrite the ink and paper of whole tiles over a fixed bitmap.
@@ -329,6 +337,12 @@ circuits and frost that travel through corners and forks.
 [Rigid phase changes](docs/coupled-phase-changes.md#freeze-liquid-into-rigid-pieces) share mass and heat between liquid fields and movable solid parcels.
 [Directional contact marks](docs/contact-marks.md) pin hand-drawn flashes
 and skids at the point of contact, with their own clock through a pose hold.
+[Terrain trails](docs/terrain-trails.md) turn timed contacts into footprints,
+displaced vegetation pixels, and expanding ripples on a shared native grid.
+[Material response recipes](docs/material-response.md) route footsteps,
+wheel contacts, and impacts to projected marks, ripples, particles, and sound.
+The [effect inspector](docs/material-response.md#inspect-a-pixel) traces a
+rendered swatch to the receiving material, its field sample, and the source contact.
 
 Reuse unchanged bake inputs in the editor and pass `--asset-cache DIR` to retain diorama bake results across CLI runs. [Incremental baking](docs/scene-editor.md#incremental-baking)
 
@@ -716,6 +730,10 @@ console.log(world.count);
 
 The file example assumes the current working directory is this repository. OBJ supports a companion MTL; glTF supports companion buffers; GLB is read from binary data. Material and vertex colors become palette ramps. Texture images are not imported. Open meshes become sheets with thickness. Imported geometry becomes a distance-field solid, so it can join, be carved, receive materials and break like authored geometry.
 
+Use [editable mesh topology](docs/mesh-topology.md) to retain polygon rings,
+shared edges, and face-corner UVs while deriving indexed triangles for an
+Ink scene. The CLI can inspect or patch the same topology document.
+
 ## Exporting GLB models
 
 ```sh
@@ -730,6 +748,7 @@ The exporter uses Ink Studio and the Node standard library. It preserves self-co
 - **Rest fields.** `KIT.model.fromSdf(field, { bounds })` accepts a signed function or a bounded field object. The field must stay positive on the box boundary. Extraction tries a quad surface first, with indexed tetrahedra for ambiguous cases. The optional `--method` accepts `surfaceNets`, `dualContour`, `adaptive` or `tetrahedra`. Use `--bounds xmin,ymin,zmin,xmax,ymax,zmax` to tighten the static bounds of a JSON diorama.
 - **Details and fur.** Give a torus or ellipsoid `model: { separate: true, name }` in its sculpt options to export it at its own resolution. This also works for emissive ellipsoids authored as ghost shapes. In JSON use `separate: true` on a ball or torus and put material channels under `mat.model`. Authored fur grows solid locks and curved cutout cards from the coat's length, comb direction, droop, clumping and palette. The optional `fur: { density, maxLocks }` controls its budget and `fur: false` produces a bare mesh.
 - **Materials.** The baker places padded UV charts on the runtime mesh and samples the rest field per texel. It can embed base color, tangent-space normals, metallic/roughness, and emission. An authored material can set these channels through `model: { color, roughness, metallic, emission, normal }` or a `model(point, normal)` function. Color and emission use linear RGB. Texture sizes range from 256 to 4096 in powers of two. Set `--texture-size 0` to export palette materials. View-dependent splat lighting, particles and per-pixel decals are handled by the splat renderer.
+- **Geometry masks.** Bake slope, cavity, exposure, and thickness together on the mesh's registered UV atlas. [Geometry mask workflow](docs/registered-material-bake.md#bake-geometry-masks)
 - **Animation.** A JavaScript scene can return its indexed mesh or a `{ meshes, joints, animations }` model from `model(seed, options)`. Use `KIT.model.fromPuppet(mesh, puppet, { clips })` to sample a tagged puppet or `KIT.model.fromCreature(mesh, creature, { clips, parents, bones, weightZones })` with a bound creature. Creature splits provide per-region weights. Optional `weightZones: [{ center, radius, a, b, axis }]` blend adjacent regions around joints. Fur uses the weights at its roots. A model uses its authored rig for joint names, weights, and clips. JSON dioramas can export rigidly weighted parts from their motion data. `--duration` and `--fps` control sampling where the scene exposes those options.
 
 A custom indexed mesh supplies `points` and triangle or quad `faces`. It may provide linear RGB `colors` per point, face-corner `uvs`, `materials: [{ name, color }]` and a material index per face in `faceMaterials`. A model joint has `{ name, parent, head, tail }` with the parent index preceding its children. Each skinned mesh supplies a list of `[jointIndex, weight]` pairs per vertex. Use `static: true` for scenery. The writer keeps and normalizes the four strongest weights. Each custom clip supplies `frames: [{ time, matrices }]` beginning at time zero. Matrices are rest-to-pose transforms in world space, with nine row-major linear components followed by XYZ translation. The export uses a pair of nodes when a sampled affine transform needs shear.
@@ -894,6 +913,9 @@ covers reachable activity choices and confirmed arrivals.
 ## Rendering and command reference
 
 Draw and revise exact indexed layers for sprites, projected paint and masks with the [native pixel-art authoring CLI](docs/pixel-art-authoring.md).
+Approve a highlight, contour, or gap at a reference frame and propagate it through verified scene matches with [tracked pixel corrections](docs/pixel-art-authoring.md#approve-and-apply-a-tracked-correction).
+
+Compose shot-ready scene variants from ordered sources and optional payloads with [layered scene stages](docs/layered-scene-stages.md).
 
 Use the [standard render comparison suite](docs/render-suite.md) to measure matched camera moves on the gatehouse, signal coil, and Saltgate night watch.
 
@@ -1142,6 +1164,14 @@ Build [WebGPU texture and geometry graphs](docs/webgpu-graphs.md) with reusable 
 
 [Gaussian glTF import](docs/gaussian-gltf.md) loads native triangles and ratified Gaussian ellipse primitives from one asset, using shared node transforms on the CPU and in WebGL.
 
+[Gaussian training](docs/gaussian-training.md) fits a cloud from registered masked images or native synthetic captures, then exports a Gaussian PLY and reports accuracy at held-out cameras.
+
+[Cloud material recovery](docs/cloud-material-recovery.md) estimates illumination, pigment, normals, and roughness from a captured cloud and records uncertainty alongside editable channels.
+
+[Shared splat attributes](docs/shared-splat-attributes.md) retains named selections and deformation weights through outlier cleanup, headless rendering, and native cloud export.
+
+[Streamed splat editing](docs/streamed-splat-editing.md) patches stable rows across packed cells, then exports registered layers and measures residency and image quality.
+
 ```sh
 npx ink-studio render scan.spz --raw --out preview.png
 ```
@@ -1311,6 +1341,8 @@ Use [tessellated render grids](docs/render-grids.md) to resolve SDF/splat scenes
 Use [custom splat footprints](docs/splat-footprints.md) for square, wedge, star, cross, chipped, polygonal or painted marks on individual materials. Explore the [Mark Foundry](examples/splat-footprints.html), including a live silhouette editor.
 
 Use [surface-aligned brush strokes](docs/surface-brush.md) for gouache, bristle, wash and ink marks following curvature, contours or authored vector fields. Their retained axes follow animated bones and CPU deformation. Try the [Pigment Coast / Painted Koi demos](examples/surface-brush.html).
+
+Paint and inspect a velocity grid, then export the same [editable flow map](docs/flow-maps.md) for water, smoke, cloth, and debris.
 
 Use [engraving and tonal art maps](docs/engraving.md) for light-responsive hatching, cross engraving, white-cut woodcut and stippled native surfaces. Explore the [Copperplate Cabinet](examples/engraving.html), with an animated moth and etched observatory.
 

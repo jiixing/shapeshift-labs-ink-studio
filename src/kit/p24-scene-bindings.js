@@ -415,7 +415,8 @@
   }
   function fromDiorama(world, env = {}) {
     check(world.spec, 'expected a built diorama');
-    const expanded = K.authoring.scenePrefabs.expand(world.spec, env),
+    const billboardFrames = K.authoring.prefabBillboards.frames(world);
+    const expanded = K.authoring.scenePrefabs.expand(world.spec, billboardFrames ? { ...env, billboardFrames } : env),
       rig = world.anim?.rig;
     const partSpecs = Object.fromEntries(
       (rig?.names.slice(1) ?? []).map(id => {
@@ -426,27 +427,31 @@
     );
     const imported = rig ? fromRig(rig, { parts: partSpecs }) : { graph: G.create(), geometry: [] },
       graph = imported.graph;
-    function placement(raw) {
-      const t = K.diorama.solidTransform(raw ?? {}),
-        axes = [
-          [0, 1, 0],
-          [1, 0, 0],
-          [0, 0, 1]
-        ],
-        matrix = t.rotation.reduce((r, a, i) => M.mul(r, M.rot(axes[i], a)), M.id()).map(v => v * t.scale);
-      return {
-        matrix,
-        position: V.sub(V.add(t.pivot ?? [0, 0, 0], t.translation), M.app(matrix, t.pivot ?? [0, 0, 0]))
-      };
-    }
-    const prefabRoots = [];
+    const rigNodes = graph.ids(), prefabRoots = [];
     for (const [key, link] of expanded.instances) {
       const id = 'prefab.' + key;
-      graph.add(id, { kind: 'prefab', label: key, transform: placement(link.instance.transform) });
+      const localOrigin = link.instance.origin;
+      const sockets = K.authoring.objectPoints.socketFrames(link.resolved.points);
+      if (localOrigin) for (const socket of Object.values(sockets)) socket.position = V.sub(socket.position,localOrigin);
+      graph.add(id, { kind: 'prefab', label: key,
+        transform:localOrigin ? {...link.frame,position:link.origin} : link.frame,sockets });
       prefabRoots.push({ key, id });
     }
+    for (const [key,{instance}] of expanded.instances)
+      if (instance.parent !== undefined) graph.reparent('prefab.'+key,'prefab.'+instance.parent);
+    const meshOwners = new Map([...expanded.instances].flatMap(([id,link]) =>
+      Array.from(link.meshes.values(),row=>[row.object,'prefab.'+id])));
+    for (const [object,row] of Object.entries(expanded.spec.topologyMeshes ?? {})) {
+      if (!Object.keys(row.points ?? {}).length) continue;
+      let id = 'mesh.'+object;
+      while (graph.has(id)) id += '.';
+      graph.add(id,{kind:'geometry',label:object,transform:expanded.meshPlacements.get(object),
+        sockets:K.authoring.objectPoints.socketFrames(row.points)});
+      const owner = graph.has(row.part) ? row.part : meshOwners.get(object);
+      if (owner) graph.reparent(id,owner);
+    }
     prefabRoots.sort((a, b) => b.key.length - a.key.length);
-    for (const id of imported.graph.ids())
+    for (const id of rigNodes)
       if (graph.node(id).kind === 'geometry' && !graph.node(id).parent) {
         const prefab = prefabRoots.find(p => id.startsWith(p.key + '.'));
         if (prefab) graph.reparent(id, prefab.id);

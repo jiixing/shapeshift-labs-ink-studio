@@ -68,10 +68,15 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.lod.preview.project` | function | `(bounds,view,basis)` | [source](../../src/kit/p80-scale-previews.js) |
 | `KIT.procedural.lod.preview.surfaces` | function | `(previews, view, report)` | [source](../../src/kit/p80-scale-previews.js) |
 | `KIT.procedural.lod.preview.tiling` | function | `({ id = 'tiling', bounds, basis, minPixels, minWorldSize, maxWork, build = layout => layout, depth = 5, maxPieces = 65536, ...definition } = {})` | [source](../../src/kit/p80-scale-previews.js) |
-| `KIT.procedural.lod.reduceWorld` | function | `(world, options)` | [source](../../src/kit/p79-splat-lod.js) |
+| `KIT.procedural.lod.reduceWorld` | function | `(world, options)` | [guide](../pixel-art-authoring.md#carry-source-edits-into-distance-tiers), [source](../../src/kit/p79-splat-lod.js) |
 | `KIT.procedural.lod.relief` | namespace |  |  |
-| `KIT.procedural.lod.relief.create` | function | `({id,objectId=id,partId,materialId='relief',origin,right,up,texture,heights,normalMap, featureSize,normalPixels=.75,geometryPixels=3,segments,paintedSize=64, color=0xffffff,light=[-.45,.64,.62],ambient=.42,roughness=.55,geometry,painted}={})` | [guide](../distance-relief.md), [source](../../src/kit/p80z-distance-relief.js) |
+| `KIT.procedural.lod.relief.create` | function | `({id,objectId=id,partId,materialId='relief',origin,right,up,texture,heights,normalMap, featureSize,normalPixels=.75,geometryPixels=3,segments,paintedSize=64, color=0xffffff,light=[-.45,.64,.62],ambient=.42,roughness=.55,geometry,painted,paintedTexels}={})` | [guide](../distance-relief.md), [source](../../src/kit/p80z-distance-relief.js) |
 | `KIT.procedural.lod.relief.frame` | function | `(world,settings,view,report)` | [source](../../src/kit/p80z-distance-relief.js) |
+| `KIT.procedural.lod.reliefApproval` | namespace |  |  |
+| `KIT.procedural.lod.reliefApproval.axes` | value | `array` |  |
+| `KIT.procedural.lod.reliefApproval.format` | value | `string = "ink-studio/relief-approval"` |  |
+| `KIT.procedural.lod.reliefApproval.prepare` | function | `(source)` | [source](../../src/kit/p80y-relief-approval.js) |
+| `KIT.procedural.lod.reliefApproval.tiers` | value | `array` |  |
 
 ## KIT.procedural.logicalParts
 
@@ -81,6 +86,32 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.logicalParts.captureAnchors` | function | `(keys, anchors, siteFor)` | [source](../../src/kit/pal-logical-parts.js) |
 | `KIT.procedural.logicalParts.compile` | function | `(parts, identify)` | [source](../../src/kit/pal-logical-parts.js) |
 | `KIT.procedural.logicalParts.edits` | function | `(keys = [], anchors = [], locate)` | [source](../../src/kit/pal-logical-parts.js) |
+
+## KIT.procedural.markDirection
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.markDirection` | namespace |  |  |
+| `KIT.procedural.markDirection.align` | function | `(style, { frame, distance, forward, root, spacing, mark, grid, directionAt, gridAt, observe })` | [source](../../src/kit/p26e-mark-direction.js) |
+| `KIT.procedural.markDirection.preferred` | function | `(brush, support, normal, context)` | [source](../../src/kit/p26e-mark-direction.js) |
+| `KIT.procedural.markDirection.prepare` | function | `(raw, flowMaps = {})` | [source](../../src/kit/p26e-mark-direction.js) |
+
+## KIT.procedural.markGrid
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.markGrid` | namespace |  |  |
+| `KIT.procedural.markGrid.align` | function | `(plan, { chart, distance, reach, minFacing })` | [source](../../src/kit/p26f-mark-grid.js) |
+| `KIT.procedural.markGrid.prepare` | function | `(raw, flowMaps)` | [source](../../src/kit/p26f-mark-grid.js) |
+
+## KIT.procedural.markProfiles
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.markProfiles` | namespace |  |  |
+| `KIT.procedural.markProfiles.place` | function | `({ profiles, range }, guide, limit, looseness, loosenessAt)` | [source](../../src/kit/p26c-mark-profiles.js) |
+| `KIT.procedural.markProfiles.prepare` | function | `(raw)` | [source](../../src/kit/p26c-mark-profiles.js) |
+| `KIT.procedural.markProfiles.prepareBrush` | function | `(raw)` | [source](../../src/kit/p26c-mark-profiles.js) |
 
 ## KIT.procedural.masks
 
@@ -102,6 +133,194 @@ Members and callable signatures come from the public entry point. Guide links po
 | --- | --- | --- | --- |
 | `KIT.procedural.materialBands` | function | `(spec)` | [source](../../src/kit/p16-material-bands.js) |
 
+## KIT.procedural.materialBase
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.materialBase` | namespace |  |  |
+| `KIT.procedural.materialBase.checkContext` | function | `(context = {})` | [guide](../material-base-settings.md), [source](../../src/material-base-settings.js) |
+| `KIT.procedural.materialBase.checkRules` | function | `(rules = {})` | [guide](../material-base-settings.md), [source](../../src/material-base-settings.js) |
+| `KIT.procedural.materialBase.fit` | function | `(source, settings)` | [source](../../src/kit/paq-material-base.js) |
+| `KIT.procedural.materialBase.inherit` | function | `(source = {}, rules = {}, context = {}, { seed, seedOverride } = {})` | [guide](../material-base-settings.md#inherit-individual-settings), [guide](../material-base-settings.md), [source](../../src/material-base-settings.js) |
+| `KIT.procedural.materialBase.measure` | function | `({ size, pixelSizeMm, pixelRatio })` | [guide](../material-base-settings.md), [source](../../src/material-base-settings.js) |
+| `KIT.procedural.materialBase.operations` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.base"]` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.base"].description` | value | `string = "Read the resolved shared material settings and derive pixel and physical sampling extents."` |  |
+| `KIT.procedural.materialBase.operations["material.base"].inputs` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.base"].inputs.settings` | value | `string = "record"` |  |
+| `KIT.procedural.materialBase.operations["material.base"].outputs` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.base"].outputs.height` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.materialBase.operations["material.base"].outputs.physicalSizeMm` | value | `string = "vec2"` |  |
+| `KIT.procedural.materialBase.operations["material.base"].outputs.pixelPitchMm` | value | `string = "vec2"` |  |
+| `KIT.procedural.materialBase.operations["material.base"].outputs.samples` | value | `string = "record"` |  |
+| `KIT.procedural.materialBase.operations["material.base"].outputs.seed` | value | `string = "number"` |  |
+| `KIT.procedural.materialBase.operations["material.base"].outputs.tiling` | value | `string = "record"` |  |
+| `KIT.procedural.materialBase.operations["material.base"].outputs.value` | value | `string = "record"` |  |
+| `KIT.procedural.materialBase.operations["material.base"].outputs.width` | value | `string = "pixelCount"` |  |
+| `KIT.procedural.materialBase.operations["material.base"].run` | function | `({ settings })` | [source](../../src/kit/paq-material-base.js) |
+| `KIT.procedural.materialBase.operations["material.imageOutput"]` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.imageOutput"].description` | value | `string = "Fit a typed image to the shared material extent, tiling and physical pixel pitch."` |  |
+| `KIT.procedural.materialBase.operations["material.imageOutput"].inputs` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.imageOutput"].inputs.settings` | value | `string = "record"` |  |
+| `KIT.procedural.materialBase.operations["material.imageOutput"].inputs.source` | value | `string = "typedImage"` |  |
+| `KIT.procedural.materialBase.operations["material.imageOutput"].outputs` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.imageOutput"].outputs.value` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.imageOutput"].outputs.value.type` | value | `string = "typedImage"` |  |
+| `KIT.procedural.materialBase.operations["material.imageOutput"].outputs.value.typeFrom` | value | `string = "source"` |  |
+| `KIT.procedural.materialBase.operations["material.imageOutput"].run` | function | `({ source, settings })` | [source](../../src/kit/paq-material-base.js) |
+| `KIT.procedural.materialBase.operations["material.inherit"]` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].description` | value | `string = "Resolve local material settings from a parent or primary input and report their sources."` |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs.context` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs.context.default` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs.context.type` | value | `string = "record"` |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs.primary` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs.primary.default` | value | `null` |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs.primary.type` | value | `string = "any"` |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs.primaryId` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs.primaryId.default` | value | `string = "primary-input"` |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs.primaryId.type` | value | `string = "string"` |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs.rules` | value | `string = "record"` |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs.settings` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs.settings.default` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].inputs.settings.type` | value | `string = "record"` |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].outputs` | namespace |  |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].outputs.provenance` | value | `string = "record"` |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].outputs.value` | value | `string = "record"` |  |
+| `KIT.procedural.materialBase.operations["material.inherit"].run` | function | `({ settings, rules, context, primary, primaryId })` | [source](../../src/kit/paq-material-base.js) |
+| `KIT.procedural.materialBase.primaryImage` | function | `(id, image)` | [source](../../src/kit/paq-material-base.js) |
+| `KIT.procedural.materialBase.ratioFromPitch` | function | `([x, y])` | [guide](../material-base-settings.md), [source](../../src/material-base-settings.js) |
+| `KIT.procedural.materialBase.resolve` | function | `(source = {}, { seed: defaultSeed = 0 } = {})` | [guide](../material-base-settings.md#ferry-glaze-demo), [guide](../material-base-settings.md), [source](../../src/material-base-settings.js) |
+
+## KIT.procedural.materialChannels
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.materialChannels` | namespace |  |  |
+| `KIT.procedural.materialChannels.channel` | function | `(source, name)` | [guide](../material-graph-ports.md#read-and-edit-maps), [source](../../src/kit/paq-material-channels.js) |
+| `KIT.procedural.materialChannels.format` | value | `string = "ink-studio/material-channels"` |  |
+| `KIT.procedural.materialChannels.layer` | function | `(base, source, options = empty, mask = null)` | [guide](../material-layering.md#inputs-and-controls), [source](../../src/kit/paq-material-channels.js) |
+| `KIT.procedural.materialChannels.operations` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.channel"]` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.channel"].description` | value | `string = "Read a named raster and its metadata from a material port."` |  |
+| `KIT.procedural.materialChannels.operations["material.channel"].inputs` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.channel"].inputs.name` | value | `string = "string"` |  |
+| `KIT.procedural.materialChannels.operations["material.channel"].inputs.source` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.materialChannels.operations["material.channel"].outputs` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.channel"].outputs.metadata` | value | `string = "record"` |  |
+| `KIT.procedural.materialChannels.operations["material.channel"].outputs.value` | value | `string = "raster"` |  |
+| `KIT.procedural.materialChannels.operations["material.channel"].run` | function | `({ source, name })` | [source](../../src/kit/paq-material-channels.js) |
+| `KIT.procedural.materialChannels.operations["material.image"]` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.image"].description` | value | `string = "Read a contracted image and its material metadata without dropping the image contract."` |  |
+| `KIT.procedural.materialChannels.operations["material.image"].inputs` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.image"].inputs.name` | value | `string = "string"` |  |
+| `KIT.procedural.materialChannels.operations["material.image"].inputs.source` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.materialChannels.operations["material.image"].outputs` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.image"].outputs.metadata` | value | `string = "record"` |  |
+| `KIT.procedural.materialChannels.operations["material.image"].outputs.value` | value | `string = "typedImage"` |  |
+| `KIT.procedural.materialChannels.operations["material.image"].run` | function | `({ source, name })` | [source](../../src/kit/paq-material-channels.js) |
+| `KIT.procedural.materialChannels.operations["material.layer"]` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].description` | value | `string = "Layer typed material maps with shared UV placement, coverage and height dominance, and per-channel blend rules."` |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].inputs` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].inputs.base` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].inputs.layer` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].inputs.mask` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].inputs.mask.default` | value | `null` |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].inputs.mask.description` | value | `string = "Normalized grayscale coverage in layer or base UV space."` |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].inputs.mask.type` | value | `string = "any"` |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].inputs.options` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].inputs.options.default` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].inputs.options.description` | value | `string = "Opacity, channel rules, UV transform, mask space and height dominance."` |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].inputs.options.type` | value | `string = "record"` |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].outputs` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].outputs.value` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.materialChannels.operations["material.layer"].run` | function | `({ base, layer: source, options, mask })` | [source](../../src/kit/paq-material-channels.js) |
+| `KIT.procedural.materialChannels.operations["material.pack"]` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.pack"].description` | value | `string = "Bundle named material rasters into one typed port, with independent map sizes and metadata."` |  |
+| `KIT.procedural.materialChannels.operations["material.pack"].inputs` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.pack"].inputs.maps` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.pack"].inputs.maps.description` | value | `string = "Channel names mapped to raster values."` |  |
+| `KIT.procedural.materialChannels.operations["material.pack"].inputs.maps.type` | value | `string = "record"` |  |
+| `KIT.procedural.materialChannels.operations["material.pack"].inputs.metadata` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.pack"].inputs.metadata.default` | alias | `Alias of KIT.procedural.materialChannels.operations["material.layer"].inputs.options.default` |  |
+| `KIT.procedural.materialChannels.operations["material.pack"].inputs.metadata.description` | value | `string = "Optional JSON metadata keyed by supplied channel."` |  |
+| `KIT.procedural.materialChannels.operations["material.pack"].inputs.metadata.type` | value | `string = "record"` |  |
+| `KIT.procedural.materialChannels.operations["material.pack"].outputs` | alias | `Alias of KIT.procedural.materialChannels.operations["material.layer"].outputs` |  |
+| `KIT.procedural.materialChannels.operations["material.pack"].run` | function | `({ maps, metadata })` | [source](../../src/kit/paq-material-channels.js) |
+| `KIT.procedural.materialChannels.operations["material.replace"]` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.replace"].description` | value | `string = "Replace or add only the supplied material maps. Pass all other channels through."` |  |
+| `KIT.procedural.materialChannels.operations["material.replace"].inputs` | namespace |  |  |
+| `KIT.procedural.materialChannels.operations["material.replace"].inputs.maps` | alias | `Alias of KIT.procedural.materialChannels.operations["material.pack"].inputs.maps` |  |
+| `KIT.procedural.materialChannels.operations["material.replace"].inputs.metadata` | alias | `Alias of KIT.procedural.materialChannels.operations["material.pack"].inputs.metadata` |  |
+| `KIT.procedural.materialChannels.operations["material.replace"].inputs.source` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.materialChannels.operations["material.replace"].outputs` | alias | `Alias of KIT.procedural.materialChannels.operations["material.layer"].outputs` |  |
+| `KIT.procedural.materialChannels.operations["material.replace"].run` | function | `({ source, maps, metadata })` | [source](../../src/kit/paq-material-channels.js) |
+| `KIT.procedural.materialChannels.pack` | function | `(maps, metadata = empty)` | [guide](../material-graph-ports.md#read-and-edit-maps), [source](../../src/kit/paq-material-channels.js) |
+| `KIT.procedural.materialChannels.replace` | function | `(source, maps, metadata = empty)` | [guide](../material-graph-ports.md#read-and-edit-maps), [source](../../src/kit/paq-material-channels.js) |
+| `KIT.procedural.materialChannels.valid` | function | `(value)` | [source](../../src/kit/paq-material-channels.js) |
+| `KIT.procedural.materialChannels.validMap` | function | `(name, map)` | [source](../../src/kit/paq-material-channels.js) |
+| `KIT.procedural.materialChannels.version` | value | `number = 1` |  |
+
+## KIT.procedural.materialPaint
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.materialPaint` | namespace |  |  |
+| `KIT.procedural.materialPaint.apply` | function | `(source, document, { masks = {}, charts = {}, flows = {}, diagnostics = false } = {})` | [source](../../src/kit/paq-material-paint.js) |
+| `KIT.procedural.materialPaint.create` | function | `(source, document = { format, version, layers: [] }, options)` | [guide](../material-channel-paint.md#coordinates-and-editing), [source](../../src/kit/paq-material-paint.js) |
+| `KIT.procedural.materialPaint.format` | value | `string = "ink-studio/material-paint"` |  |
+| `KIT.procedural.materialPaint.operations` | namespace |  |  |
+| `KIT.procedural.materialPaint.operations["material.paint"]` | namespace |  |  |
+| `KIT.procedural.materialPaint.operations["material.paint"].description` | value | `string = "Apply an editable stroke and layer session to native typed material maps."` |  |
+| `KIT.procedural.materialPaint.operations["material.paint"].inputs` | namespace |  |  |
+| `KIT.procedural.materialPaint.operations["material.paint"].inputs.charts` | namespace |  |  |
+| `KIT.procedural.materialPaint.operations["material.paint"].inputs.charts.default` | namespace |  |  |
+| `KIT.procedural.materialPaint.operations["material.paint"].inputs.charts.type` | value | `string = "record"` |  |
+| `KIT.procedural.materialPaint.operations["material.paint"].inputs.flows` | alias | `Alias of KIT.procedural.materialPaint.operations["material.paint"].inputs.charts` |  |
+| `KIT.procedural.materialPaint.operations["material.paint"].inputs.masks` | alias | `Alias of KIT.procedural.materialPaint.operations["material.paint"].inputs.charts` |  |
+| `KIT.procedural.materialPaint.operations["material.paint"].inputs.session` | value | `string = "record"` |  |
+| `KIT.procedural.materialPaint.operations["material.paint"].inputs.source` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.materialPaint.operations["material.paint"].outputs` | namespace |  |  |
+| `KIT.procedural.materialPaint.operations["material.paint"].outputs.report` | value | `string = "record"` |  |
+| `KIT.procedural.materialPaint.operations["material.paint"].outputs.value` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.materialPaint.operations["material.paint"].run` | function | `({ source, session, ...options }, { materialDiagnostics = false } = {})` | [source](../../src/kit/paq-material-paint.js) |
+| `KIT.procedural.materialPaint.version` | value | `number = 1` |  |
+
+## KIT.procedural.materialParameters
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.materialParameters` | namespace |  |  |
+| `KIT.procedural.materialParameters.prepare` | function | `({ inputs = {}, controls = {}, outputs = {} })` | [guide](../editable-material-graph.md#expose-and-reset-material-parameters), [source](../../src/material-parameters.js) |
+| `KIT.procedural.materialParameters.reset` | function | `(overrides, ids = Object.keys(overrides))` | [source](../../src/material-parameters.js) |
+
+## KIT.procedural.materialPresets
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.materialPresets` | namespace |  |  |
+| `KIT.procedural.materialPresets.compare` | function | `(parameters, applied)` | [source](../../src/material-presets.js) |
+| `KIT.procedural.materialPresets.prepare` | function | `(scope, material)` | [source](../../src/material-presets.js) |
+
+## KIT.procedural.materialValidation
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.materialValidation` | namespace |  |  |
+| `KIT.procedural.materialValidation.inspect` | function | `(source, settings = {}, { preview = false, provenance } = {})` | [source](../../src/kit/paq-material-validation.js) |
+| `KIT.procedural.materialValidation.operations` | namespace |  |  |
+| `KIT.procedural.materialValidation.operations["material.validate"]` | namespace |  |  |
+| `KIT.procedural.materialValidation.operations["material.validate"].description` | value | `string = "Check material physical ranges, map conventions and delivery clipping."` |  |
+| `KIT.procedural.materialValidation.operations["material.validate"].inputs` | namespace |  |  |
+| `KIT.procedural.materialValidation.operations["material.validate"].inputs.profile` | namespace |  |  |
+| `KIT.procedural.materialValidation.operations["material.validate"].inputs.profile.default` | namespace |  |  |
+| `KIT.procedural.materialValidation.operations["material.validate"].inputs.profile.type` | value | `string = "record"` |  |
+| `KIT.procedural.materialValidation.operations["material.validate"].inputs.source` | value | `string = "any"` |  |
+| `KIT.procedural.materialValidation.operations["material.validate"].outputs` | namespace |  |  |
+| `KIT.procedural.materialValidation.operations["material.validate"].outputs.passed` | value | `string = "boolean"` |  |
+| `KIT.procedural.materialValidation.operations["material.validate"].outputs.report` | value | `string = "record"` |  |
+| `KIT.procedural.materialValidation.operations["material.validate"].run` | function | `({ source, profile })` | [source](../../src/kit/paq-material-validation.js) |
+
 ## KIT.procedural.materials
 
 | Member | Kind | Signature or value | Guides and source |
@@ -114,6 +333,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.materials.colorCurves.modes` | value | `array` | [guide](../moire-gratings.md) |
 | `KIT.procedural.materials.colorCurves.prepare` | function | `(definition, resolveColor = color, override)` | [guide](../moire-gratings.md), [source](../../src/color-curves.js) |
 | `KIT.procedural.materials.colorCurves.ramp` | function | `(definition, resolveColor = color, extended = false)` | [guide](../moire-gratings.md), [source](../../src/color-curves.js) |
+| `KIT.procedural.materials.colorCurves.rgba` | function | `(definition, resolveColor)` | [guide](../moire-gratings.md), [source](../../src/color-curves.js) |
 | `KIT.procedural.materials.colorCurves.scalar` | function | `(definition, normalized = false)` | [guide](../moire-gratings.md), [source](../../src/color-curves.js) |
 | `KIT.procedural.materials.colorCurves.segmentIndex` | function | `(stops, value)` | [guide](../moire-gratings.md), [source](../../src/color-curves.js) |
 | `KIT.procedural.materials.colorCurves.weight` | function | `(mode, t)` | [guide](../moire-gratings.md), [source](../../src/color-curves.js) |
@@ -160,6 +380,23 @@ Members and callable signatures come from the public entry point. Guide links po
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
 | `KIT.procedural.measureSculptBounds` | function | `(build)` | [source](../../src/kit/p9d-sculpt-measurement.js) |
+
+## KIT.procedural.measuredMaterials
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.measuredMaterials` | namespace |  |  |
+| `KIT.procedural.measuredMaterials.operations` | namespace |  |  |
+| `KIT.procedural.measuredMaterials.operations["material.measure"]` | namespace |  |  |
+| `KIT.procedural.measuredMaterials.operations["material.measure"].description` | value | `string = "Register planar scan captures, remove calibrated illumination, and recover pigment, relief, normals and confidence."` |  |
+| `KIT.procedural.measuredMaterials.operations["material.measure"].inputs` | namespace |  |  |
+| `KIT.procedural.measuredMaterials.operations["material.measure"].inputs.captures` | value | `string = "array<record>"` |  |
+| `KIT.procedural.measuredMaterials.operations["material.measure"].inputs.settings` | value | `string = "record"` |  |
+| `KIT.procedural.measuredMaterials.operations["material.measure"].outputs` | namespace |  |  |
+| `KIT.procedural.measuredMaterials.operations["material.measure"].outputs.report` | value | `string = "record"` |  |
+| `KIT.procedural.measuredMaterials.operations["material.measure"].outputs.value` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.measuredMaterials.operations["material.measure"].run` | function | `({ captures, settings })` | [source](../../src/kit/paq-measured-materials.js) |
+| `KIT.procedural.measuredMaterials.recover` | function | `(captures, settings)` | [guide](../measured-materials.md#assemble-captures), [source](../../src/kit/paq-measured-materials.js) |
 
 ## KIT.procedural.mediaGraph
 
@@ -2036,6 +2273,25 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.mediaGraph.warpTones` | function | `(audio,out,pieces)` | [guide](../graph-media.md#recorded-control-events), [source](../../src/kit/par-audio-warp-tones.js) |
 | `KIT.procedural.mediaGraph.yinPitchLag` | function | `(signal,first,width,min,max,threshold,diff)` | [guide](../graph-media.md#recorded-control-events), [source](../../src/kit/par-audio-instrument-analysis.js) |
 
+## KIT.procedural.model
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.model` | namespace |  |  |
+| `KIT.procedural.model.compare` | function | `(before, after, {kind = 'visual'} = {})` | [source](../../src/kit/p23-procedural-parts.js) |
+| `KIT.procedural.model.prefab` | function | `({model, revision, sections, base = {}, kind = 'visual'} = {})` | [source](../../src/kit/p23-procedural-parts.js) |
+| `KIT.procedural.model.validate` | function | `(definition, kind)` | [source](../../src/kit/p23-procedural-parts.js) |
+
+## KIT.procedural.modelingDiagnostics
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.modelingDiagnostics` | namespace |  |  |
+| `KIT.procedural.modelingDiagnostics.attributes` | function | `(before,after,remap)` | [source](../../src/kit/p23-modeling-diagnostics.js) |
+| `KIT.procedural.modelingDiagnostics.compare` | function | `(before, after, {limit=64,lineage={}}={})` | [source](../../src/kit/p23-modeling-diagnostics.js) |
+| `KIT.procedural.modelingDiagnostics.inspect` | function | `(value, { limit=64 }={})` | [source](../../src/kit/p23-modeling-diagnostics.js) |
+| `KIT.procedural.modelingDiagnostics.receipt` | function | `(value)` | [source](../../src/kit/p23-modeling-diagnostics.js) |
+
 ## KIT.procedural.mosaic
 
 | Member | Kind | Signature or value | Guides and source |
@@ -2056,7 +2312,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.motion.obstacleWake` | function | `(obstacle,{ origin=[0,0,0],flow=[1,0,0],up=[0,1,0],radius=0.6,length=5, width=0.82,height=1.25, circulation=1.1,eddies=6,period=3.4,shelter=0.18 }={})` | [source](../../src/kit/p80-flow-trajectories.js) |
 | `KIT.procedural.motion.phaseChange` | function | `(options = {})` | [guide](../coupled-phase-changes.md), [source](../../src/kit/p85-phase-change.js) |
 | `KIT.procedural.motion.scalarWave` | function | `(options = {})` | [guide](../scalar-wave.md), [source](../../src/kit/p83-scalar-wave.js) |
-| `KIT.procedural.motion.shallowWater` | function | `(options={})` | [source](../../src/kit/p83-shallow-water.js) |
+| `KIT.procedural.motion.shallowWater` | function | `(options={})` | [guide](../flow-maps.md#bind-one-asset-to-four-solvers), [source](../../src/kit/p83-shallow-water.js) |
 | `KIT.procedural.motion.stableFluid` | function | `(options={})` | [source](../../src/kit/p82-stable-fluids.js) |
 | `KIT.procedural.motion.streamline` | function | `(field,start,{ direction='forward', step=0.08,minStep=step/32,tolerance=0.001, time=0, normalize=true, maxLength=14,maxSteps=1800,maxChecks=120000,bounds, mask, obstacle,clearance=0,closeDistance=0 }={})` | [guide](../math-fields.md#deformation-flow-and-materials), [source](../../src/kit/p80-flow-trajectories.js) |
 | `KIT.procedural.motion.surfaceAdvection` | function | `(carrier,input,{ velocity,time=0,step=0.05,epsilon=0.0025,min=[0,0],max=[1,1],wrap:periodic,boundary='clamp', maxUpdates=180000 }={})` | [source](../../src/kit/p81-surface-and-loop-motion.js) |

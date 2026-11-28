@@ -12,6 +12,8 @@
   const V = K.V,
     SQ = Math.SQRT1_2,
     mod = (a, n) => a - n * Math.floor(a / n);
+  const turnedPoint = (c, radius, y, angle) =>
+    [c[0]+Math.cos(angle)*radius,c[1]+y,c[2]+Math.sin(angle)*radius];
   const stairs = (a, b, r, n) => {
     const s = r / n,
       u = b - r;
@@ -64,6 +66,7 @@
     for (const p of list) br = Math.max(br, V.dist(c, p.bc) + p.br);
     return { bc: c, br };
   };
+  K.revolvePoint = turnedPoint;
   K.sculpt = S => {
     if (S.join) return S;
     const asList = a => (Array.isArray(a) ? a : [a]),
@@ -96,7 +99,11 @@
           o.mat ||
           (kind.startsWith('cut') || kind === 'engrave' || kind === 'groove'
             ? Object.assign({}, ma, o.inner ? { rf: (x, y, z) => (fb(x, y, z) < 0.06 ? o.inner : null) } : {})
-            : Object.assign({}, ma, { rf: (x, y, z) => (fb(x, y, z) < fa(x, y, z) ? mb.r : null) }));
+            : Object.assign({}, ma, { rf: (x, y, z, attrs) => {
+                if (fb(x, y, z) < fa(x, y, z))
+                  return (o.preserveRamps && mb.rf?.(x, y, z, attrs)) || mb.r;
+                return o.preserveRamps ? ma.rf?.(x, y, z, attrs) || ma.r : null;
+              } }));
       const chart = A.concat(Bl).find(solid => solid.mat.surfaceState)?.mat.surfaceState;
       let mat = base;
       if (!o.mat?.surfaceState && chart) {
@@ -108,6 +115,16 @@
           const sources = cut || (common ? left >= right : left <= right) ? A : Bl;
           const solid = sources.reduce((best, row) => !best || S.psd(row, ...point) < S.psd(best, ...point) ? row : best, null);
           return solid?.mat.surfaceState?.locate(point, normal);
+        } } };
+      }
+      if (A.concat(Bl).some(solid=>solid.mat.sdfNewSurface)) {
+        const cut=kind.startsWith('cut') || kind==='engrave' || kind==='groove', common=kind.startsWith('common');
+        mat={ ...mat,sdfNewSurface:{ locate(point,normal) {
+          const left=fa(...point), right=fb(...point);
+          if (cut && -right>=left) return;
+          const sources=cut || (common ? left>=right : left<=right) ? A : Bl;
+          const solid=sources.reduce((best,row)=>!best || S.psd(row,...point)<S.psd(best,...point) ? row : best,null);
+          return solid?.mat.sdfNewSurface?.locate(point,normal);
         } } };
       }
       const p = {
@@ -366,7 +383,14 @@
       let fwd,
         inv,
         lip = 1;
-      if (spec.twist) {
+      let sampleScale = 1;
+      if (spec.stretch) {
+        const scale = spec.stretch;
+        fwd = q => q.map((value, i) => c[i] + (value - c[i]) * scale[i]);
+        inv = q => q.map((value, i) => c[i] + (value - c[i]) / scale[i]);
+        lip = 1 / Math.min(...scale);
+        sampleScale = Math.max(...scale);
+      } else if (spec.twist) {
         const k = spec.twist,
           ax = spec.axis || 'y',
           i0 = ax === 'y' ? 0 : ax === 'x' ? 1 : 0,
@@ -397,7 +421,7 @@
         inv = q => {
           const dx = q[0] - c[0],
             dy = R - (q[1] - c[1]),
-            a = Math.atan2(dx, dy * Math.sign(R));
+            a = Math.atan2(dx * Math.sign(R), dy * Math.sign(R));
           return [c[0] + a / k, c[1] + R - Math.hypot(dx, dy) * Math.sign(R), q[2]];
         };
         lip = 1 + Math.abs(k) * (spec.thick || 1);
@@ -420,11 +444,16 @@
         fwd = spec.map.fwd;
         inv = spec.map.inv;
         lip = spec.map.lip || 1.5;
-      } else throw new Error('warp: twist, bend, taper or map');
-      // where the warped solid ends up: carry the corners of a box round the original through the map
+      } else throw new Error('warp: twist, bend, taper, stretch or map');
+      // Prefer a proven displacement bound when the map supplies one.
       const lo = [1e9, 1e9, 1e9],
         hi = [-1e9, -1e9, -1e9];
-      for (let k = 0; k < 27; k++) {
+      const padding = spec.map?.pad;
+      if (padding) for (let axis = 0; axis < 3; axis++) {
+        lo[axis] = p0.bc[axis] - p0.br - padding[axis];
+        hi[axis] = p0.bc[axis] + p0.br + padding[axis];
+      }
+      else for (let k = 0; k < 27; k++) {
         const q = fwd([
           p0.bc[0] + ((k % 3) - 1) * p0.br,
           p0.bc[1] + ((Math.floor(k / 3) % 3) - 1) * p0.br,
@@ -439,24 +468,29 @@
         p = {
           bc,
           br: p0.br > 1e8 ? 1e9 : Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2,
+          ...(padding && { sourceLocal: point => p0.sourceLocal(inv(point)) }),
           sd: (x, y, z) => {
             const q = inv([x, y, z]);
             return S.psd(p0, q[0], q[1], q[2]) / lip;
           },
           sample(f) {
             const keep = p0.res;
-            p0.res = this.res;
-            p0.sample((x, y, z) => {
-              const q = fwd([x, y, z]);
-              f(q[0], q[1], q[2]);
-            });
-            p0.res = keep;
+            p0.res = this.res / sampleScale;
+            try {
+              p0.sample((x, y, z) => f(...fwd([x, y, z])));
+            } finally {
+              p0.res = keep;
+            }
           }
         };
+      const prior = p0.markWarp;
+      p.markWarp = prior ? { base: prior.base, forward: point => fwd(prior.forward(point)),
+        inverse: point => prior.inverse(inv(point)) } : { base: { ...p0 }, forward: fwd, inverse: inv };
       const mat = o.mat?.surfaceState ? o.mat : S.mapSurfaceState(
         o.mat && p0.mat.surfaceState ? { ...o.mat, surfaceState: p0.mat.surfaceState } : o.mat || p0.mat,
         inv, (normal, rest) => V.norm(K.M.app(K.M.tr(K.deform.jac(fwd, rest)), normal), normal));
-      return S.add(p, mat, Object.assign({ reach: 0.06 }, o));
+      const styled = (spec.stretch || padding) && mat.rf ? { ...mat, rf: (x, y, z) => mat.rf(...inv([x, y, z])) } : mat;
+      return S.add(p, styled, Object.assign({ reach: spec.stretch ? Math.max(.06, p0.reach * sampleScale) : .06 }, o));
     };
     const gradOf = (p0, x, y, z) => {
       const e = 0.01,
@@ -636,13 +670,14 @@
               row++;
               for (let k = 0; k < cnt; k++) {
                 const t = ((k + (row % 2) * 0.5) / cnt) * Math.PI * 2;
-                f(c[0] + Math.cos(t) * a, c[1] + b, c[2] + Math.sin(t) * a);
+                f(...turnedPoint(c,a,b,t));
               }
             });
           }
         };
       return S.add(p, mat, o);
     };
+    S.revolve.mesh = (loops, c, options) => K.procedural.sectionMeshes.revolve(loops,c,options);
     S.inflate = S.swell;
     // bubble wrap: a held solid's surface raised into rows of domes. cell: spacing; h: how far each stands out; fill: how much of its cell a dome takes (0..1).
     // flat: 'x' | 'y' | 'z' lays the rows out ignoring that direction, which is what a flat sheet facing that way wants; without it they sit on a 3D lattice

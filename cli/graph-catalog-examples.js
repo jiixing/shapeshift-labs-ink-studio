@@ -182,9 +182,126 @@ const assetFixtures = {
   rasterAsset: ['png', 'swatch.png'], audioAsset: ['wav', 'tone.wav'],
   inputAsset: ['inputs', 'input.json'], jsonAsset: ['json', 'input.json']
 };
+const declareColor = { op: 'image.declare', inputs: { source: rgba,
+  descriptor: { intent: 'color', precision: 'unorm8', tiling: { u: 'wrap', v: 'clamp' }, sampling: 'linear' } } };
+const declareData = { op: 'image.declare', inputs: { source: mask, descriptor: { intent: 'data' } } };
+const scatterExample={op:'image.shapeSplatter',inputs:{width:16,height:12,columns:3,rows:2,
+  options:{scale:.35,seed:40}}};
+const scatterSubset={op:'image.scatterMask',inputs:{source:link('scatter','surface'),options:{instanceIds:[1,3,5]}}};
+const floodExample = { op: 'image.floodRegions', inputs: { source: link('data'), options: { border: 'wrap', seed: 12 } } };
+const declareHeight = { op: 'image.toHeight', inputs: { source: link('data'), scale: 2 } };
+const uniformNormal = { op: 'image.uniform', inputs: {
+  value: [.6, 0, .8], width: mask.width, height: mask.height, descriptor: { intent: 'normal' } } };
+const counterScope={op:'fn.scope',inputs:{variables:{charge:'number'},charge:.25}};
+const increment={result:'number',inputs:{state:'number'},nodes:{
+  next:{op:'fn.math',inputs:{a:param('state'),b:.25}}
+},outputs:{result:link('next')}};
+const hold={result:'number',inputs:increment.inputs,nodes:{},outputs:{result:param('state')}};
+const processorData={intent:'data',layout:'r',precision:'float32'};
+const processorExample={format:'ink-studio/pixel-processor',version:1,precision:'f32',
+  resources:{grain:processorData},parameters:{gain:{type:'f32',default:.8}},
+  outputs:{value:{descriptor:processorData}},
+  body:[{let:'sample',value:['load','grain',['x'],['y']]}],
+  result:{value:['mul',['get','sample'],['param','gain']]}};
+const valueExample={format:'ink-studio/value-processor',version:1,precision:'f32',
+  parameters:{requested:{type:'i32',default:139}},
+  outputs:{value:{type:'i32',port:'pixelCount'},size:'vec2'},
+  body:[{let:'columns',value:['div',['param','requested'],['i32',8]]}],
+  result:{value:['mul',['get','columns'],['i32',8]],
+    size:['vec2',['toF32',['mul',['get','columns'],['i32',8]]],96]}};
+const quadrantExample={format:'ink-studio/fx-map',version:1,root:'divide',
+  patterns:{disc:{shape:{type:'disc',radius:.44}}},
+  nodes:{divide:{kind:'quadrant',children:'cell'},
+    cell:{kind:'iterate',body:'dab',count:2,step:[.05,.05],turn:7,limit:4},
+    dab:{kind:'quadrant',stamps:[{id:'ink',pattern:'disc',color:'#d68c71',size:[.8,.8],opacity:.7}]}}};
+const exampleField = { op:'sdf.primitive', inputs:{kind:'sphere',radius:.45} };
+const fieldExample = inputs => ({ nodes:{shape:exampleField}, inputs:{source:link('shape'),...inputs} });
 const dynamic = {
+  'geo.box': { inputs: { center: [0, .25, 0], half: [.7, .35, .5] } },
+  'geo.tube': { inputs: { start: [0, 0, 0], end: [0, 1, 0], radius: .18, sides: 8 } },
+  'geo.transform': { inputs: { source: mesh, position: [1, 0, 0], scale: [1, 2, 1] } },
+  'sdf.primitive': {inputs:{kind:'cylinder',radius:.45,length:1.25}},
+  'sdf.bound': fieldExample({min:[-.75,-.75,-.75],max:[.75,.75,.75]}),
+  'sdf.transform': fieldExample({position:[.25,0,.1],scale:[1,.6,1]}),
+  'sdf.attributes': fieldExample({objectId:'clasp',materialId:'brass',color:[.86,.62,.25]}),
+
+  'image.fxMap': {inputs:{map:quadrantExample,width:12,height:12,options:{seed:42}}},
+  'fn.valueProcessor': {inputs:{program:valueExample}},
+  'image.pixelProcessor': {nodes:{grain:{op:'image.uniform',inputs:{width:3,height:2,value:.375,descriptor:processorData}}},
+    inputs:{width:3,height:2,program:processorExample,grain:link('grain')}},
+  'fn.scope': {inputs:counterScope.inputs},
+  'fn.get': {type:'number',nodes:{local:counterScope},inputs:{name:'charge',scope:link('local')}},
+  'fn.set': {type:'number',nodes:{local:counterScope},inputs:{name:'charge',scope:link('local'),value:.75}},
+  'fn.system': {inputs:{name:'seed'}},
+  'fn.branch': {groups:{increment,hold},inputs:{whenTrue:'increment',whenFalse:'hold',condition:true,state:.5}},
+  'fn.sequence': {groups:{increment},inputs:{steps:['increment','increment'],initial:.3}},
+  'fn.loop': {callback:increment,inputs:{initial:0,count:3,limit:8}},
+  'fn.withSystem': {callback:{result:'vec2',nodes:{at:{op:'fn.system',inputs:{name:'position'}}},
+    outputs:{result:link('at')}},inputs:{position:[8,13],size:[32,32]}},
+  'fn.sampleColor':{ nodes:{color:declareColor},inputs:{source:link('color'),uv:[1.25,.65],wrapU:'wrap',filter:'linear',mip:1.25} },
+  'fn.sampleGray':{ nodes:{gray:declareData},inputs:{source:link('gray'),uv:[.4,.3],filter:'linear'} },
+  'fn.math': { type:'integer',inputs:{operation:'multiply',a:6,b:7} },
+  'fn.compare': { type:'string',inputs:{operation:'eq',a:'satin',b:'gloss'} },
+  'fn.logic': { inputs:{operation:'xor',a:true,b:false} },
+  'fn.select': { type:'vec4',inputs:{condition:true,whenTrue:[1,2,3,4],whenFalse:[4,3,2,1]} },
+  'fn.vector': { type:'vec4',inputs:{operation:'swizzle',a:[.28,.72,.5,1],pattern:'zyx'} },
+  'fn.cast': { type:'integer',inputs:{from:'number',a:3.75,rounding:'floor'} },
+  'fn.color': { type:'srgb',inputs:{operation:'mix',a:[.11,.25,.5],b:[.92,.58,.29],t:.3} },
+  'fn.text': { inputs:{operation:'concat',a:'Harbor ',b:'glaze'} },
+  'image.declare': { inputs: declareColor.inputs },
+  'image.uniform': { inputs: { value: .375, width: 8, height: 6,
+    descriptor: { intent: 'mask', precision: 'unorm16' } } },
+  'shape.define': { inputs:{definition:{type:'star',tips:4,radius:.39,innerRadius:.15}} },
+  'shape.library': { inputs:{source:{badge:{label:'Round badge',definition:{type:'disc',radius:.32}}}} },
+  'shape.pick': { nodes:{library:{op:'shape.library'}},inputs:{source:link('library'),id:'crescent'} },
+  'shape.field': { nodes:{defined:{op:'shape.define',inputs:{definition:{type:'disc',radius:.3}}}},
+    inputs:{source:link('defined')} },
+  'image.shape': { nodes:{library:{op:'shape.library'},badge:{op:'shape.pick',inputs:{source:link('library'),id:'bevel'}}},
+    inputs:{source:link('badge'),width:24,height:24,options:{samples:2}} },
+  'image.tileGenerator': { nodes:{stamp:{op:'shape.define',inputs:{definition:{type:'rectangle',size:[1,1],radius:.065}}}},
+    inputs:{width:24,height:20,columns:3,rows:5,stamp:link('stamp'),options:{
+      pattern:'brick',palette:['#ad5b42','#d89558'],background:'#251a22',jitter:{color:.12},samples:2,seed:37}} },
+  'image.tileSampler': { nodes:{data:declareData},inputs:{width:22,height:16,columns:4,rows:3,
+    stamps:[{type:'rectangle',size:[.93,.83],radius:.08},{type:'disc',radius:.47},{type:'star',tips:4}],
+    selection:link('data'),density:link('data'),priority:link('data'),
+    options:{pattern:'brick',color:'#be8c65',background:'#283638',seed:38},
+    controls:{seeds:{density:114},density:.9}} },
+  'image.shapeSplatter': {nodes:{
+    stone:{op:'sdf.shape',inputs:{kind:'sphere'}},
+    library:{op:'data.record',inputs:{stone:link('stone')}},
+    volumes:{op:'data.collect',inputs:{source:link('library'),keys:['stone']}}
+  },inputs:{width:24,height:18,columns:3,rows:2,volumes:link('volumes'),
+    shapes:[{type:'star',tips:4,innerRadius:.2}],options:{seed:39,scale:[.29,.19,.29],rotationJitter:[12,34,16]}}},
+  'image.scatterSurface': {nodes:{scatter:scatterExample},inputs:{
+    ...Object.fromEntries(['instanceId','shapeId','uv','coverage','normal','layout'].map(port=>[port,link('scatter',port)])),
+    height:link('scatter')}},
+  'image.scatterMask': {nodes:{scatter:scatterExample},inputs:scatterSubset.inputs},
+  'image.scatterColor': {nodes:{scatter:scatterExample,subset:scatterSubset},inputs:{
+    source:link('scatter','surface'),selection:link('subset','selection'),options:{value:{mode:'replace',value:'#32b7a1'}}}},
+  'image.scatterGrayscale': {nodes:{scatter:scatterExample},inputs:{
+    source:link('scatter','surface'),selection:{shapeIds:[1]},options:{value:{mode:'replace',value:.6}}}},
+  'image.scatterInspect': {nodes:{scatter:scatterExample},inputs:{
+    source:link('scatter','surface'),options:{instanceId:1}}},
+  'image.scatterEdit': {nodes:{scatter:scatterExample,subset:scatterSubset},
+    inputs:{selection:link('subset','selection'),options:{action:'replace',shapeId:1}}},
+  'image.noise': { nodes:{ clock:{op:'anim.clock',inputs:{options:{range:[0,4]}}} },
+    inputs: { family:'ridged',width:16,height:12,time:link('clock'),
+    options:{ seed:34,scale:1.25,tileOffset:[.25,0],nonSquareExpansion:true,carrier:'simplex',
+      octaveRange:[1,3],disorder:.15,animationSpeed:.25 } } },
+  'proc.noiseFamily': { output:'info',inputs:{ family:'worley',
+    options:{ dimension:3,seed:34,periods:[6,4,null],output:'native' } } },
+  'image.split': { nodes: { color: declareColor }, output: 'coverage',
+    inputs: { source: link('color'), channels: { red: 'r', coverage: 'alpha' } } },
+  'image.shuffle': { nodes: { color: declareColor }, inputs: { source: link('color'),
+    routes: ['b', 'g', { channel: 0 }, .5], descriptor: { intent: 'data' } } },
+  'image.pack': { nodes: { color: declareColor, sources: { op: 'data.record', inputs: { paint: link('color') } } },
+    inputs: { sources: link('sources'), routes: [{ source: 'paint', channel: 'alpha' }, .25, { source: 'paint', channel: 0 }] } },
+  'image.convert': { nodes: { color: declareColor }, inputs: { source: link('color'),
+    descriptor: { intent: 'color', layout: 'rgba', precision: 'float32', colorSpace: 'srgb-linear' } } },
   'quantity.convert': {inputs:{value:12.5,from:{unit:'kPa'},to:{unit:'Pa'}}},
   'array.map': { inputs: { items: [1, 2, 3] }, callback: group({ item: 'number' }, 'multiply', { a: param('item'), b: 2 }) },
+  'array.mapById': { inputs: { items: [{id: 'panel', width: 2}, {id: 'trim', width: .15}] },
+    callback: group({item: 'record'}, 'data.get', {record: param('item'), key: 'width'}) },
   'array.filter': { inputs: { items: [1, 2, 3] }, callback: group({ item: 'number' }, 'lessThan', { a: 1, b: param('item') }) },
   'array.reduce': { inputs: { items: [1, 2, 3], initial: 0 },
     callback: group({ accumulator: 'number', item: 'number' }, 'add', { a: param('accumulator'), b: param('item') }) },
@@ -209,7 +326,197 @@ function worldPortsExample(port) {
   const options={pulse:{kind:'arrival'},scalar:{query:'amount',range:[0,4]},record:{query:'account'}};
   return {nodes:{frame:sample},inputs:{source:link('frame'),options:options[port]}};
 }
+const materialSource = { op: 'material.pack', inputs: {
+  maps: { baseColor: rgba, roughness: mask, 'mask.wear': mask },
+  metadata: { baseColor: { colorSpace: 'srgb', texCoord: 0 }, 'mask.wear': { texCoord: 1 } }
+} };
+const svgExample = '<svg viewBox="0 0 20 16"><g transform="translate(2 1)" fill-rule="evenodd">' +
+  '<path id="petal" d="M0 10 C2 0 13 0 16 10 Z M7 8 Q8 3 10 8 Z" fill="#e29d78"/></g></svg>';
+const vectorExample = { op: 'vector.import', inputs: { svg: svgExample } };
 const specifications = {
+  'vector.import': { inputs: vectorExample.inputs },
+  'vector.path': { nodes:{vector:vectorExample}, inputs:{source:link('vector'),key:'petal'} },
+  'vector.fillMask': { nodes:{vector:vectorExample}, inputs:{source:link('vector'),key:'petal',options:{width:20,height:16}} },
+  'vector.export': { nodes:{vector:vectorExample}, inputs:{source:link('vector')} },
+  'vector.edit': { nodes:{vector:vectorExample}, inputs:{source:link('vector'),
+    edits:[{kind:'point',key:'petal',segment:1,handle:'c1',at:[2,3]}]} },
+  'material.inherit': { inputs: { rules: { size: { mode: 'parent', scale: [0.5, 1] } },
+    context: { parent: { id: 'sheet', settings: { size: { width: 32, height: 16 } } } } } },
+  'material.base': { inputs: { settings: { size: { width: 8, height: 6 }, seed: 4 } } },
+  'material.imageOutput': { nodes: { data: declareData },
+    inputs: { source: link('data'), settings: { size: { width: 8, height: 6 } } } },
+  'image.channelMath': { nodes: { data: declareData }, inputs: { a: link('data'), b: .5, operation: 'multiply' } },
+  'image.blend': { nodes: { background: declareData, foreground: { op: 'image.uniform', inputs: {
+    value: .35, width: mask.width, height: mask.height, descriptor: { intent: 'data' } } } },
+    inputs: { background: link('background'), foreground: link('foreground'), mode: 'screen', opacity: .65,
+      crop: { left: .25, right: .75 } } },
+  'image.gaussianBlur': { nodes: { data: declareData }, inputs: { source: link('data'), options: { radius: 2 } } },
+  'image.directionalBlur': { nodes: { data: declareData }, inputs: { source: link('data'), options: { angle: 25 } } },
+  'image.radialBlur': { nodes: { data: declareData }, inputs: { source: link('data'), options: { mode: 'zoom' } } },
+  'image.anisotropicBlur': { nodes: { data: declareData }, inputs: { source: link('data'), options: { radii: [3, 1], angle: 40 } } },
+  'image.variableBlur': { nodes: { data: declareData, radius: { op: 'image.uniform', inputs: {
+    value: .75, width: mask.width, height: mask.height, descriptor: { intent: 'mask' } } } },
+    inputs: { source: link('data'), radiusMap: link('radius'), options: { radius: 3 } } },
+  'image.highPass': { nodes: { data: declareData }, inputs: { source: link('data') } },
+  'image.unsharpMask': { nodes: { data: declareData }, inputs: { source: link('data'), options: { intensity: .8 } } },
+  'image.sharpen': { nodes: { data: declareData }, inputs: { source: link('data'), options: { intensity: .65 } } },
+  'image.antialias': { nodes: { data: declareData }, inputs: { source: link('data') } },
+  'image.distance': { nodes: { data: declareData }, inputs: { source: link('data'), options: { border: 'wrap' } } },
+  'image.signedDistance': { nodes: { data: declareData }, inputs: { source: link('data'), options: { units: 'normalized' } } },
+  'image.propagate': { nodes: { data: declareData, distance: { op: 'image.distance', inputs: { source: link('data') } } },
+    inputs: { source: link('data'), nearest: link('distance', 'nearest') } },
+  'image.dilate': { nodes: { data: declareData }, inputs: { source: link('data'), options: { radius: 2 } } },
+  'image.erode': { nodes: { data: declareData }, inputs: { source: link('data'), options: { radius: 1, border: 'transparent' } } },
+  'image.outline': { nodes: { data: declareData }, inputs: { source: link('data'), options: { outer: 2, inner: 1, feather: .5 } } },
+  'image.edgeDetect': { nodes: { data: declareData }, inputs: { source: link('data'), options: { method: 'scharr' } } },
+  'image.curve': { nodes: { data: declareData, curve: { op: 'image.transferPreset', inputs: { name: 'soft-contrast' } } },
+    inputs: { source: link('data'), curve: link('curve') } },
+  'image.transferPreset': { inputs: { name: 'copper-tide' } },
+  'image.gradient': { nodes: { ramp: { op: 'image.transferPreset', inputs: { name: 'copper-tide' } } },
+    inputs: { ramp: link('ramp'), width: 8, height: 6 } },
+  'image.gradientMap': { nodes: { data: declareData, ramp: { op: 'image.transferPreset', inputs: { name: 'silver-mist' } } },
+    inputs: { source: link('data'), ramp: link('ramp') } },
+  'image.gradientFromImage': { nodes: { color: declareColor }, inputs: { source: link('color'), options: { count: 4 } } },
+  'image.levels': { nodes: { data: declareData }, inputs: { source: link('data'), options: { inputRange: [.1, .9], gamma: 1.25 } } },
+  'image.autoLevels': { nodes: { data: declareData }, inputs: { source: link('data'), options: { percentiles: [0, 1] } } },
+  'image.histogram': { nodes: { data: declareData }, inputs: { source: link('data'), options: { bins: 16 } } },
+  'image.histogramAdjust': { nodes: { data: declareData }, inputs: { source: link('data'), options: { mode: 'equalize', bins: 16 } } },
+  'image.hsl': { nodes: { color: declareColor }, inputs: { source: link('color'), options: { degrees: 35, saturation: .8 } } },
+  'image.hsv': { nodes: { color: declareColor }, inputs: { source: link('color'), options: { degrees: 45, valueFactor: .8 } } },
+  'image.exposure': { nodes: { data: declareData }, inputs: { source: link('data'), options: { stops: -.5 } } },
+  'image.contrast': { nodes: { data: declareData }, inputs: { source: link('data'), options: { factor: 1.35, pivot: .45 } } },
+  'image.threshold': { nodes: { data: declareData }, inputs: { source: link('data'), options: { level: .5, softness: .1 } } },
+  'image.invert': { nodes: { data: declareData }, inputs: { source: link('data') } },
+  'image.posterize': { nodes: { data: declareData }, inputs: { source: link('data'), options: { steps: 3 } } },
+  'image.colorSelect': { nodes: { color: declareColor }, inputs: { source: link('color'), color: '#3c87be' } },
+  'image.colorReplace': { nodes: { color: declareColor }, inputs: { source: link('color'), from: '#3c87be', to: '#d48b4a' } },
+  'image.toHeight': { nodes: { color: declareColor }, inputs: { source: link('color'), scale: 2 } },
+  'image.resize': { nodes: { data: declareData }, inputs: { source: link('data'), width: 8, height: 6 } },
+  'image.transform': { nodes: { data: declareData }, inputs: { source: link('data'),
+    options: { rotation: 25, offset: [1, 0], border: { u: 'wrap', v: 'mirror' } } } },
+  'image.crop': { nodes: { data: declareData }, inputs: { source: link('data'),
+    options: { units: 'normalized', rect: [.1, .2, .6, .65] } } },
+  'image.symmetry': { nodes: { data: declareData }, inputs: { source: link('data'),
+    options: { axis: 'both' } } },
+  'image.polar': { nodes: { data: declareData }, inputs: { source: link('data'),
+    options: { mode: 'fromPolar', filter: 'linear' } } },
+  'image.perspective': { nodes: { data: declareData }, inputs: { source: link('data'),
+    options: { corners: [[.2, .1], [.8, .1], [1, .9], [0, .9]], filter: 'linear', mip: 'linear' } } },
+  'image.directionalWarp': { nodes: { data: declareData }, inputs: { source: link('data'), map: link('data'),
+    options: { angle: 35, amount: 2, border: 'wrap', mapBorder: 'wrap' } } },
+  'image.nonuniformWarp': { nodes: { data: declareData }, inputs: { source: link('data'), map: link('data'),
+    direction: link('data'), options: { amount: 2, directionScale: .5, smooth: 1 } } },
+  'image.vectorWarp': { nodes: { data: declareData, flow: { op: 'image.uniform', inputs: {
+    value: [.5, -.5], width: 4, height: 4, descriptor: { intent: 'data', layout: 'rg' } } } },
+    inputs: { source: link('data'), map: link('flow'), options: { encoding: 'signed', amount: 2 } } },
+  'image.slopeWarp': { nodes: { data: declareData }, inputs: { source: link('data'), map: link('data'),
+    options: { amount: 3, slope: 'downhill', filter: 'linear' } } },
+  'image.multiDirectionalWarp': { nodes: { data: declareData }, inputs: { source: link('data'), map: link('data'),
+    options: { axes: 2, combine: 'average', amount: 2 } } },
+  'image.heightToNormal': { nodes: { data: declareData, height: declareHeight },
+    inputs: { source: link('height'), options: { strength: 1.5, method: 'scharr' } } },
+  'image.normalDecode': { inputs: { source: rgba, options: { precision: 'unorm8', orientation: 'directx' } } },
+  'image.normalNormalize': { nodes: { normal: uniformNormal }, inputs: { source: link('normal') } },
+  'image.normalInvert': { nodes: { normal: uniformNormal }, inputs: { source: link('normal'), options: { axes: 'xy' } } },
+  'image.normalRotate': { nodes: { normal: uniformNormal }, inputs: { source: link('normal'), options: { degrees: 30 } } },
+  'image.normalOrientation': { nodes: { normal: uniformNormal },
+    inputs: { source: link('normal'), options: { orientation: 'directx', precision: 'unorm16' } } },
+  'image.normalCombine': { nodes: { normal: uniformNormal, data: declareData, height: declareHeight,
+    detail: { op: 'image.heightToNormal', inputs: { source: link('height') } } },
+    inputs: { base: link('normal'), detail: link('detail'), options: { amount: .8 } } },
+  'image.normalSpace': { nodes: { normal: uniformNormal },
+    inputs: { source: link('normal'), options: { to: 'world', frame: { normal: [0, 1, 0], tangent: [1, 0, 0] } } } },
+  'image.heightBlend': { nodes: { data: declareData, base: declareHeight,
+    raised: { op: 'image.toHeight', inputs: { source: link('data'), scale: 3 } } },
+    inputs: { base: link('base'), layer: link('raised'), options: { softness: .5 } } },
+  'image.floodRegions': { nodes: { data: declareData }, inputs: floodExample.inputs },
+  'image.regionMap': { nodes: { data: declareData, field: floodExample },
+    inputs: { source: link('field'), kind: 'gradient', options: { align: 'orientation', angle: 40 } } },
+  'image.regionLookup': { nodes: { data: declareData, field: floodExample },
+    inputs: { regions: link('field'), source: link('data'), options: { coordinates: 'localUV', filter: 'linear' } } },
+  'image.slopeBlur': { nodes: { data: declareData, height: declareHeight },
+    inputs: { source: link('data'), slope: link('height'), options: { distance: 3, samples: 6 } } },
+  'image.bevel': { nodes: { data: declareData }, inputs: { source: link('data'),
+    options: { width: 2, height: 1.2, side: 'both' } } },
+  'image.emboss': { nodes: { data: declareData, height: declareHeight },
+    inputs: { source: link('height'), options: { azimuth: -40, elevation: 42 } } },
+  'image.seamRepair': { nodes: { data: declareData }, inputs: { source: link('data'), options: { width: [1, 2] } } },
+  'image.heightShadow': { nodes: { data: declareData, height: declareHeight },
+    inputs: { source: link('height'), options: { elevation: 20, reach: 6 } } },
+  'image.heightFrequency': { nodes: { data: declareData, height: declareHeight },
+    inputs: { source: link('height'), options: { fineRadius: 1, coarseRadius: 4, fineGain: .55 } } },
+  'image.scanCleanup': { nodes: { data: declareData }, inputs: { source: link('data'), options: { threshold: .25 } } },
+  'image.edgeWear': { nodes: { data: declareData, height: declareHeight },
+    inputs: { source: link('height'), options: { edge: 'convex', depth: .4 } } },
+  'image.toDisplay': { nodes: { color: declareColor }, inputs: { source: link('color') } },
+  'image.toRaster': { nodes: { color: declareColor }, inputs: { source: link('color') } },
+  'image.inspect': { nodes: { color: declareColor }, inputs: { source: link('color') } },
+  'material.image': { nodes: { color: declareColor, maps: { op: 'data.record', inputs: { baseColor: link('color') } },
+    packed: { op: 'material.pack', inputs: { maps: link('maps') } } }, inputs: { source: link('packed'), name: 'baseColor' } },
+  'material.paint': {
+    nodes: {
+      base: { op: 'image.uniform', inputs: { width: 8, height: 4, value: [.03, .08, .16],
+        descriptor: { intent: 'color', layout: 'rgb', colorSpace: 'srgb-linear', precision: 'float32' } } },
+      maps: { op: 'data.record', inputs: { baseColor: link('base') } },
+      packet: { op: 'material.pack', inputs: { maps: link('maps') } }
+    },
+    inputs: { source: link('packet'), session: { format: 'ink-studio/material-paint', version: 1,
+      layers: [{ id: 'ink', channel: 'baseColor', strokes: [{
+        space: 'uv', samples: [[.25, .5], [.75, .5]], value: [.7, .32, .14], brush: { radius: 1.5 }
+      }] }] } }
+  },
+  'material.measure': {
+    nodes: {
+      color: declareColor, data: declareData,
+      height: { op: 'image.toHeight', inputs: { source: link('data'), scale: .2, units: 'mm' } },
+      capture: { op: 'data.record', inputs: { id: 'front', color: link('color'), height: link('height') } },
+      table: { op: 'data.record', inputs: { front: link('capture') } },
+      captures: { op: 'data.collect', inputs: { source: link('table'), keys: ['front'] } }
+    },
+    inputs: { captures: link('captures'), settings: { width: 4, height: 4, pixelPitchMm: [.3, .3] } }
+  },
+  'material.pack': { inputs: materialSource.inputs },
+  'material.openPbr': { nodes: {
+    panel: { op: 'image.uniform', inputs: { value: 160, width: 4, height: 2,
+      descriptor: { intent: 'data', units: 'nits', precision: 'float32' } } },
+    film: { op: 'image.uniform', inputs: { value: .34, width: 4, height: 2,
+      descriptor: { intent: 'data', units: 'um', precision: 'float32' } } },
+    bindings: { op: 'data.record', inputs: { emission_luminance: link('panel'), thin_film_thickness: link('film') } }
+  }, inputs: { maps: link('bindings'), parameters: { base_color: [.08, .22, .25], coat_weight: .65,
+    transmission_weight: .55, transmission_depth: .4, transmission_dispersion_scale: .28,
+    thin_film_weight: .7, fuzz_weight: .18 } }, output: 'report' },
+  'material.validate': { nodes: {
+    roughness: { op: 'image.uniform', inputs: { value: 1.12, width: 4, height: 3, descriptor: { intent: 'data' } } },
+    maps: { op: 'data.record', inputs: { roughness: link('roughness') } },
+    packet: { op: 'material.pack', inputs: { maps: link('maps') } }
+  }, inputs: { source: link('packet'), profile: { required: ['roughness'] } }, output: 'report' },
+  'material.scanProcess': { nodes: {
+    color: { op: 'image.uniform', inputs: { width: 8, height: 6, value: [.36, .27, .18],
+      descriptor: { intent: 'color', colorSpace: 'srgb-linear' } } },
+    finish: { op: 'image.uniform', inputs: { width: 1, height: 1, value: .39, descriptor: { intent: 'data' } } },
+    irradiance: { op: 'image.uniform', inputs: { width: 8, height: 6, value: .6, descriptor: { intent: 'data' } } },
+    maps: { op: 'data.record', inputs: { baseColor: link('color'), roughness: link('finish') } },
+    packet: { op: 'material.pack', inputs: { maps: link('maps') } }
+  }, inputs: { source: link('packet'), illumination: link('irradiance'), options: { tile: { band: 2 } } } },
+  'material.smartMask': { nodes: {
+    coverage: { op: 'image.uniform', inputs: { value: 1, width: 8, height: 4, descriptor: { intent: 'mask' } } },
+    convex: { op: 'image.uniform', inputs: { value: .6, width: 8, height: 4, descriptor: { intent: 'data' } } },
+    bakes: { op: 'data.record', inputs: { coverage: link('coverage'), convex: link('convex') } }
+  }, inputs: { recipe: 'edgeWear', bakes: link('bakes'), options: { threshold: .3, breakup: .65, seed: 14 } } },
+  'material.layer': { nodes: {
+    baseRoughness: { op: 'image.uniform', inputs: { value: .67, width: 8, height: 6, descriptor: { intent: 'data' } } },
+    coverage: { op: 'image.uniform', inputs: { value: .75, width: 4, height: 4, descriptor: { intent: 'mask' } } },
+    layerRoughness: { op: 'image.uniform', inputs: { value: .23, width: 4, height: 4, descriptor: { intent: 'data' } } },
+    baseMaps: { op: 'data.record', inputs: { roughness: link('baseRoughness') } },
+    layerMaps: { op: 'data.record', inputs: { roughness: link('layerRoughness') } },
+    base: { op: 'material.pack', inputs: { maps: link('baseMaps') } },
+    coat: { op: 'material.pack', inputs: { maps: link('layerMaps') } }
+  }, inputs: { base: link('base'), layer: link('coat'), mask: link('coverage'),
+    options: { opacity: .8, defaultMode: 'keep', channels: { roughness: { mode: 'copy' } } } } },
+  'material.channel': { nodes: { material: materialSource }, inputs: { source: link('material'), name: 'mask.wear' } },
+  'material.replace': { nodes: { material: materialSource }, inputs: {
+    source: link('material'), maps: { roughness: slots }
+  } },
   'coord.pixelToUV': { inputs: { point: [.5, .5], width: 64, height: 48 } },
   'coord.uvToPixel': { inputs: { point: [.5, .5], width: 64, height: 48 } },
   'coord.renderGrid': { nodes: { field: { op: 'sdf.shape' },
@@ -263,6 +570,9 @@ const specifications = {
   'palette.recipe': { inputs: { definition: { anchors: { light: '#3c87be' }, roles: {
     ink: { anchor: 'light', steps: 4, lightness: [.2, .8] }
   } } } },
+  'color.paletteInput': {nodes:{linear:{op:'image.uniform',inputs:{value:[1.2,.43,.10],width:4,height:3,
+    descriptor:{intent:'color',colorSpace:'srgb-linear',precision:'float32'}}}},
+    inputs:{source:link('linear')} },
   'palette.resolve': { inputs: { policy: { palette } } },
   'color.gradient': { inputs: { ramp: palette } },
   'color.posterize': { inputs:{palette:[[30,20,50,255],[210,130,120,255]]} },
@@ -323,6 +633,7 @@ const specifications = {
   'proc.parallax': { inputs: { layers: [{ source: rgba }], options: { width: 4, height: 4 } } },
   'proc.horizon': { inputs: { bands: [{ id: 'shore', radius: 20, height: [0, 4], source: rgba }] } },
   'geo.triangulate': { inputs: { rings: [triangle] } },
+  'geo.measure': { inputs: { source: mesh } },
   'geo.clip': { inputs: { planes: [{ normal: [1, 0, 0], offset: .3 }] } },
   'motion.landmarks': {
     nodes: { observations: { op: 'fx.regionObservations', inputs: { frames: [mask, mask], options: { contours: true } } } },
@@ -340,7 +651,10 @@ const specifications = {
   'paper.stack': {inputs:{layers:[{id:'sheet',profile:[[0,0],[1,0],[1,1],[0,1]],color:'#d9b07a'}]}},
   'paper.relief': {inputs:{options:{levels:[.1,.3],cell:.12}}},
   'paper.world': {nodes:{sheet:{op:'paper.stack',inputs:{layers:[{profile:[[-1,-1],[1,-1],[1,1],[-1,1]],color:'#d9b07a'}]}}},inputs:{source:link('sheet'),options:{draw:{shadowSamples:1}}}},
-  'sdf.bound': { inputs: { bounds: { min: [-1, -1, -1], max: [1, 1, 1] } } },
+  'sdf.boolean': {nodes:{first:exampleField,second:{op:'sdf.primitive',inputs:{kind:'sphere',radius:.4,center:[.3,0,0]}}},
+    inputs:{a:link('first'),b:link('second'),operation:'subtract'}},
+  'sdf.repeat': fieldExample({count:[3,1,1],spacing:[1,1,1],idPrefix:'button'}),
+  'sdf.symmetry': fieldExample({axis:'x',plane:.6}),
   'sdf.combine': { nodes: {
     shape: { op: 'sdf.shape' }, fields: { op: 'data.record', inputs: { first: link('shape') } },
     sources: { op: 'data.collect', inputs: { source: link('fields'), keys: ['first'] } }
@@ -369,6 +683,11 @@ const specifications = {
     props: { op: 'data.record', inputs: { prop: link('prop') } },
     objects: { op: 'data.collect', inputs: { source: link('props'), keys: ['prop'] } }
   }, inputs: { objects: link('objects') } },
+  'scene.materialMesh': { nodes: {
+    pigment: { op: 'image.declare', inputs: { source: rgba, descriptor: { intent: 'color', precision: 'unorm8' } } },
+    maps: { op: 'data.record', inputs: { baseColor: link('pigment') } },
+    packet: { op: 'material.pack', inputs: { maps: link('maps') } }
+  }, inputs: { source: { ...mesh, uvs: [0, 0, 1, 0, 0, 1, .5, .5] }, material: link('packet') } },
   'scene.render': { inputs: { options: { width: 16, height: 16 } } },
   'scene.deepLayer': { nodes: {
     source: { op: 'scene.diorama', inputs: { definition: diorama } },
@@ -381,6 +700,12 @@ const specifications = {
   'scene.bindControls': {inputs:{template:{cutaway:{planes:[{normal:[1,0,0],offset:0}]}},
     controls:{section:.2},targets:[{control:'section',path:'/cutaway/planes/0/offset'}]}},
   'scene.pass': { inputs: { channel: 'color' } },
+  'scene.colorTexture': { inputs: { frame: { w: 1, h: 1, rgb: [60, 135, 190] } } },
+  'scene.maskTexture': { nodes: {
+    source: { op: 'scene.diorama', inputs: { definition: diorama } },
+    captured: { op: 'scene.render', inputs: { source: link('source'), channels: ['coverage'],
+      options: { width: 16, height: 16 } } }
+  }, inputs: { frame: link('captured', 'frame') } },
   'rig.bindSprite': { inputs: { bones: [bone] } },
   'rig.skinSprite': { nodes: { binding: { op: 'rig.bindSprite', inputs: { source: rgba,
     bones: [bone] } } }, inputs: { bind: link('binding') } },
@@ -765,6 +1090,28 @@ const specifications = {
   'input.replay': { inputs: { source: { events: [event] } } },
   'input.actions': { inputs: { state: { 'key:space': true }, context: 'main', contexts: { main: { select: ['key:space'] } } } },
   meshPaths: { inputs: { sources: [0], targets: [1] }, output: 'curves' },
+  attributeElements: { inputs: { geometry: mesh, domain:'edge' } },
+  attributeMesh: { inputs: { mesh } },
+  attributeTable: { inputs: { domain:'curve-control', entities:[{id:'begin',point:[0,0,0]}],
+    channels:{conductance:{type:'number',values:[.6]}} } },
+  attributeLineage: { inputs: { domain:'splat', evidence:{operations:[{op:'split',id:'parent',children:[{id:'left'},{id:'right'}]}]} } },
+  attributeRemap: { inputs: { source:link('attrs'),domain:'splat',entities:[{id:'child',point:[0,0,0]}],
+    lineage:[{id:'child',from:[{id:'parent',weight:1}]}] },
+    nodes:{attrs:{op:'attributeTable',inputs:{domain:'splat',entities:[{id:'parent',point:[0,0,0]}],
+      channels:{conductance:{type:'number',values:[.6]}}}}} },
+  'proc.scatter': {inputs: {options: {grid: {id: 'fastener', origin: [.2, .2], step: .3, jitter: .15}}}, output: 'samples'},
+  'model.prefab': {inputs: {model: 'signal', revision: 1,
+    sections: {solids: [{id: 'panel', value: {kind: 'box', at: [0, 0, 0], half: [.6, .4, .1], mat: 'metal'}}]}}},
+  'model.compare': {inputs: {
+    before: {revision: 1, solids: {trim: {}}, generation: {version: 1, model: 'signal', sections: {solids: {trim: null}}}},
+    after: {revision: 2, solids: {left: {}, right: {}}, generation: {version: 1, model: 'signal',
+      sections: {solids: {left: 'trim', right: 'trim'}}}}
+  }},
+  'model.modifiers': {inputs:{
+    source:{id:'sample-panel',vertices:[{id:'a',position:[0,0,0]},{id:'b',position:[1,0,0]},
+      {id:'c',position:[0,1,0]}],faces:[{id:'face',corners:[{id:'ca',vertex:'a'},{id:'cb',vertex:'b'},{id:'cc',vertex:'c'}]}]},
+    modifiers:[{id:'copies',kind:'array',count:2,step:[1.3,0,0]}]
+  }},
   tiles: { inputs: { settings: { bounds: { min: [0, 0], max: [2, 2] } } } }
 };
 
@@ -795,15 +1142,41 @@ function runtimeExample(id, { inputs, output = 'value', type = 'field', factory 
 
 function exampleFor(id, operation, kit) {
   if (Object.hasOwn(runtime, id)) return runtimeExample(id, runtime[id]);
+  if (['fontAsset', 'font.resolve', 'font.stack', 'draw.fontText'].includes(id)) {
+    const { value } = require('./font-resources.js').load({
+      format: 'ttf', file: path.resolve(__dirname, '../examples/font-resources/fonts/NightMarks.ttf')
+    });
+    if (id === 'fontAsset') return { kind: 'graph', project: project({ op: id, inputs: { name: 'sample' } }, 'value',
+      { assets: { sample: { format: 'ttf', data: value.data } } }) };
+    if (id === 'font.resolve') return { kind: 'graph', project: project({
+      op: id, inputs: { name: 'sample', resources: { sample: value } }
+    }, 'value') };
+    if (id === 'font.stack') return { kind: 'graph', project: project({
+      op: id, inputs: { names: ['sample'], resources: { sample: value } }
+    }, 'value') };
+    return { kind: 'graph', project: project({ op: id, inputs: {
+      text: '✶ ☾', faces: [value], options: { width: 96, height: 40, size: 26, align: 'center', at: [48, 1] }
+    } }, 'value') };
+  }
+  if (id === 'svgAsset') {
+    const document = require('../src/vector-resources.js').parse(svgExample);
+    return { kind: 'graph', project: project({ op: id, inputs: { name: 'sample' } }, 'value',
+      { assets: { sample: { format: 'svg', document } } }) };
+  }
+  if (id === 'bitmapAsset') {
+    const source = { file: path.join(__dirname, 'graph-catalog-assets', 'swatch.png') };
+    return { kind: 'graph', project: project({ op: id, inputs: { name: 'sample' } }, 'value',
+      { assets: { sample: { format: 'bitmap', source } } }) };
+  }
   if (Object.hasOwn(assetFixtures, id)) {
     const [format, file] = assetFixtures[id];
     return { kind: 'graph', project: project({ op: id, inputs: { name: 'sample' } }, 'value',
       { assets: { sample: { format, file: path.join(__dirname, 'graph-catalog-assets', file) } } }) };
   }
   if (Object.hasOwn(dynamic, id)) {
-    const { type, inputs, callback } = dynamic[id];
-    return { kind: 'graph', project: project({ op: id, inputs, ...(type && { type }), ...(callback && { group: 'Callback' }) }, 'value',
-      callback && { groups: { Callback: callback } }) };
+    const { type, inputs, callback, groups, nodes, output = 'value' } = dynamic[id];
+    return { kind: 'graph', project: project({ op: id, inputs, ...(type && { type }), ...(callback && { group: 'Callback' }) }, output,
+      { nodes, ...(groups && {groups}), ...(callback && { groups: { Callback: callback } }) }) };
   }
   if (operation.specialize) return;
   const { inputs: specified = {}, nodes: earlier, output = Object.keys(operation.outputs ?? { value: 'any' })[0] } =

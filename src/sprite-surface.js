@@ -3,6 +3,7 @@ const SpriteSurface = (() => {
   const slips = Symbol.for('ink-studio.spriteSurface.uvSlip');
   const namedFaces = new WeakMap(), sampledAtlases = new WeakMap();
   const shells = typeof ShadowShell === 'undefined' ? require('./shadow-shell.js') : ShadowShell;
+  const addressing = typeof TextureAddress === 'undefined' ? require('./texture-address.js') : TextureAddress;
   const resampling = typeof PaletteResampling === 'undefined' ? require('./palette-resampling.js') : PaletteResampling;
   const validSnap = n => n === 0 || Number.isFinite(n) && n >= .25 && n <= 16;
   const validSubdivision = n => Number.isSafeInteger(n) && n >= 1 && n <= 16;
@@ -54,15 +55,17 @@ const SpriteSurface = (() => {
     const regions = new WeakSet();
     const faces = new Map(), sampling = [], shadowFaces = [], projections = [], charts = [];
     const geometry = typeof TexturedSurface !== 'undefined' ? TexturedSurface : require('./textured-surface.js');
-    function reserve(w, h, paint, { normal } = {}) {
+    function reserve(w, h, paint, { normal, rgba } = {}) {
       if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || w > width || h < 1 ||
-        paint !== undefined && typeof paint !== 'function')
+        paint !== undefined && typeof paint !== 'function' ||
+        rgba !== undefined && (!(rgba instanceof Uint8Array) || rgba.length !== w*h*4))
         throw new RangeError('Expected bounded sprite dimensions and an optional paint function');
       let nextX = x, nextY = y, nextShelf = shelf;
       if (nextX + w > width) { nextX = 0; nextY += nextShelf; nextShelf = 0; }
       if (nextY + h > limit) throw new RangeError('Sprite surface atlas is full');
       const pixels = new Uint8Array(w * h * 4);
-      if (paint) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      if (rgba) pixels.set(rgba);
+      else if (paint) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
         const ink = paint(i, j);
         if (ink == null) continue;
         if (!Number.isSafeInteger(ink) || ink < 0 || ink > 0xffffff)
@@ -362,7 +365,61 @@ const SpriteSurface = (() => {
     const rows=(geometryUpdates.get(atlas)??[]).filter(r=>r.revision>revision);
     return rows[0]?.revision===revision+1&&rows.at(-1)?.revision===atlas.geometryRevision?rows.map(r=>({...r})):null;
   }
-  return Object.freeze({ make, setShadowShell, markDirty, updatesSince, update, markGeometryDirty, geometryUpdatesSince,
+  function forkGeometry(atlas) {
+    const copy = { ...atlas, vertices: atlas.vertices.slice(), pixels: atlas.pixels.slice(),
+      ...(atlas.normalPixels && { normalPixels: atlas.normalPixels.slice() }) };
+    const faces = namedFaces.get(atlas);
+    if (faces) namedFaces.set(copy, new Map(faces));
+    return copy;
+  }
+  const wrapModes = ['clamp','repeat','mirror'];
+  const textureAxes = ['clamp','transparent','wrap','mirror'].map(addressing.axis);
+  function tileWrap(value) {
+    if (!value || Object.getPrototypeOf(value)!==Object.prototype ||
+        Object.keys(value).some(key=>!['u','v','repeats','offset'].includes(key)))
+      throw new TypeError('Use tileset wrap settings with u, v, repeats and offset');
+    const {u='clamp',v='clamp',repeats=[1,1],offset=[0,0]} = value;
+    const pair = row=>Array.isArray(row) && row.length===2 && Array.from(row).every(Number.isFinite);
+    if (![u,v].every(mode=>wrapModes.includes(mode)) || !pair(repeats) || !pair(offset) ||
+        repeats.some(count=>count<=0 || count>4096) || offset.some(at=>Math.abs(at)>4096))
+      throw new RangeError('Wrap modes are clamp, repeat or mirror. Repeats must be positive and phase values bounded.');
+    return Object.freeze({u,v,repeats:Object.freeze(repeats.slice()),offset:Object.freeze(offset.slice())});
+  }
+
+  function tileWrapRegion(rect, rule) {
+    const start=[rect.x,rect.y], size=[rect.width,rect.height];
+    const scale=size.map((n,i)=>n===1 ? 0 : n*rule.repeats[i]/(n-1));
+    const phase=size.map((n,i)=>n*rule.offset[i]);
+    const codes={clamp:0,repeat:2,mirror:3};
+    return {start,size,scale,phase,modes:[codes[rule.u],codes[rule.v]]};
+  }
+
+  function tileWrapIndex(index, start, size, mode) {
+    return start+textureAxes[mode](index-start,size);
+  }
+
+  function tileWrapPoint(wrap,x,y) {
+    return [x,y].map((value,k)=>wrap.start[k]+(value-wrap.start[k]-.5)*wrap.scale[k]+wrap.phase[k]);
+  }
+
+  const tilesetMaterialDefaults = Object.freeze({lighting:'lit',emissiveGain:0,alphaMode:'mask',alphaCutoff:.5,
+    sidedness:'double',minFilter:'nearest',magFilter:'nearest'});
+  function tilesetMaterial(value) {
+    if (value === undefined) return;
+    if (!value || Object.getPrototypeOf(value)!==Object.prototype ||
+        Object.keys(value).some(key=>!Object.hasOwn(tilesetMaterialDefaults,key)))
+      throw new TypeError('Expected a tileset material settings object');
+    const rule = {...tilesetMaterialDefaults,...value};
+    const {lighting,emissiveGain,alphaMode,alphaCutoff,sidedness,minFilter,magFilter} = rule;
+    if (!['lit','unlit'].includes(lighting) || !Number.isFinite(emissiveGain) || emissiveGain<0 || emissiveGain>64 ||
+        !['opaque','mask','blend'].includes(alphaMode) || !Number.isFinite(alphaCutoff) || alphaCutoff<0 || alphaCutoff>1 ||
+        !['front','double'].includes(sidedness) || ![minFilter,magFilter].every(mode=>['nearest','linear'].includes(mode)))
+      throw new RangeError('Invalid tileset lighting, emissive gain, alpha, sidedness or filter settings');
+    return Object.freeze(rule);
+  }
+
+  const tilesetLight = Object.freeze({direction:Object.freeze([-.48,.64,.6]),ambient:.32,intensity:.68});
+  return Object.freeze({ tilesetMaterial, tilesetLight, tileWrap, tileWrapRegion, tileWrapIndex, tileWrapPoint, make, setShadowShell, markDirty, updatesSince, update, markGeometryDirty, geometryUpdatesSince, forkGeometry,
     uvSlip, projectionPlan, samplingPlan, samplingGLSL: resampling.glsl });
 })();
 if (typeof module !== 'undefined') module.exports = SpriteSurface;

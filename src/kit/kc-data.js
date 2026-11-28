@@ -109,6 +109,12 @@
     label: 'str',
     surfaceId: 'str',
     surfaceState: 1,
+    bodySurface: 1,
+    sdfPaint: 1,
+    sdfSpray: 1,
+    sdfProtection: 1,
+    sockets: 'obj',
+    deliveryHelper: 'obj',
     prefabs: 'list',
     tags: 'list',
     mat: 'mat',
@@ -120,8 +126,10 @@
     separate: 'bool',
     turn: 'vec3',
     transform: 'obj',
+    restAffine: 'obj',
     modifiers: 'list',
     bump: 'vec2',
+    bumpPhase: 'num',
     hold: 'bool'
   };
   DIO.kinds = {
@@ -129,8 +137,10 @@
     ball: { need: { at: 'vec3', r: 'num|vec3' } },
     rock: { need: { at: 'vec3', r: 'num|vec3' } },
     box: { need: { at: 'vec3', half: 'vec3' }, may: { round: 'num' } },
+    'body-shape': { need: { at: 'vec3', half: 'vec3' }, may: { collider: 'obj', bend: 'obj' } },
     lathe: { need: { at: 'vec3', h: 'pos', r: 'num|vec2|profile' } },
     torus: { need: { at: 'vec3', R: 'pos', r: 'pos' } },
+    sweep: { need: { brush: 'obj', poses: 'list' }, may: { step: 'pos', blendRadius: 'num', path: 'str', pressureResponse: 'obj' } },
     tube: { need: { pts: 'pts', r: 'num|vec2' } },
     stroke: {
       need: { points: 'list' },
@@ -150,7 +160,7 @@
       need: { of: 'solid' },
       may: { polar: 'pos', mirror: ['x', 'y', 'z'], repeat: 'vec3', count: 'vec3', centre: 'vec3', axis: 'vec3' }
     },
-    warp: { need: { of: 'solid' }, may: { twist: 'num', bend: 'num', taper: 'num', centre: 'vec3', wide: 'pos' } },
+    warp: { need: { of: 'solid' }, may: { twist: 'num', bend: 'num', taper: 'num', stretch: 'vec3', centre: 'vec3', wide: 'pos' } },
     shell: { need: { of: 'solid', t: 'pos' } },
     swell: { need: { of: 'solid', by: 'num' } },
     rough: { need: { of: 'solid', by: 'pos' }, may: { scale: 'pos' } },
@@ -171,8 +181,10 @@
   }));
   modifierKinds.fold.may = { ...modifierKinds.fold.may, axis: ['x', 'y', 'z'] };
   modifierKinds.warp.may = { ...modifierKinds.warp.may, taper: 'vec2' };
-  modifierKinds.join = { need: { how: 'join', shape: 'solid' }, may: DIO.kinds.join.may };
-  modifierKinds.mask = { need: { mode: ['keep', 'cut'], shape: 'solid' } };
+  modifierKinds.join = { need: { how: 'join', shape: 'solid' }, may: { ...DIO.kinds.join.may, snap: 'obj', snapGroup: 'str', preserveRamps: 'bool' } };
+  modifierKinds.mask = { need: { mode: ['keep', 'cut'], shape: 'solid' }, may: { cutSurface: 'obj', snap: 'obj', snapGroup: 'str' } };
+  modifierKinds['clip-plane'] = { need: { at: 'vec3', normal: 'vec3' } };
+  modifierKinds['grid-brush'] = { need: { mode: ['add', 'cut', 'carve', 'through-cut', 'raise', 'fill', 'smooth', 'grab', 'flatten', 'scrape', 'crease', 'pinch'], brush: 1 } };
   const builtKinds = ['pillar', 'arch', 'stairs', 'fence', 'pipe'];
   const activeModifiers = solid => (solid.modifiers ?? []).filter(modifier => modifier.enabled !== false);
 
@@ -224,6 +236,23 @@
     style: 'style',
     palette: 'list',
     assetPacks: 'list',
+    assetParts: 'obj',
+    topologyMeshes: 'obj',
+    prefabArrays: 'obj',
+    sceneLayers: 'obj',
+    customProperties: 1,
+    guidedOperations: 'list',
+    paintings3d: 'list',
+    paintingWaves: 'list',
+    paintEvaporations: 'list',
+    paintThrobs: 'list',
+    paintEffects: 'obj',
+    constructionPlane: 'obj',
+    constructionLights: 'obj',
+    tilesets: 'obj',
+    tilesetSources: 'obj',
+    tilesetDefaults: 'obj',
+    hybridOwnership: 'obj',
     environmentPreset: 'obj',
     roles: 'obj',
     camera: 'obj',
@@ -235,6 +264,7 @@
     groups: 'obj',
     parts: 'obj',
     solids: 'list',
+    surfaceDecals: 1,
     brushRegion: 1,
     breakables: 1,
     motion: 'list',
@@ -245,6 +275,7 @@
   };
 
   // ---------------- checking ----------------
+  const validStretch = value => isVec(value, 3) && Array.from(value).every(n => n >= .02 && n <= 20);
   const isNum = v => typeof v === 'number' && Number.isFinite(v),
     isVec = (v, n) => Array.isArray(v) && v.length === n && v.every(isNum);
   function solidTransform(value) {
@@ -258,7 +289,127 @@
       throw new RangeError('A transform needs finite XYZ vectors and uniform scale from 0.02 to 20');
     return { translation, rotation, scale, pivot };
   }
+  function uniformSolidSpace(s, frame) {
+    const transform = solidTransform(s.transform);
+    if (!transform) return null;
+    const { translation, rotation, scale, pivot = s.at ?? [0, 0, 0] } = transform;
+    const { V,M } = K, basis = M.tr(frame(...rotation).flat()), inverseBasis = M.tr(basis);
+    const direction = vector => M.app(basis,vector), inverseDirection = vector => M.app(inverseBasis,vector);
+    const translatedPivot = V.add(pivot,translation);
+    return { scale,direction,inverseDirection,
+      point:vector=>V.mad(translatedPivot,direction(V.sub(vector,pivot)),scale),
+      inverse:vector=>V.mad(pivot,inverseDirection(V.sub(vector,translatedPivot)),1/scale) };
+  }
+  function affineSolidSpace(raw) {
+    if (raw === undefined) return null;
+    const { sceneGraph: graph, procedural: { transforms } } = K;
+    const frame = graph.transform(raw), inverse = graph.inverse(frame);
+    const scale = transforms.distanceScale({ R: frame.matrix });
+    const boundScale = 1 / transforms.distanceScale({ R: inverse.matrix });
+    if (scale < 1e-4 || boundScale > 1024)
+      throw new RangeError('A sculpt affine needs usable distance and sampling scales');
+    const pull = M.tr(frame.matrix), push = M.tr(inverse.matrix);
+    return { affine: true, scale, boundScale, point: value => graph.point(frame, value),
+      inverse: value => graph.point(inverse, value), direction: value => M.app(frame.matrix, value),
+      inverseDirection: value => V.norm(M.app(pull, value)), pushNormal: value => V.norm(M.app(push, value)) };
+  }
+
+  function solidSpace(s, frame) {
+    const a = affineSolidSpace(s.restAffine), rigid = uniformSolidSpace(s, frame);
+    if (!a || !rigid) return a ?? rigid;
+    return { point: point => a.point(rigid.point(point)), inverse: point => rigid.inverse(a.inverse(point)),
+      direction: vector => a.direction(rigid.direction(vector)),
+      inverseDirection: normal => rigid.inverseDirection(a.inverseDirection(normal)) };
+  }
+
+  function surfaceBakeSources(solids, frame, margin) {
+    const { V } = K, sources = [];
+    function visit(solid, key, spatial) {
+      const space = spatial && solidSpace(solid, frame);
+      const modifiers = activeModifiers(solid);
+      for (const [order, [id, chart]] of Object.entries(solid.surfaceState?.charts ?? {}).entries()) {
+        const { origin, u, v, depth = .035 } = chart;
+        let bounds;
+        if (spatial && !modifiers.length) {
+          const normal = V.norm(V.cross(u, v));
+          const corners = [-1e-6, 1 + 1e-6].flatMap(a => [-1e-6, 1 + 1e-6].flatMap(b =>
+            [-depth, depth].map(d => {
+              const point = V.mad(V.mad(V.mad(origin, u, a), v, b), normal, d);
+              return space ? space.point(point) : point;
+            })));
+          const axes = [0, 1, 2].map(axis => corners.map(point => point[axis]));
+          bounds = { min: axes.map(values => Math.min(...values) - margin),
+            max: axes.map(values => Math.max(...values) + margin) };
+        }
+        sources.push({ key: JSON.stringify([...key, id]), bounds,
+          definition: [order, chart, solid.surfaceState.masks, solid.transform, solid.restAffine] });
+      }
+      // Nested operands can be sampled through a nonlinear inverse. Their
+      // authored projection box is only valid before the parent operation.
+      const operands = [['a', solid.a], ['b', solid.b], ['of', solid.of],
+        ...modifiers.map((modifier, index) => ['modifier-' + index, modifier.shape])];
+      for (const [name, value] of operands) if (value && typeof value === 'object' && !Array.isArray(value))
+        visit(value, [...key, name], false);
+    }
+    for (const [index, solid] of solids.entries()) visit(solid, [solid.id ?? index], true);
+    return sources;
+  }
+  DIO.surfaceChart = (solid,frame) => {
+    const project = K.procedural.surfaceState.projection(solid.surfaceState,{coordinatesOnly:true}), space = solidSpace(solid,frame);
+    if (!space) return project;
+    const locate = (point,normal)=>project(space.inverse(point),space.inverseDirection(normal));
+    locate.inspect = (chart,point,normal)=>project.inspect(chart,space.inverse(point),space.inverseDirection(normal));
+    return locate;
+  };
   DIO.solidTransform = solidTransform;
+
+  const solidAxes = [[0, 1, 0], [1, 0, 0], [0, 0, 1]];
+  function affineFrame(basis, scale, offset) {
+    const { M, V } = K;
+    const direction = value => M.app(basis, value);
+    return { scale, basis, direction, point: value => V.mad(offset, direction(value), scale),
+      mesh: { matrix: basis.map(value => value * scale), position: offset } };
+  }
+
+  function authoredFrame(raw, fallback) {
+    const { M, V } = K;
+    const { translation, rotation, scale, pivot = fallback ?? [0, 0, 0] } = solidTransform(raw === undefined ? {} : raw);
+    const basis = rotation.reduce((out, angle, i) => M.mul(out, M.rot(solidAxes[i], angle)), M.id());
+    const offset = V.sub(V.add(pivot, translation), V.mul(M.app(basis, pivot), scale));
+    return affineFrame(basis, scale, offset);
+  }
+
+  function reflectionFrame(origin, normal) {
+    const {V} = K;
+    const basis = K.M.id().map((value,i) => value - 2*normal[Math.floor(i/3)]*normal[i%3]);
+    return affineFrame(basis, 1, V.mul(normal,2*V.dot(origin,normal)));
+  }
+
+  function inverseFrame(frame) {
+    const { M, V } = K;
+    const basis = M.tr(frame.basis), scale = 1 / frame.scale;
+    return affineFrame(basis, scale, V.mul(M.app(basis, frame.mesh.position), -scale));
+  }
+
+  function composeFrames(outer, inner) {
+    return affineFrame(K.M.mul(outer.basis, inner.basis), outer.scale * inner.scale,
+      outer.point(inner.mesh.position));
+  }
+
+  function frameTransform({ basis, scale, mesh }) {
+    const level = Math.hypot(basis[2], basis[8]);
+    const pitch = Math.atan2(-basis[5], level);
+    const yaw = level > 1e-8 ? Math.atan2(basis[2], basis[8]) : Math.atan2(-basis[6], basis[0]);
+    const roll = level > 1e-8 ? Math.atan2(basis[3], basis[4]) : 0;
+    const jsonVector = vector => vector.map(value => value === 0 ? 0 : value);
+    return { translation: jsonVector(mesh.position), rotation: jsonVector([yaw, pitch, roll]), scale, pivot: [0, 0, 0] };
+  }
+
+  DIO.solidFrames = Object.freeze({ authored: authoredFrame, reflection: reflectionFrame, inverse: inverseFrame, affine: affineFrame,
+    compose: composeFrames, transform: frameTransform, rest(solid) {
+      const rigid = authoredFrame(solid.transform, solid.at).mesh;
+      return solid.restAffine === undefined ? rigid : K.sceneGraph.compose(K.sceneGraph.transform(solid.restAffine), rigid);
+    } });
   const lev = (a, b) => {
     const d = [];
     for (let i = 0; i <= a.length; i++) {
@@ -301,6 +452,10 @@
     }
     return out;
   };
+  DIO.assemblyLighting = spec => {
+    const style = styleOf(spec);
+    return { ...style, finish: K.authoring.environments.apply(style.finish, spec.environmentPreset, lookCatalog(spec), style.palette) };
+  };
   DIO.sceneLook = spec => styleOf(spec)?.finish.look;
   DIO.sceneMaterials = spec => {
     const { palette, roles } = styleOf(spec);
@@ -320,8 +475,61 @@
     return K.authoring.looks.material(surface, settings.lookAsset, catalog);
   }
   const parameterRoots = ['solids', 'roles', 'palette', 'motion', 'light', 'effects', 'finish', 'tap'];
+  function expandAuthoredGeometry(spec, time) {
+    try {
+      spec = K.authoring.sculptGuides.expand(spec).scene;
+    } catch (error) {
+      error.problems = [{ level: 'error', path: 'guidedOperations', problem: error.message, hint: '' }];
+      throw error;
+    }
+    let waves;
+    try {
+      waves = K.procedural.paintWave.scene(spec, time);
+    } catch (error) {
+      error.problems = [{ level: 'error', path: 'paintingWaves', problem: error.message, hint: '' }];
+      throw error;
+    }
+    let evaporation;
+    try {
+      evaporation = K.procedural.paintEvaporation.scene(spec, time);
+    } catch (error) {
+      error.problems = [{ level: 'error', path: 'paintEvaporations', problem: error.message, hint: '' }];
+      throw error;
+    }
+    let throbs;
+    try {
+      throbs = K.procedural.paintThrob.scene(spec, time);
+    } catch (error) {
+      error.problems = [{ level: 'error', path: 'paintThrobs', problem: error.message, hint: '' }];
+      throw error;
+    }
+    let paintEffects;
+    try {
+      paintEffects = K.procedural.paintEffects.scene(spec, time);
+    } catch (error) {
+      error.problems = [{ level: 'error', path: 'paintEffects', problem: error.message, hint: '' }];
+      throw error;
+    }
+    try {
+      return { ...K.authoring.paintings3d.expand(paintEffects.spec, time, waves.paints, throbs.targets, paintEffects),
+        waves, evaporation, throbs, paintEffects };
+    } catch (error) {
+      error.problems = [{ level: 'error', path: 'paintings3d', problem: error.message, hint: '' }];
+      throw error;
+    }
+  }
   function resolveParameters(source, env) {
-    let { spec: expanded } = K.authoring.scenePrefabs.expand(source, env);
+    let { spec: expanded, meshPlacements, instances, properties } = K.authoring.scenePrefabs.expand(source, env);
+    const customProperties = Object.keys(properties.definitions).length ?
+      K.procedural.data.freeze({project:{...properties.values},
+        instances:Object.fromEntries([...instances].map(([id,row])=>[id,{...row.propertyValues}]))}) : undefined;
+    let hidden;
+    try {
+      hidden = K.authoring.sceneLayers.visibility(source,instances);
+    } catch (error) {
+      error.problems ??= [{level:'error',path:'sceneLayers',problem:error.message,hint:''}];
+      throw error;
+    }
     if (expanded?.dataMarks !== undefined && expanded.solids === undefined) expanded = { ...expanded, solids: [] };
     let dataInputs;
     if (expanded?.dataInputs !== undefined) {
@@ -332,7 +540,8 @@
         throw error;
       }
     }
-    if (expanded?.parameterBindings === undefined) return { spec: expanded, dataInputs };
+    if (expanded?.parameterBindings === undefined)
+      return { ...expandAuthoredGeometry(expanded, env?.parameterInputs?.time), dataInputs, meshPlacements, instances, hidden, customProperties };
     try {
       const { parameterBindings, timeline, dataInputs: authoredData, ...base } = expanded;
       const program = K.parameters.prepare(parameterBindings);
@@ -341,9 +550,9 @@
       const inputs = { ...env?.parameterInputs, ...(dataInputs && { dataInputs }) };
       const { document, values } = program.apply(base, inputs);
       const spec = timeline === undefined ? document : { ...document, timeline };
-      return { spec, program, values, inputs, dataInputs };
+      return { ...expandAuthoredGeometry(spec, inputs.time), program, values, inputs, dataInputs, meshPlacements, instances, hidden, customProperties };
     } catch (error) {
-      error.problems = [{ level: 'error', path: 'parameterBindings', problem: error.message, hint: '' }];
+      error.problems ??= [{ level: 'error', path: 'parameterBindings', problem: error.message, hint: '' }];
       throw error;
     }
   }
@@ -355,9 +564,9 @@
     } catch (error) {
       return error.problems ?? [{ level: 'error', path: 'prefabs', problem: error.message, hint: '' }];
     }
-    return checkResolved(resolved.spec, env, {}, resolved.dataInputs);
+    return checkResolved(resolved.spec, env, {}, resolved.dataInputs, resolved.meshPlacements, resolved.instances);
   };
-  function checkResolved(spec, env, presentation, dataInputs) {
+  function checkResolved(spec, env, presentation, dataInputs, meshPlacements, instances) {
     const out = [],
       bad = (path, problem, hint) => out.push({ level: 'error', path, problem, hint: hint || '' }),
       warn = (path, problem, hint) => out.push({ level: 'warning', path, problem, hint: hint || '' });
@@ -377,6 +586,61 @@
         }
     };
     keys(spec, '', TOP);
+    if (spec.prefabArrays !== undefined) {
+      try { K.authoring.prefabInstanceArray.check(spec.prefabArrays); }
+      catch (error) { bad('prefabArrays', error.message); }
+    }
+    if (spec.assetParts !== undefined) {
+      try {
+        K.authoring.assetRevisions.checkScene(spec, env?.assetPartImports);
+      } catch (error) {
+        bad('assetParts', error.message);
+      }
+    }
+    if (spec.hybridOwnership !== undefined) {
+      try {
+        presentation.hybridOwnership = K.authoring.hybridOwnership.prepare(spec.hybridOwnership);
+      } catch (error) {
+        bad('hybridOwnership', error.message);
+      }
+    }
+    if (spec.constructionPlane !== undefined) {
+      try {
+        K.authoring.constructionPlane.resolve(spec.constructionPlane);
+      } catch (error) {
+        bad('constructionPlane',error.message);
+      }
+    }
+    const hasTilesets = spec.tilesets !== undefined || spec.tilesetDefaults !== undefined;
+    let tilesets;
+    if (hasTilesets) {
+      try {
+        tilesets = K.authoring.tilesets.prepare(spec.tilesets,spec.tilesetDefaults);
+      } catch (error) {
+        bad(spec.tilesets === undefined ? 'tilesetDefaults' : 'tilesets', error.message);
+      }
+    }
+    if (spec.tilesetSources !== undefined) {
+      try {
+        K.authoring.tilesetSources.prepare(spec);
+      } catch (error) {
+        bad('tilesetSources',error.message);
+      }
+    }
+    if (spec.topologyMeshes !== undefined && (!hasTilesets || tilesets)) {
+      try {
+        presentation.topologyMeshes = K.authoring.meshTopologyScene.prepare(
+          spec.topologyMeshes, tilesets, meshPlacements, env?.assemblyReview?.meshMaterial);
+        const names = new Set([...DIO.solids(spec).map(solid => solid?.id), ...Object.keys(spec.assetParts ?? {})]);
+        for (const [object] of presentation.topologyMeshes) {
+          if (names.has(object)) throw new RangeError('Editable mesh conflicts with scene object ' + object);
+        }
+        const imports = Object.keys(spec.assetParts ?? {}).flatMap(id => env?.assetPartImports?.[id]?.meshes ?? []);
+        K.sceneMeshes.list({ meshes: [...imports, ...presentation.topologyMeshes.map(([, row]) => row.mesh)] }, true);
+      } catch (error) {
+        bad('topologyMeshes', error.message);
+      }
+    }
     if (typeof spec.id !== 'string' || !/^[a-z0-9-]+$/.test(spec.id))
       bad('id', 'a diorama needs an id of small letters, digits and dashes', 'for example "old-shrine"');
     const st = styleOf(spec);
@@ -423,6 +687,12 @@
       AreaLights.prepare(st.finish.areaLights);
     } catch (error) {
       bad('finish.areaLights', error.message);
+    }
+    try {
+      presentation.constructionLights = K.authoring.constructionLights.prepare(spec, env, instances, meshPlacements,
+        st.finish.areaLights);
+    } catch (error) {
+      bad('constructionLights', error.message);
     }
     try {
       ShotLighting.prepare(st.finish.shotLighting);
@@ -527,6 +797,14 @@
         surfaceEffects = K.splatEffects.context(st.finish.surfaceEffects);
       } catch (error) {
         bad('finish.surfaceEffects', error.message);
+      }
+    }
+    if (st.finish.materialResponse !== undefined) {
+      try {
+        const { recipe, contacts, particleImpacts } = st.finish.materialResponse;
+        K.materialResponse.create(recipe, { contacts, particleImpacts }).bind({ look: st.finish.look });
+      } catch (error) {
+        bad('finish.materialResponse', error.message);
       }
     }
     try {
@@ -717,6 +995,11 @@
       bad('finish.look.boundaryCels', error.message);
     }
     try {
+      LivePixelBoundaries.prepare(look?.livePixelBoundaries);
+    } catch (error) {
+      bad('finish.look.livePixelBoundaries', error.message);
+    }
+    try {
       SplatOrder.transparency(look?.stableTransparency);
     } catch (error) {
       bad('finish.look.stableTransparency', error.message);
@@ -725,6 +1008,13 @@
       PixelLook.toneSettings(look?.tone);
     } catch (error) {
       bad('finish.look.tone', error.message);
+    }
+    try {
+      PbrMaterials.prepare(look?.pbrMaterials, undefined, {
+        palette:st.palette, paletteRoles:st.roles, surfaceLightRamps:look?.surfaceLightRamps
+      });
+    } catch (error) {
+      bad('finish.look.pbrMaterials', error.message);
     }
     try {
       ColorCurves.prepare(look?.colorCurves);
@@ -981,6 +1271,25 @@
         const def = modifierKinds[kind];
         fields(modifier, at, def, { id: 'str', label: 'str', enabled: 'bool' });
         if (Object.hasOwn(modifier, 'do')) bad(at + '.do', 'a sculpt modifier uses kind');
+        if (modifier.snap !== undefined && (kind === 'join' || kind === 'mask')) {
+          try { K.procedural.sweepSnap.check(modifier.snap, modifier.shape); }
+          catch (error) { bad(at + '.snap', error.message); }
+        }
+        if (kind === 'mask' && modifier.cutSurface && !Array.isArray(modifier.cutSurface)) {
+          keys(modifier.cutSurface, at + '.cutSurface', { material: 1 });
+          matOk(modifier.cutSurface.material, at + '.cutSurface.material');
+        }
+        if (modifier.snapGroup !== undefined && (!modifier.snap || !TargetSelectors.name(modifier.snapGroup)))
+          bad(at + '.snapGroup', 'a named snap group needs snap settings');
+        if (kind === 'clip-plane' && isVec(modifier.normal, 3) && V.len(modifier.normal) < 1e-8)
+          bad(at + '.normal', 'a clip plane needs a nonzero normal');
+        if (kind === 'grid-brush') {
+          try {
+            K.procedural.gridSculptBrush.check(modifier.brush,modifier.mode);
+            K.procedural.sdfBrushSurfaces.check(modifier.brush.settings?.surface,st.roles);
+          }
+          catch (error) { bad(at + '.brush',error.message); }
+        }
         if (kind === 'fold') {
           if ([modifier.polar, modifier.mirror, modifier.repeat].filter(value => value !== undefined).length !== 1)
             bad(at, 'a fold needs exactly one of polar, mirror or repeat');
@@ -991,9 +1300,11 @@
             bad(at + '.count', 'repeat counts must be positive whole numbers');
         }
         if (kind === 'warp') {
-          const { twist, bend, taper } = modifier;
-          if ([twist, bend, taper].filter(value => value !== undefined).length !== 1 || twist === 0 || bend === 0)
-            bad(at, 'a warp needs one nonzero twist or bend, or a taper');
+          const { twist, bend, taper, stretch } = modifier;
+          if ([twist, bend, taper, stretch].filter(value => value !== undefined).length !== 1 || twist === 0 || bend === 0)
+            bad(at, 'a warp needs one nonzero twist or bend, a taper, or a stretch');
+          if (stretch !== undefined && !validStretch(stretch))
+            bad(at + '.stretch', 'a stretch needs three axis factors from 0.02 to 20');
           if (taper !== undefined && (!isVec(taper, 2) || !Array.from(taper).every(n => n > 0)))
             bad(at + '.taper', 'taper needs two positive scale factors');
         }
@@ -1014,9 +1325,74 @@
         );
       }
       fields(s, path, def, COMMON);
+      if (s.kind === 'sweep') {
+        try {
+          if (s.turn !== undefined) throw new TypeError('Use transform to rotate a complete sweep');
+          K.procedural.shapeSweeps.prepare(s);
+        } catch (error) { bad(path, error.message); }
+      }
+      if (s.sockets !== undefined) {
+        const valid = s.id && !inner && !s.carve && !s.ghost && !s.hold && s.kind !== 'ground' && spec.brushRegion == null &&
+          s.sockets && typeof s.sockets === 'object' && !Array.isArray(s.sockets) &&
+          Object.entries(s.sockets).every(([name, row]) => K.world.data.id(name) && row &&
+            typeof row === 'object' && !Array.isArray(row) && Object.keys(row).every(key => key === 'p' || key === 'dir') &&
+            isVec(row.p, 3) && (row.dir === undefined || isVec(row.dir, 3) && V.len(row.dir) > 1e-9));
+        if (!valid) bad(path + '.sockets', 'solid sockets need stable names and rest points, with optional nonzero directions');
+      }
+      if (s.deliveryHelper !== undefined) {
+        try {
+          if (!s.id || inner || s.carve || s.ghost || s.hold || s.kind === 'ground')
+            throw new TypeError('A delivery helper needs a named, finite exterior solid');
+          K.authoring.deliveryHelpers.read(s.deliveryHelper, s.sockets);
+        } catch (error) { bad(path + '.deliveryHelper', error.message); }
+      }
+      if (s.kind === 'body-shape') {
+        try {
+          if (!isVec(s.half, 3) || s.half.some(n => n < 0) || Boolean(s.collider) === Boolean(s.bend) || s.turn)
+            throw new TypeError('Retain a collider or a bent box with finite half extents and a solid transform');
+          if (s.collider) {
+            const bounds = K.world.colliders.local(s.collider).half;
+            if (!K.world.data.equal(bounds, s.half))
+              throw new TypeError('Collider half extents need to match its local bounds');
+          } else {
+            if (s.half.some(n => n <= 0)) throw new RangeError('Bent boxes need positive half extents');
+            K.world.durability.validateBend(s.bend);
+          }
+        } catch (error) { bad(path, error.message); }
+      }
+      if (s.bodySurface !== undefined) {
+        try {
+          if (s.kind !== 'box' && !(s.kind === 'body-shape' && s.bend))
+            throw new TypeError('A retained body surface needs a box or bent box');
+          WSurface().captured(s.bodySurface, s);
+          if (s.bodySurface.fresh?.ramp?.some(index => index >= pal.length))
+            throw new RangeError('A fresh face swatch is outside the scene palette');
+        } catch (error) { bad(path + '.bodySurface', error.message); }
+      }
       if (s.surfaceState !== undefined) {
         try { K.procedural.surfaceState.projection(s.surfaceState); }
         catch (error) { bad(path + '.surfaceState', error.message); }
+      }
+      if (s.sdfPaint !== undefined) {
+        try {
+          if (!s.id || inner || s.kind==='ground' || s.ghost || s.carve || s.hold)
+            throw new TypeError('SDF paint needs a named, finite exterior solid');
+          K.procedural.sdfMaterialPaint.prepare(s.sdfPaint,st.roles);
+        } catch (error) { bad(path + '.sdfPaint',error.message); }
+      }
+      if (s.sdfSpray !== undefined) {
+        try {
+          if (!s.id || inner || s.kind === 'ground' || s.ghost || s.carve || s.hold)
+            throw new TypeError('Volume spray needs a named, finite exterior solid');
+          K.procedural.sdfVolumeSpray.prepare(s.sdfSpray);
+        } catch (error) { bad(path + '.sdfSpray', error.message); }
+      }
+      if (s.sdfProtection !== undefined) {
+        try {
+          if (!s.id || inner || s.kind==='ground' || s.ghost || s.carve || s.hold)
+            throw new TypeError('SDF protection needs a named, finite exterior solid');
+          K.procedural.sdfProtection.check(s.sdfProtection);
+        } catch (error) { bad(path + '.sdfProtection',error.message); }
       }
       checkModifiers(s.modifiers, path + '.modifiers');
       let scale = 1;
@@ -1024,6 +1400,10 @@
         scale = solidTransform(s.transform)?.scale ?? 1;
       } catch (error) {
         bad(path + '.transform', error.message);
+      }
+      if (s.restAffine !== undefined) {
+        try { affineSolidSpace(s.restAffine); }
+        catch (error) { bad(path + '.restAffine', error.message); }
       }
       if (K.drawing.kind(s)) {
         try {
@@ -1062,8 +1442,13 @@
             ? 'meshes: ' + Object.keys(assets).join(', ')
             : 'pass { assets: { "' + s.asset + '": mesh } } when building'
         );
-      if (s.kind === 'warp' && s.twist === undefined && s.bend === undefined && s.taper === undefined)
-        bad(path, 'a warp needs one of twist, bend, taper');
+      if (s.kind === 'warp') {
+        const { twist, bend, taper, stretch } = s;
+        if ([twist, bend, taper, stretch].every(value => value === undefined))
+          bad(path, 'a warp needs a twist, bend, taper, or stretch');
+        if (stretch !== undefined && (!validStretch(stretch) || [twist, bend, taper].some(value => value !== undefined)))
+          bad(path + '.stretch', 'a stretch needs three axis factors from 0.02 to 20 and its own warp');
+      }
       if (s.kind === 'fold' && s.polar === undefined && s.mirror === undefined && s.repeat === undefined)
         bad(path, 'a fold needs one of polar, mirror, repeat');
       if (s.res !== undefined && isNum(s.res) && s.res < 0.03)
@@ -1090,7 +1475,41 @@
         'a diorama needs a list of solids',
         'for example [{ "kind": "ground", "mat": "earth" }, { "kind": "ball", "at": [0, 1, 0], "r": 1, "mat": "stone" }]'
       );
-    else spec.solids.forEach((s, i) => solidOk(s, 'solids[' + i + ']'));
+    else {
+      spec.solids.forEach((s, i) => solidOk(s, 'solids[' + i + ']'));
+      if (spec.surfaceDecals !== undefined) {
+        try {
+          const document = K.surfaceDecals.create(spec.surfaceDecals);
+          const solids = new Map(spec.solids.filter(solid => solid?.id && !solid.carve && !solid.hold)
+            .map(solid => [solid.id, solid]));
+          const meshes=new Map(presentation.topologyMeshes);
+          for (const {id, anchor} of document.decals) {
+            const mesh=meshes.get(anchor.object);
+            if (mesh) {
+              if (anchor.part!==undefined && mesh.mesh.partId!==anchor.part)
+                throw new RangeError('Decal '+id+' needs a matching mesh part');
+              if (anchor.face!==undefined && !mesh.document.faces.some(face=>face.id===anchor.face))
+                throw new RangeError('Decal '+id+' needs a named face on '+anchor.object);
+              if (anchor.node!==undefined) throw new RangeError('Decal '+id+' needs a mesh rest or UV anchor');
+              if (anchor.uv) {
+                if (anchor.material!==undefined && !mesh.mesh.materials.includes(anchor.material))
+                  throw new RangeError('Decal '+id+' needs a material used by '+anchor.object);
+                K.sceneMeshes.channelUV(mesh.mesh,0,[1,0,0],anchor.uvSet ?? 'decal');
+              }
+              continue;
+            }
+            const solid = solids.get(anchor.object);
+            if (!solid || anchor.part !== undefined && solid.part !== anchor.part)
+              throw new Error('Decal ' + id + ' needs a matching visible solid ID and part');
+            if (anchor.uv || anchor.face!==undefined || anchor.node !== undefined)
+              throw new Error('Decal ' + id + ' needs a diorama rest projector. UV and node anchors use native receiver bindings.');
+          }
+          presentation.decals = {document, solids};
+        } catch (error) {
+          bad('surfaceDecals',error.message);
+        }
+      }
+    }
     for (const [g, v] of Object.entries(groups))
       if (!v || !isNum(v.blend))
         bad('groups.' + g, 'a group says how far its members melt into each other', '{ "blend": 0.2 }');
@@ -1180,9 +1599,11 @@
         bad('cameraRig', error.message);
       }
     }
-    if (spec.timeline !== undefined) {
+    if (spec.timeline !== undefined || presentation.captureChannels) {
       try {
-        presentation.timeline = dioramaTimeline(spec, parts, presentation.cameraRig, look);
+        const channel = dioramaChannels(spec, parts, presentation.cameraRig, look);
+        if (presentation.captureChannels) presentation.captureChannels = channel;
+        if (spec.timeline !== undefined) presentation.timeline = K.timeline.compile(spec.timeline, { channel });
       } catch (error) {
         bad('timeline', error.message);
       }
@@ -1278,10 +1699,10 @@
     dust: ['at', 'n', 'every', 'spread'], embers: ['at', 'n', 'every'],
     smoke: ['at', 'n', 'every'], sparks: ['at', 'n', 'every', 'dir', 'speed']
   };
-  function dioramaTimeline(spec, parts, cameraRig, look) {
+  function dioramaChannels(spec, parts, cameraRig, look) {
     const poses = { translation: { size: 3 }, rotation: { size: 3, mode: 'radians' },
       orientation: { size: 9, mode: 'orientation' }, scale: { mode: 'positive' } };
-    return K.timeline.compile(spec.timeline, { channel([root, name, field, ...rest]) {
+    return ([root, name, field, ...rest]) => {
       if (root === 'camera' && field === undefined) return K.cameraRig.channel(name, cameraRig?.shots);
       if (root === 'renderGraph' || root === 'inspection')
         return K.presentationTimeline.channel(look, [root, name, field, ...rest]);
@@ -1293,7 +1714,7 @@
       if (field === 'box') return { size: 6 };
       if (['r', 'every', 'spread', 'speed'].includes(field)) return { mode: 'positive' };
       return { mode: 'number', validate: value => value >= 0 && (field !== 'flicker' || value <= 1) };
-    } });
+    };
   }
   function timelineFrame(timeline, time, effects) {
     const camera = {}, poses = Object.create(null), changes = new Map();
@@ -1370,8 +1791,32 @@
     };
   }
 
+  function cleanCutMaterial(material) {
+    const cap = { ...material };
+    for (const key of ['rf', 'surfaceState', 'sdfPaint', 'sdfSpray', 'sdfNewSurface', 'cutSurface', 'materialAt']) delete cap[key];
+    return cap;
+  }
+
+  function traceBounds(solid) {
+    const { bc, br } = solid;
+    if (Number.isFinite(br) && br < 1e8)
+      return { min: bc.map(c => c - br), max: bc.map(c => c + br) };
+  }
+
+  const WSurface = () => K.world.surfaceState;
   const brushField = Symbol('brush field');
   DIO.brushField = (spec, env) => DIO.build(spec, env, { [brushField]: true });
+  DIO.sculptFieldReceivers = (spec, env) => DIO.build(spec, env, { [brushField]: 'receivers' });
+  DIO.solidBounds = (spec, ids, env) => DIO.build(spec, env, {
+    [brushField]: { boundsIds: new Set(ids), measureBounds: true }
+  });
+  DIO.paintingPlacements = (spec, env) => DIO.build(spec, env, { [brushField]: 'paintings' });
+  DIO.sculptRestTrace = (spec, solid, env, { measureBounds = false } = {}) => {
+    const trace = { solid, measureBounds, stages: new Map(), ...(measureBounds && { bumpPhases: new WeakMap() }) };
+    DIO.build(spec, env, { [brushField]: trace });
+    if (!trace.output) throw new RangeError('The resolved scene is missing the sculpt solid ' + solid);
+    return trace;
+  };
   DIO.build = (source, env, modelOptions) => {
     env = env || {};
     const presentation = {};
@@ -1379,7 +1824,7 @@
     let problems;
     try {
       resolved = resolveParameters(source, env);
-      problems = checkResolved(resolved.spec, env, presentation, resolved.dataInputs);
+      problems = checkResolved(resolved.spec, env, presentation, resolved.dataInputs, resolved.meshPlacements, resolved.instances);
     } catch (error) {
       if (!error.problems) throw error;
       problems = error.problems;
@@ -1399,30 +1844,99 @@
       e.problems = problems;
       throw e;
     }
-    const { spec, dataInputs } = resolved, { timeline, cameraRig, dataMarks } = presentation, dynamics = boundRuntime(source, env, resolved);
-    const st0 = styleOf(spec), catalog = lookCatalog(spec),
+    const review = env.assemblyReview, { dataInputs, anchors, layers, looseness, boils, reports, waves, evaporation, throbs, paintEffects, customProperties } = resolved;
+    const hidden = modelOptions?.[brushField] ? undefined : resolved.hidden;
+    const visibleEffect = (_,index) => !hidden?.effects.has(index);
+    let { spec } = resolved;
+    const { timeline, cameraRig, dataMarks, decals, constructionLights } = presentation, dynamics = boundRuntime(source, env, resolved);
+    const hiddenSolids = hidden && new Set(hidden.solids);
+    if (hiddenSolids) {
+      for (const [id,{host}] of anchors) if (hiddenSolids.has(host.id)) hiddenSolids.add(id);
+      spec = { ...spec, solids: spec.solids.filter(row => !hiddenSolids.has(row.id)) };
+      for (const id of hiddenSolids) {
+        anchors.delete(id);
+        layers.delete(id);
+        looseness.delete(id);
+        boils.delete(id);
+      }
+    }
+    if (review) spec = review.scene(spec);
+    const authoredStyle = styleOf(spec), catalog = lookCatalog(spec);
+    authoredStyle.finish = K.authoring.environments.apply(authoredStyle.finish, spec.environmentPreset, catalog, authoredStyle.palette);
+    authoredStyle.finish.look = K.authoring.looks.scene(authoredStyle.finish.look, catalog);
+    const st0 = review ? review.lighting(authoredStyle) : authoredStyle,
       seed = spec.seed === undefined ? 1 : spec.seed,
       effects = spec.effects || [],
       motion = spec.motion || [],
-      lamps = effects.filter(e => e.do === 'lamp'),
-      loose = effects.some(e => ['dust', 'embers', 'smoke', 'sparks', 'rain'].includes(e.do)) || !!spec.tap;
+      lamps = effects.filter((e, i) => visibleEffect(e,i) && e.do === 'lamp' && (!review || review.lamp(i))),
+      loose = effects.some((e,i) => visibleEffect(e,i) && ['dust', 'embers', 'smoke', 'sparks', 'rain'].includes(e.do)) || !!spec.tap;
+    function bindSceneMeshes(world) {
+      if (spec.assetParts !== undefined) {
+        const imported = Object.fromEntries(Object.keys(spec.assetParts).map(id => [id, env.assetPartImports[id]]));
+        K.authoring.assetRevisions.install(world, imported);
+      }
+      K.authoring.meshTopologyScene.mount(world, hidden ?
+        presentation.topologyMeshes?.filter(([id]) => !hidden.meshes.has(id)) : presentation.topologyMeshes);
+      K.authoring.directionalUV.bind(world,resolved.instances,source.instances);
+      if (presentation.hybridOwnership) world.hybridOwnership = presentation.hybridOwnership;
+    }
     function bindBreakables(world) {
       try {
-        return K.authoring.breakables.bind(world, spec, presentation.breakables);
+        const breakables = hidden && presentation.breakables ? K.authoring.sceneLayers.visibleBreakables(spec, presentation.breakables) :
+          presentation.breakables;
+        return K.authoring.breakables.bind(world, spec, breakables);
       } catch (error) {
         error.problems = [{ level: 'error', path: 'breakables', problem: error.message, hint: '' }];
         throw error;
       }
     }
+    function bindDecals(world, rig) {
+      let document = review && decals ? review.decals(decals.document) : decals?.document;
+      if (document && hidden) document = {...document,decals:document.decals.filter(({anchor}) =>
+        !hiddenSolids.has(anchor.object) && !hidden.meshes.has(anchor.object))};
+      if (!document?.decals.length) return;
+      const receivers = new Map(), nodes = {}, parts = new Map();
+      for (const {anchor:{object,part}} of document.decals) {
+        const mesh=world.topologyMeshes?.[object]?.mesh;
+        const key=JSON.stringify([object,part]), target={object,...(part!==undefined && {part})};
+        if (mesh) {
+          receivers.set(key,{...target,representation:'mesh',mesh});
+          continue;
+        }
+        const rigPart = decals.solids.get(object).part;
+        let node;
+        if (rig?.has(rigPart)) {
+          if (!parts.has(rigPart)) {
+            const name = 'decal-part-' + parts.size;
+            parts.set(rigPart, name);
+            nodes[name] = {};
+          }
+          node = parts.get(rigPart);
+        }
+        receivers.set(key,{...target,representation:'splats',...(node && {node})});
+      }
+      const graph = parts.size ? K.sceneGraph.create({nodes}) : undefined;
+      K.surfaceDecals.bind(world, document, {receivers:[...receivers.values()],graph});
+      if (graph) return () => {
+        for (const [part, node] of parts) {
+          const at = rig.names.indexOf(part) * 12;
+          graph.setLocal(node,{matrix:rig.M.subarray(at,at+9),position:rig.M.subarray(at+9,at+12)});
+        }
+      };
+    }
     function marksQuery() {
       const query = resolved.inputs?.query ?? env.parameterInputs?.query;
       return typeof query === 'function' ? query() : query;
     }
+    const bindBillboards = modelOptions ? undefined : K.authoring.prefabBillboards.prepare(source, env, resolved.inputs);
     const marks = !modelOptions && dataMarks?.sample(env.parameterInputs?.time ?? 0, { query: marksQuery });
-    if (spec.brushRegion != null) {
+    if (spec.brushRegion != null && !modelOptions?.[brushField]?.boundsIds) {
       if (modelOptions) throw new TypeError('Brush regions are baked as splat geometry');
       const { palette, roles, sun } = st0;
-      const { timeline: authoredTimeline, cameraRig: authoredCameraRig, dataInputs: authoredData, dataMarks: authoredMarks, breakables: authoredBreakables, ...geometry } = spec;
+      const { timeline: authoredTimeline, cameraRig: authoredCameraRig, dataInputs: authoredData, dataMarks: authoredMarks,
+        breakables: authoredBreakables, surfaceDecals: authoredDecals, topologyMeshes: authoredTopology,
+        constructionPlane: authoredConstructionPlane, constructionLights: authoredConstructionLights,
+        tilesets: authoredTilesets, tilesetSources: authoredTileSources, tilesetDefaults: authoredTileDefaults, ...geometry } = spec;
       let world = (env.brushSession ?? K.authoring.brushRegions.create()).build(geometry, env, { palette, roles, sun });
       let marksSystem;
       if (marks) {
@@ -1433,7 +1947,11 @@
         marksSystem = K.dataMarks.bind(world, marks, dataMarks, { first, query: marksQuery });
       }
       world.spec = source;
+      if (customProperties) world.customProperties = customProperties;
+      bindSceneMeshes(world);
       bindBreakables(world);
+      bindDecals(world);
+      K.authoring.constructionLights.bind(world, constructionLights, {hidden});
       if (dataInputs) world.dataInputs = dataInputs;
       if (cameraRig) K.cameraRig.bind(world, cameraRig);
       if (dynamics) world.parameters = dynamics.api;
@@ -1451,11 +1969,10 @@
         if (!stage.systems.length) stage.stateful = false;
         stage.add(marksSystem);
       }
+      bindBillboards?.(world);
       return world;
     }
-    st0.finish = K.authoring.environments.apply(st0.finish,spec.environmentPreset,catalog,st0.palette);
-    st0.finish.look = K.authoring.looks.scene(st0.finish.look, catalog);
-    const cache = !env.makeBuilder && !env.makeSculpt && env.bakeCache, cacheAPI = K.authoring.bakeCache;
+    const cache = !review && !env.makeBuilder && !env.makeSculpt && env.bakeCache, cacheAPI = K.authoring.bakeCache;
     let pal = st0.palette;
     const meshLooks = new Map();
     const activeSolids = [...DIO.solids(spec, { activeOnly: true })];
@@ -1464,20 +1981,45 @@
         const mesh = K.mesh.fit(env.assets[s.asset], { size: s.size || 4, at: s.at, turn: s.spin, up: s.up });
         meshLooks.set(s, { mesh, look: K.mesh.look(mesh, { hues: s.hues || 5, pal }) });
       }
+    const brushed = spec.solids.filter(s=>s.id && activeModifiers(s).some(modifier=>modifier.kind==='grid-brush'));
+    const brushedParts = new Set(brushed.filter(s=>s.part).map(s=>s.id));
+    const painted = spec.solids.filter(s => s.sdfPaint || s.sdfSpray);
+    const retainedParts = new Set([...brushedParts,...painted.filter(s=>s.part).map(s=>s.id)]);
+    const authoredAssist = st0.finish.look?.sdfAssist;
+    if (brushed.length && authoredAssist===undefined) {
+      const rules = brushed.map(s=>({ select:{entity:s.id} }));
+      st0.finish.look = { ...st0.finish.look,sdfAssist:{ ...(rules.length<=64 && {rules}),...(brushedParts.size>0 && {posed:true}) } };
+    } else if (brushedParts.size && (authoredAssist===true || authoredAssist && authoredAssist.posed===undefined)) {
+      st0.finish.look = { ...st0.finish.look,sdfAssist:{ ...authoredAssist,posed:true } };
+    }
     const { detailBudgets, shadowArt } = st0.finish.look ?? {};
     const B = (env.makeBuilder || makeBuilder)(seed, pal, detailBudgets === undefined && shadowArt === undefined ?
       undefined : { detailBudgets, shadowArt });
-    const keepLightCasters = ShotLighting.needsCasters(st0.finish.shotLighting) ||
+    const keepLightCasters = [...anchors.values()].some(anchor => anchor.finish?.spill?.shadows) ||
+      ShotLighting.needsCasters(st0.finish.shotLighting) || constructionLights?.shadows ||
       AreaLights.prepare(st0.finish.areaLights).some(light => light.shadows && light.intensity) ||
       EmissiveFinishes.prepare(st0.finish.emissiveFinishes, pal).some(({spill}) => spill?.shadows && spill.intensity) ||
       st0.finish.volumeLighting?.spots?.some(light => light.surfaceIntensity && light.castsShadow !== false);
     const shadowMarch = st0.finish.shadowMarch === undefined ? null : bakedShadowMarch(st0.finish.shadowMarch);
-    let S, grp;
+    const carrierIds = new Set([...anchors.values()].map(anchor => anchor.host.id));
+    const carriers = new Map(), paintContacts = new Map(), paintDirections = new Map();
+    let S, grp, recesses;
     function startSculpt() {
-      S = K.sculpt((env.makeSculpt || makeSculpt)(B));
+      carriers.clear();
+      recesses = new Map();
+      const measureBounds = modelOptions?.[brushField]?.measureBounds;
+      S = K.sculpt((env.makeSculpt || makeSculpt)(B, measureBounds ? { measureBounds } : undefined));
+      const capture=env.paintEvaporationCapture;
+      S.capturePaint = capture&&paintEffects.origins.size ? {
+        sources:new Set([...capture.sources,...Array.from(paintEffects.origins)
+          .filter(([,id])=>capture.sources.has(id)).map(([id])=>id)]),
+        sample:row=>capture.sample({...row,source:paintEffects.origins.get(row.source)??row.source})
+      } : capture;
       S.sun = B.norm(st0.sun);
+      if (st0.disableSun) S.sunK = 0;
       if (st0.finish.look?.pixel) S.pixel = true;
-      S.keepRenderSdf = keepLightCasters || Boolean(st0.finish.look?.sdfAssist ||
+      S.keepPartRenderSdf = env.retainPartRenderSdf === true || retainedParts;
+      S.keepRenderSdf = env.retainRenderSdf === true || env.retainPartRenderSdf === true || keepLightCasters || painted.length>0 || Boolean(st0.finish.look?.sdfAssist ||
         st0.finish.bounceProbes?.geometry?.sdfs?.length && (!st0.finish.bounceProbes.format || st0.finish.bounceProbes.dynamic));
       S.captureAlbedo = Boolean(st0.finish.liveSun) ||
         Array.isArray(st0.finish.look?.renderStages) && st0.finish.look.renderStages.some(rule => rule.stage === 'material');
@@ -1486,6 +2028,7 @@
       if (shadowMarch) {
         S.shSteps = shadowMarch.steps;
         S.shLen = shadowMarch.distance;
+        S.shEmptySpace = shadowMarch.emptySpace;
       }
       if (st0.finish.res) S.res = st0.finish.res;
       if(st0.finish.stipple!==undefined)S.stipple=st0.finish.stipple;
@@ -1497,6 +2040,15 @@
     startSculpt();
     const rig = modelOptions ? null : K.rig(B, S),
       cap = !modelOptions && lamps.length ? K.light.capture(B, S) : null;
+    const paintRows = rig && spec.solids.some(s => s.part && layers.has(s.id) && spec.parts?.[s.part]?.joint === undefined)
+      ? new Set() : null;
+    if (paintRows) {
+      const emit = S.emit;
+      S.emit = (solid, start, end) => {
+        emit(solid, start, end);
+        if (solid?.paintLayer) for (let i = start; i < end; i++) paintRows.add(i);
+      };
+    }
     const ramp = m => (typeof m === 'string' ? st0.roles[m] : m.ramp || st0.roles[m.role]),
       matOf = m => {
         if (m === undefined) m = 'stone';
@@ -1544,7 +2096,7 @@
           : { repeat: s.repeat, count: s.count || [1, 1, 1] }, o);
       if (s.kind === 'warp') return S.warp(base, {
         c: s.centre || [0, 0, 0],
-        ...(s.twist !== undefined ? { twist: s.twist } : s.bend !== undefined ? { bend: s.bend } : { taper: s.taper }),
+        ...(s.stretch !== undefined ? { stretch: s.stretch } : s.twist !== undefined ? { twist: s.twist } : s.bend !== undefined ? { bend: s.bend } : { taper: s.taper }),
         ...(s.wide && { wide: s.wide })
       }, o);
       if (s.kind === 'shell') return S.shell(base, s.t, o);
@@ -1557,23 +2109,104 @@
     }
     const made = {},
       make = (s, held) => {
-        const transform = solidTransform(s.transform);
-        const recipe = () => makeSolid(s, held);
-        let p;
-        if (transform) {
-          const { translation, rotation, scale, pivot = s.at ?? [0, 0, 0] } = transform;
-          const basis = M.tr(B.frame(...rotation).flat()), inverseBasis = M.tr(basis);
-          const direction = vector => M.app(basis, vector);
-          const translatedPivot = V.add(pivot, translation);
-          const point = vector => V.mad(translatedPivot, direction(V.sub(vector, pivot)), scale);
-          const inverse = vector => V.mad(pivot, M.app(inverseBasis, V.sub(vector, translatedPivot)), 1 / scale);
-          p = S.transformSolids({ point, inverse, direction, scale }, recipe);
-        } else p = recipe();
+        const anchor = anchors.get(s.id), style = looseness.get(s.id);
+        let guard, orient;
+        if (anchor) {
+          try {
+            const carrier = carriers.get(anchor.host.id) ?? makeSolid(anchor.host, true);
+            const psd = S.psd, distance = (x, y, z) => psd(carrier, x, y, z);
+            const { direction: comb, grid, relief, finish, erasers } = anchor;
+            const volume = relief?.mode === 'volume';
+            const caps = [style?.silhouetteAllowance, relief?.silhouetteAllowance].filter(n => n !== undefined);
+            const allowance = finish || relief && !volume ? 0 : caps.length ? Math.min(...caps) : undefined;
+            const pigmentOnly = allowance === 0 && !volume;
+            let warp = (comb || grid || relief || finish || waves.geometry.get(anchor.host.id)?.plan.amplitude) && carrier.markWarp, chart;
+            if (grid?.settings.kind === 'uv') {
+              chart = warp?.base.markCharts?.(grid.settings.chart);
+              if (!chart) {
+                chart = carrier.markCharts?.(grid.settings.chart);
+                if (chart) warp = undefined;
+              }
+            }
+            const restDistance = warp ? (x, y, z) => psd(warp.base, x, y, z) : distance;
+            const guideFrame = affineSolidSpace(anchor.guideFrame);
+            const localMask = channel => erasers?.has(channel) ? point => erasers.remaining(channel, point) : undefined;
+            const paintMask = localMask('paint'), reliefMask = localMask('relief');
+            const finishMasked = finish && ['tint', 'hueShift', 'roughness', 'coating', 'emission', 'spill']
+              .some(channel => erasers?.has(channel));
+            const hostFrame = warp || (pigmentOnly && anchor.snap.direction) ? affineSolidSpace(DIO.solidFrames.rest(anchor.host)) : null;
+            const markFrame = paintMask || reliefMask || finishMasked ? affineSolidSpace(s.restAffine) : null;
+            const maskPoint = point => warp ? guideFrame.inverse(warp.inverse(hostFrame.inverse(point))) : markFrame.inverse(point);
+            const gridDab = grid && K.procedural.markGrid.align(grid, { chart, distance: restDistance,
+              reach: anchor.snap.maxDistance, minFacing: anchor.snap.minFacing ?? .25 });
+            const { poses, contacts } = K.procedural.sweepSnap.resolve({ ...s, restAffine: anchor.guideFrame },
+              pigmentOnly || relief ? { ...anchor.snap, offset: 0 } : anchor.snap, restDistance);
+            s = { ...s, poses, path: 'free' };
+            paintContacts.set(s.id, contacts.length);
+            if (comb || gridDab || relief || finish || warp) {
+              const report = (comb || gridDab) && modelOptions?.[brushField] === 'paintings' && {
+                space: 'receiver-rest', warped: !!warp, samples: 0, frames: [], ...(gridDab && { gridResults: {} })
+              };
+              if (report) paintDirections.set(s.id, report);
+              orient = K.procedural.markDirection.align(comb, { frame: anchor.guideFrame, distance: restDistance,
+                forward: warp?.forward, root: anchor.snap.mode === 'root' ? contacts[0] : undefined, grid: gridDab,
+                directionAt: comb && localMask('direction'), gridAt: gridDab && localMask('grid'),
+                spacing: comb?.brush.probe ?? grid?.brush?.probe ?? s.res ?? S.res, mark: s.id,
+                ...(report && { observe(frame) {
+                  report.samples++;
+                  if (frame.grid) {
+                    const { status } = frame.grid;
+                    report.gridResults[status] = 1 + (report.gridResults[status] ?? 0);
+                  }
+                  if (report.frames.length < 8) report.frames.push(frame);
+                } })
+              });
+            }
+            const loosenessAt = style && localMask('looseness');
+            if (allowance !== undefined || relief || loosenessAt) {
+              const facing = anchor.snap.minFacing ?? .25;
+              const direction = anchor.snap.direction && V.norm(anchor.snap.direction);
+              let accepts;
+              if (pigmentOnly && direction) {
+                accepts = (point, normal) => {
+                  const n = hostFrame.inverseDirection(normal);
+                  if (!warp) return V.dot(n, direction) >= facing;
+                  const rest = warp.inverse(hostFrame.inverse(point));
+                  const jac = K.deform.jac(warp.forward, rest);
+                  return V.dot(V.norm(M.app(M.tr(jac), n)), direction) >= facing;
+                };
+              }
+              guard = { entity: anchor.host.id, pigmentOnly, accepts, relief, finish, loosenessAt,
+                paintMask: paintMask && (point => paintMask(maskPoint(point))),
+                reliefMask: reliefMask && (point => reliefMask(maskPoint(point))),
+                finishMask: finishMasked && ((channel, point) => erasers.has(channel) ? erasers.remaining(channel, maskPoint(point)) : 1),
+                ...(allowance !== undefined && (!volume || relief.height > 0) && {
+                  signed: (x, y, z) => (distance(...guideFrame.point([x, y, z])) - allowance) / guideFrame.boundScale
+                }) };
+            }
+          } catch (error) {
+            throw new RangeError(s.id + ' on ' + anchor.host.id + ' — ' + error.message, { cause: error });
+          }
+        }
+        const rigid = uniformSolidSpace(s, B.frame), rest = affineSolidSpace(s.restAffine);
+        const recipe = () => makeSolid(s, held, style, guard, orient);
+        const trackModifierSpace = Boolean(s.id && (env.retainRenderSdf || env.retainPartRenderSdf));
+        const placed = () => rigid ? S.transformSolids(rigid, recipe, trackModifierSpace) : recipe();
+        const p = rest ? S.transformSolids(rest, placed, trackModifierSpace) : placed();
+        if (guard?.relief?.mode === 'volume' && guard.relief.height < 0) {
+          if (!recesses.has(guard.entity)) recesses.set(guard.entity, []);
+          recesses.get(guard.entity).push(p);
+        }
+        if (rest && trackModifierSpace && p?.sd) p.modifierSpace = solidSpace(s, B.frame);
         if (s.id) made[s.id] = p;
         return p;
       },
-      makeSolid = (s, held) => {
-        const modifiers = activeModifiers(s);
+      makeSolid = (s, held, style, guard, orient) => {
+        const modifiers = activeModifiers(s), wave = waves.geometry.get(s.id);
+        const sway = wave?.plan.amplitude ? wave.map : undefined;
+        const request = modelOptions?.[brushField];
+        const audit = typeof request === 'object' ? request : null;
+        const trace = s.id !== undefined && audit?.solid === s.id ? audit : null;
         const o = { res: s.res, objectId: s.part ?? s.id };
         if (s.id || s.part || s.surfaceId || s.tags?.length || s.prefabs?.length) o.target = {
           ...(s.id && { entity: s.id }), ...(s.part && { part:s.part }),
@@ -1584,28 +2217,118 @@
         if (s.part) {
           o.tag = s.part;
           o.whole = true;
+          if (layers.has(s.id)) o.paintLayer = true;
         }
         if (s.group) Object.assign(o, grp[s.group]);
         if (s.carve) o.neg = true;
         if (s.ghost) o.ghost = true;
-        if (s.separate && !modifiers.length) o.model = { separate: true, name: s.id ?? s.part ?? s.kind };
-        if (s.bump) o.bump = s.bump;
+        if (s.separate && s.restAffine === undefined && !modifiers.length) o.model = { separate: true, name: s.id ?? s.part ?? s.kind };
+        if (s.bump) {
+          o.bump = s.bump;
+          if (s.bumpPhase !== undefined) o.bumpPhase = s.bumpPhase;
+        }
         if (held || s.hold) o.hold = true;
         if (s.turn) o.ax = B.frame(s.turn[0], s.turn[1], s.turn[2]);
         const charts = K.procedural.surfaceState;
         const locate = s.surfaceState && charts.projection(s.surfaceState);
-        const m = locate ? charts.bind(matOf(s.mat), locate, B.P) : matOf(s.mat);
+        const paint = s.sdfPaint && K.procedural.sdfMaterialPaint.prepare(s.sdfPaint,st0.roles,B.P);
+        const spray = s.sdfSpray && K.procedural.sdfVolumeSpray.prepare(s.sdfSpray);
+        const baseMaterial = matOf(s.mat);
+        const m = s.bodySurface ? WSurface().bindCaptured(baseMaterial, WSurface().captured(s.bodySurface, s), B.P, locate) :
+          locate ? charts.bind(baseMaterial, locate, B.P) : baseMaterial;
         const sub = q => make(q, true), k = s.kind;
-        const baseOptions = modifiers.length ? { ...o, hold: true } : o;
+        const baseOptions = modifiers.length || trace || sway ? { ...o, hold: true } : o;
         if (s.mat !== undefined && (k === 'join' || unaryKinds.includes(k))) baseOptions.mat = m;
-        let p;
+        let p, recipeSockets;
         if (k === 'ground') p = S.ground(m, Object.assign({ rad: s.rad || 8 }, s.stretch ? { zs: s.stretch } : {}, baseOptions));
         else if (k === 'ball') p = S.ball(s.at, s.r, m, baseOptions);
         else if (k === 'rock') p = S.rock(s.at, s.r, m, baseOptions);
         else if (k === 'box') p = S.box(s.at, s.half, m, Object.assign(s.round ? { rd: s.round } : {}, baseOptions));
+        else if (k === 'body-shape') {
+          const body = { position: s.at, rotation: M.id(), half: s.half, collider: s.collider, bend: s.bend };
+          const { min, max } = K.world.colliders.geometry(body);
+          const margin = s.res ?? S.res;
+          p = S.implicitForm({ bounds: { min: min.map(n => n - margin), max: max.map(n => n + margin) },
+            sd: (x, y, z) => K.world.colliders.distance(body, [x, y, z], true) }, m, baseOptions);
+        }
         else if (k === 'lathe')
           p = S.lathe(s.at, s.h, Array.isArray(s.r) && Array.isArray(s.r[0]) ? t => K.kf(t, s.r.flat()) : s.r, m, baseOptions);
         else if (k === 'torus') p = S.torus(s.at, s.R, s.r, m, baseOptions);
+        else if (k === 'sweep') {
+          const relief = guard?.relief, volume = relief?.mode === 'volume', recess = volume && relief.height < 0;
+          const sourceId=paintEffects.origins.get(s.id)??s.id, edits=paintEffects.marks.get(sourceId)??[];
+          const pulse=throbs.targets.get(sourceId), coverageScale=pulse?.coverage??1;
+          const space=edits.length?affineSolidSpace(s.restAffine):undefined;
+          const pulses=edits.filter(row=>row.kind==='throb');
+          const lane=(channel,base=1,lo=0,hi=4)=>pulses.some(row=>row.values[channel]!==undefined)?
+            (point=>K.clamp(pulses.reduce((value,{values,gain})=>
+              values[channel]===undefined?value:value*K.mix(1,values[channel],gain(point)),base),lo,hi)):undefined;
+          const width=lane('width',pulse?.width??1,.05), height=lane('height',1,.05);
+          const coverageLane=lane('coverage',coverageScale,0,1), emission=lane('emission',1,0,8);
+          const band = volume && (recess ? [relief.height, relief.seat] : [-relief.seat, relief.height]);
+          const bandAt=volume&&height ? (point=>{
+            const lift=relief.height*height(space.point(point));
+            return recess?[lift,relief.seat]:[-relief.seat,lift];
+          }):undefined;
+          const sweep = K.procedural.shapeSweeps.prepare(style ? { ...s, looseness: style } : s,
+            { orient, band, width: pulse?.width, loosenessAt: guard?.loosenessAt,
+              widthAt: width&&(point=>width(space.point(point))), bandAt });
+          const boil = boils.get(s.id);
+          let form = boil ? K.procedural.paintBoil.apply(sweep, boil.plan, s.id, boil.drawing) : sweep;
+          for (const row of edits) if (row.kind==='boil') form=K.procedural.paintBoil.apply(form,row.plan,sourceId,row.drawing,
+            point=>row.gain(space.point(point)));
+          const opacity=!coverageLane&&coverageScale===1 ? form.opacityAt : (x,y,z)=>{
+            const source=form.opacityAt?.(x,y,z), weight=coverageLane?coverageLane(space.point([x,y,z])):coverageScale;
+            return weight===1?source:(source??1)*weight;
+          };
+          const paintOverlay = guard?.pigmentOnly || recess || !volume && (style || form.opacityAt || coverageScale<1) &&
+            !held && !s.hold && !s.carve && !s.ghost && !s.group && !modifiers.length;
+          const material = opacity ? { ...m, opacityAt: opacity } : m;
+          const detached = evaporation.targets.get(sourceId), releases=edits.filter(row=>row.kind==='evaporate');
+          const removed=releases.length?(point=>releases.reduce((nearest,row)=>
+            Math.min(nearest,Math.max(row.removed(point),.5-row.gain(point))),detached?.(point)??Infinity)):detached;
+          const placement = removed && (space??affineSolidSpace(s.restAffine));
+          const remaining = removed && (point => detached && detached(point)<=0 ? 0 :
+            releases.reduce((value,row)=>value*(row.removed(point)<=0?1-row.gain(point):1),1));
+          if (guard?.pigmentOnly) {
+            const { inverse } = affineSolidSpace(s.restAffine);
+            const coverage = (point, normal) => {
+              const local = inverse(point);
+              if (local.some((n, i) => n < form.bounds.min[i] - 1e-6 || n > form.bounds.max[i] + 1e-6)) return;
+              if (form.sd(...local) > 1e-6 || remaining && !remaining(point)) return;
+              if (guard.accepts && !guard.accepts(point, normal)) return;
+              return (opacity?.(...local) ?? 1)*(remaining?.(point)??1);
+            };
+            if (guard.finish) S.addPaintFinish(guard.entity, s.id, guard.finish, coverage, emission?
+              ((channel,point)=>(guard.finishMask ? guard.finishMask(channel,point) : 1)*(channel==='emission'?emission(point):1)):guard.finishMask);
+            else if (relief?.tint !== false) {
+              const color = B.P[m.r[Math.floor(m.r.length / 2)]].map(n => n / 255);
+              S.addSurfacePigment(guard.entity, s.id, (point, normal, onHit) => {
+                let weight = coverage(point, normal);
+                if (weight && guard.paintMask) weight *= guard.paintMask(point);
+                if (!weight) return;
+                onHit(weight);
+                return rgb => {
+                  const light = .35 + .85 * (.2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2]);
+                  return color.map((value, i) => K.clamp(value * light * weight + rgb[i] * (1 - weight), 0, 1));
+                };
+              });
+            }
+          }
+          if (relief?.mode === 'shading') S.addSurfaceRelief(guard.entity,
+            K.procedural.paintRelief.gradient(relief, form, affineSolidSpace(s.restAffine), guard.accepts,
+              remaining ? (point => remaining(point) * (guard.reliefMask?.(point) ?? 1)) : guard.reliefMask, height));
+          let clipped = guard?.signed ? { ...form, sd: (x, y, z) => Math.max(form.sd(x, y, z), guard.signed(x, y, z)) } : form;
+          if (removed && !guard?.pigmentOnly) {
+            const {sd}=clipped;
+            clipped = { ...clipped, sd: (x,y,z) => Math.max(sd(x,y,z),-removed(placement.point([x,y,z]))/placement.boundScale) };
+          }
+          if (volume && !recess && !relief.castShadow) baseOptions.target = { ...baseOptions.target, castsShadow: false };
+          p = S.implicitForm(clipped, material, paintOverlay ?
+            { ...baseOptions, whole: true, paintOverlay, ...((guard?.pigmentOnly || recess) && { hold: true }) } : baseOptions);
+          if (paintOverlay) p.geometryBounds = form.bounds;
+          if (guard?.signed && !guard.pigmentOnly) p.clippedPaint = true;
+        }
         else if (k === 'tube')
           p = S.tube(s.pts, Array.isArray(s.r) ? s.r[0] : s.r, Array.isArray(s.r) ? s.r[1] : s.r, m, baseOptions);
         else if (K.drawing.kind(s)) p = K.drawing.solid(S, s, m, baseOptions);
@@ -1636,7 +2359,9 @@
         } else if (k === 'join') p = S.join(s.how, sub(s.a), sub(s.b), Object.assign({ r: s.size, n: s.steps }, baseOptions));
         else if (unaryKinds.includes(k)) p = deform(sub(s.of), s, baseOptions);
         else if (builtKinds.includes(k)) {
-          const mats = { stone: m, post: m, rail: m, metal: m },
+          const surface = !modifiers.length && (paint || spray) ?
+            { ...m, ...(paint && { sdfPaint: paint }), ...(spray && { sdfSpray: spray }) } : m;
+          const mats = { stone:surface,post:surface,rail:surface,metal:surface },
             oo = Object.assign({}, s, { mats, tag: s.part, res: s.res, objectId: baseOptions.objectId, target: baseOptions.target });
           const buildRecipe = () =>
             k === 'pillar'
@@ -1649,42 +2374,144 @@
                     ? K.build.fence(S, s.a, s.b, oo)
                     : K.build.pipe(S, s.pts, oo);
           if (baseOptions.hold) {
-            const pieces = S.takeSolids(buildRecipe);
+            const pieces = S.takeSolids(() => { recipeSockets = buildRecipe().sockets; });
             p = pieces.length === 1 ? pieces[0] : S.join('union', pieces[0], pieces.slice(1), { hold: true, r: 0, mat: m });
           } else p = buildRecipe();
         }
+        if (p?.bump && audit?.bumpPhases) audit.bumpPhases.set(s, p.bumpPhase ?? p.g);
         if (locate && s.mat === undefined && (k === 'join' || unaryKinds.includes(k))) p.mat = charts.bind(p.mat, locate, B.P);
         if (modifiers.length) {
+          if (locate) p.markCharts = locate.chart;
           const res = p.res;
+          let snapGroup, snapCarrier;
           for (const modifier of modifiers) {
+            if (modifier.snapGroup === undefined || modifier.snapGroup !== snapGroup) {
+              snapGroup = modifier.snapGroup;
+              snapCarrier = p;
+            }
             const options = { hold: true };
-            let reach = p.reach;
-            if (modifier.kind === 'join' || modifier.kind === 'mask') {
-              const operand = sub(modifier.shape);
+            const before = trace && { ...p };
+            let reach = p.reach, tool, operand, snapped;
+            if (modifier.kind === 'grid-brush' && modifier.brush.version===3) {
+              const api=K.procedural.freeformSculpt, {mode,brush:{stamps,settings}}=modifier;
+              const form = api.prepare({mode,stamps,strength:settings.strength,depth:settings.depth});
+              if (trace) tool = form.bounds;
+              p=api.solid(S,p,form,options);
+              reach=0;
+            } else if (modifier.kind === 'grid-brush') {
+              const { brush,mode } = modifier, api = K.procedural.gridSculptBrush;
+              const changes = brush.version===1 ? [mode] : ['cut','add'].filter(change=>brush.columns.some(row=>row.change===change));
+              for (const change of changes) {
+                const before=p, psd=S.psd, field=api.prepare(brush,mode,change);
+                const cut=change==='cut', operand=field.solid(S,before.mat);
+                if (trace && (!tool || cut)) tool = field.bounds;
+                const surface=K.procedural.sdfBrushSurfaces.attach(brush.settings?.surface,modifier.id,change,brush.grid,
+                  field,(x,y,z)=>psd(before,x,y,z),before.mat.sdfNewSurface,st0.roles,B.P);
+                p = S.join(cut ? 'cut' : 'union',before,operand,{ ...options,r:0,mat:before.mat,mask:cut });
+                if (surface) p.mat={ ...p.mat,sdfNewSurface:surface };
+              }
+            } else if (modifier.kind === 'join' || modifier.kind === 'mask') {
+              let shape = modifier.shape;
+              if (modifier.snap !== undefined) {
+                const carrier = snapCarrier;
+                try {
+                  snapped = K.procedural.sweepSnap.resolve(shape, modifier.snap, (...point) => S.psd(carrier, ...point));
+                } catch (error) {
+                  throw new RangeError('Sculpt snap ' + (s.id ?? s.kind) + '/' + modifier.id + ': ' + error.message, { cause: error });
+                }
+                shape = { ...shape, poses: snapped.poses, path: 'free' };
+              }
+              operand = sub(shape);
+              if (trace) tool = operand.geometryBounds ?? traceBounds(operand);
               reach = Math.max(reach, operand.reach);
               if (modifier.kind === 'join') {
                 const exact = ['union', 'cut', 'common'].includes(modifier.how);
-                p = S.join(modifier.how, p, operand, { ...options, r: modifier.size ?? (exact ? 0 : undefined), n: modifier.steps });
+                p = S.join(modifier.how, p, operand, { ...options, r: modifier.size ?? (exact ? 0 : undefined),
+                  n: modifier.steps, preserveRamps: modifier.preserveRamps });
               } else {
-                const keep = modifier.mode === 'keep';
-                p = S.join(keep ? 'common' : 'cut', p, operand, {
-                  ...options, r: 0, mat: p.mat, mask: true
+                const keep = modifier.mode === 'keep', source = p;
+                p = S.join(keep ? 'common' : 'cut', source, operand, {
+                  ...options, r: 0, mat: source.mat, mask: true
                 });
+                if (modifier.cutSurface !== undefined) {
+                  const { material } = modifier.cutSurface, previous = source.mat.cutSurface;
+                  const cap = material === undefined ? cleanCutMaterial(source.mat) : matOf(material);
+                  p.mat = { ...p.mat, cutSurface: { locate(point, normal) {
+                    const edge = (keep ? 1 : -1) * S.psd(operand, ...point);
+                    const tolerance = res * .35;
+                    return Math.abs(edge) <= tolerance && edge > S.psd(source, ...point) + 1e-7 ?
+                      cap : previous?.locate(point, normal);
+                  } } };
+                }
               }
+            } else if (modifier.kind === 'clip-plane') {
+              if (p.br >= 1e8) throw new RangeError('A guide clip needs a bounded operand');
+              const n = V.norm(modifier.normal), radius = V.dist(p.bc, modifier.at) + p.br + res * 2;
+              const axis = V.perp(n), upright = V.cross(n, axis);
+              const keep = S.box(V.mad(modifier.at, n, radius), [radius, radius, radius], p.mat,
+                { ...options, ax: [axis, upright, n] });
+              p = S.join('common', p, keep, { ...options, r: 0, mat: p.mat, mask: true });
             } else p = deform(p, modifier, options);
             p.reach += reach;
+            if (trace) trace.stages.set(modifier.id, { before, after: { ...p }, tool, operand, ...(snapped && { snapped }) });
           }
-          p = S.add(p, p.mat, { ...o, res, bump: undefined, reach: p.reach });
+          if (!sway) p = S.add(p, p.mat, { ...o, res, bump: undefined, reach: p.reach });
+        }
+        if (locate && p) p.markCharts = locate.chart;
+        if ((paint || spray) && p?.mat)
+          p.mat = { ...p.mat, ...(paint && { sdfPaint: paint }), ...(spray && { sdfSpray: spray }) };
+        if (sway) p = S.warp(p, { map: sway }, { ...o, bump: undefined, reach: p.reach });
+        if (p?.sd && carrierIds.has(s.id)) carriers.set(s.id, { ...p });
+        if (trace) {
+          trace.output = { ...p };
+          trace.sockets = s.sockets ?? recipeSockets ?? {};
+          if (trace.bumpPhases) trace.memberBumpPhases = [...DIO.solids({ solids: [s] })].map(member => trace.bumpPhases.get(member));
+          trace.distance = (shape, point) => S.psd(shape, ...point);
+          trace.materialAt = (point, normal) => {
+            const { mat } = trace.output;
+            const { materialId, generatedSurface } = S.materialAt(mat, point, normal);
+            const paintIds = [];
+            spray?.locate(point, normal, id => paintIds.push(id));
+            if (mat.cutSurface?.locate(point, normal)) return { role: materialId, paintIds };
+            const pickedRamp = mat.rf?.(...point);
+            const rampRole = pickedRamp && Object.keys(st0.roles).find(key => st0.roles[key] === pickedRamp);
+            const chart = mat.surfaceState?.locate(point, normal)?.chart;
+            paint?.locate(point, normal, 0, id => paintIds.push(id));
+            return { role: materialId === mat.materialId ? rampRole ?? materialId : materialId,
+              chart, generatedSurface, paintIds };
+          };
         }
         return p;
       };
     if (modelOptions?.[brushField]) {
+      const request = modelOptions[brushField];
+      if (request === 'paintings' && !anchors.size) return reports;
+      if (request?.boundsIds) {
+        const output = new Map();
+        for (const solid of spec.solids) {
+          const shape = make(solid);
+          if (!request.boundsIds.has(solid.id) || solid.hold || solid.carve) continue;
+          const bounds = shape && S.geometryBound(shape);
+          output.set(solid.id,bounds ? {bounds,method:shape.geometryBounds ? 'shape-envelope' : 'radius-envelope'} :
+            {bounds:null,method:'unbounded'});
+        }
+        return output;
+      }
       for (const solid of spec.solids) make(solid);
-      S.ready();
+      if (recesses.size) S.applyPaintRecesses(recesses);
+      if (request === 'paintings') return reports.map(report => ({ ...report, marks: report.marks.map(mark =>
+        paintContacts.has(mark.solid) ? { ...mark, contacts: paintContacts.get(mark.solid),
+          ...(paintDirections.has(mark.solid) && { orientation: paintDirections.get(mark.solid) }) } : mark) }));
+      if (request === true || request === 'receivers') S.ready();
+      if (request === 'receivers') return { field: S, frames: new Map(spec.solids.filter(s => s.id)
+        .map(s => [s.id, DIO.solidFrames.rest(s)])) };
       return S;
     }
     if (modelOptions) {
       const groups = new Map(), meshes = [];
+      const helpers = K.authoring.deliveryHelpers.collect(spec, resolved, hidden);
+      const omitted = new Set(spec.solids.filter(solid => solid.deliveryHelper !== undefined).map(solid => solid.id));
+      for (const [id, { host }] of anchors) if (omitted.has(host.id)) omitted.add(id);
       const { duration = timeline?.duration || 4, fps = 30, resolution, method, bounds, targetTriangles } = modelOptions;
       for (const solid of spec.solids) {
         // Ground is an infinite half-space in the sculpt API. Ghosts are render overlays.
@@ -1693,7 +2520,7 @@
         if (!groups.has(name)) groups.set(name, []);
         groups.get(name).push(solid);
       }
-      if (!groups.size) throw new Error('The diorama contains no finite model geometry');
+      if (!groups.size && !helpers.length) throw new Error('The diorama contains no finite model geometry');
       const parts = spec.parts || {}, names = [], visiting = new Set();
       function place(name) {
         if (visiting.has(name)) throw new Error('Scene rig has a parent cycle at ' + name);
@@ -1707,31 +2534,45 @@
         visiting.delete(name);
       }
       for (const name of groups.keys()) if (name !== null) place(name);
-      const { rig: previewRig } = names.length ? DIO.build(spec, env).lab : {};
+      // The rig preview uses geometry with prefab placements and layer filtering already resolved.
+      const {constructionLights: fixtures, sceneLayers: authoredLayers, ...rigSpec} = spec;
+      if (layers.size) rigSpec.solids = spec.solids.filter(solid => !layers.has(solid.id));
+      const { rig: previewRig } = names.length ? DIO.build(rigSpec, env).lab : {};
       const joints = [], joint = {};
       for (const name of [null, ...names]) {
         if (!groups.has(name)) continue;
-        startSculpt();
-        for (const solid of groups.get(name)) make(solid);
-        let detail = name === null ? resolution ?? 0.08 :
-          Math.min(resolution ?? 0.08, ...groups.get(name).map(solid => solid.res ?? Infinity));
-        const hasBody = groups.get(name).some(solid => (!solid.separate || activeModifiers(solid).length) && !solid.carve);
-        const restBounds = (name === null ? bounds : undefined) ?? (hasBody ? S.modelBounds(detail * 2) : undefined);
-        if (resolution === undefined && name === null && restBounds) {
-          const volume = restBounds.max.reduce((v, high, i) => v * (high - restBounds.min[i]), 1);
-          detail = Math.max(detail, Math.cbrt(volume / 400000));
+        const members = groups.get(name).filter(solid => !omitted.has(solid.id));
+        let mesh, surfaceSources;
+        if (members.length) {
+          startSculpt();
+          const built = members.map(solid => make(solid));
+          if (recesses.size) S.applyPaintRecesses(recesses);
+          let detail = name === null ? resolution ?? 0.08 :
+            Math.min(resolution ?? 0.08, ...members.map(solid => solid.res ?? Infinity));
+          const hasBody = members.some((solid, i) => (!solid.separate || activeModifiers(solid).length || built[i]?.paintRecess) && !solid.carve &&
+            !built[i]?.paintOverlay);
+          const restBounds = (name === null ? bounds : undefined) ?? (hasBody ? S.modelBounds(detail * 2) : undefined);
+          if (resolution === undefined && name === null && restBounds) {
+            const volume = restBounds.max.reduce((v, high, i) => v * (high - restBounds.min[i]), 1);
+            detail = Math.max(detail, Math.cbrt(volume / 400000));
+          }
+          mesh = K.model.fromSculpt(S, {
+            name: name ?? spec.id, palette: pal, resolution: detail, method, bounds: restBounds, targetTriangles
+          });
+          surfaceSources = surfaceBakeSources(members, B.frame, detail);
         }
-        const mesh = K.model.fromSculpt(S, {
-          name: name ?? spec.id, palette: pal, resolution: detail, method, bounds: restBounds, targetTriangles
-        });
-        if (name === null) meshes.push(...K.model.mapModelMeshes(mesh, part => ({ ...part, static: true })));
-        else {
-          const index = joints.length, box = previewRig.box(name);
-          joint[name] = parts[name]?.joint || (box ? [(box.lo[0] + box.hi[0]) * 0.5, box.lo[1], (box.lo[2] + box.hi[2]) * 0.5] : mesh.points[0]);
-          joints.push({ name, parent: parts[name]?.parent ? names.indexOf(parts[name].parent) : null,
-            head: joint[name], tail: V.mad(joint[name], [0, 1, 0], box ? Math.max(0.05, box.hi[1] - box.lo[1]) : 0.1) });
-          meshes.push(...K.model.mapModelMeshes(mesh, part => ({ ...part, weights: part.points.map(() => [[index, 1]]) })));
+        if (name === null) {
+          if (mesh) meshes.push(...K.model.mapModelMeshes(mesh, part => ({ ...part, surfaceSources, static: true })));
+          continue;
         }
+        const index = joints.length, box = previewRig.box(name);
+        joint[name] = parts[name]?.joint || (box ? [(box.lo[0] + box.hi[0]) * 0.5, box.lo[1], (box.lo[2] + box.hi[2]) * 0.5] :
+          mesh?.points?.[0] ?? helpers.find(helper => helper.part === name)?.frame.position ?? [0, 0, 0]);
+        joints.push({ name, parent: parts[name]?.parent ? names.indexOf(parts[name].parent) : null,
+          head: joint[name], tail: V.mad(joint[name], [0, 1, 0], box ? Math.max(0.05, box.hi[1] - box.lo[1]) : 0.1) });
+        if (mesh) meshes.push(...K.model.mapModelMeshes(mesh, part => ({
+          ...part, surfaceSources, weights: part.points.map(() => [[index, 1]])
+        })));
       }
       const pose = names.length && (motion.length || timeline?.targets.some(path => path[0] === 'poses')) &&
         partMotion(B, previewRig, names, joint, parts, motion);
@@ -1745,10 +2586,11 @@
           return Array.from(previewRig.M.slice(index * 12, index * 12 + 12));
         });
       }) : [];
-      return { meshes, joints, animations };
+      return { meshes, joints, animations, ...(helpers.length && { helpers }) };
     }
     const moving = spec.solids.filter(s => s.part), authoredBounds = new Map();
-    const staticBake = cache && !moving.length && !effects.length && !spec.tap && !marks &&
+    const staticBake = cache && !env.paintEvaporationCapture && !evaporation.layers.length && !throbs.targets.size && !paintEffects.reports && !anchors.size && !looseness.size && !boils.size && !waves.geometry.size &&
+      !moving.length && !effects.length && !spec.tap && !marks &&
       !presentation.breakables && !S.keepRenderSdf && !st0.finish.paint && !globalThis.INK_DECAL_NEXT &&
       !globalThis.INK_RETAIN_RENDER_SDF && !globalThis.INK_RETAIN_REFERENCE_SDF && !globalThis.INK_RAMPS;
     const bakeKey = staticBake ? cacheAPI.sceneKey(spec, st0,
@@ -1774,26 +2616,36 @@
     };
     function placeSolid(s) {
       const p = make(s);
-      if (candidateKeys && ['ball', 'box', 'ground', 'mesh'].includes(s.kind) && !s.transform && !activeModifiers(s).length) {
+      if (candidateKeys && ['ball', 'box', 'ground', 'mesh'].includes(s.kind) && !s.transform && !s.restAffine && !activeModifiers(s).length) {
         const { kind, at, r, half, turn, rad, stretch, asset, size, spin, up } = s;
         candidateKeys.set(p, cacheAPI.signature([seed, kind, at, r, half, turn, rad, stretch,
           kind === 'mesh' ? [env.assets[asset].pos, env.assets[asset].tri, size, spin, up] : null]));
       }
-      if (p.geometryBounds && (K.drawing.kind(s) || s.transform)) authoredBounds.set(s, p.geometryBounds);
-      else if ((s.transform || activeModifiers(s).length) && s.kind !== 'ground') {
+      if (p.geometryBounds && (K.drawing.kind(s) || s.transform || s.restAffine)) authoredBounds.set(s, p.geometryBounds);
+      else if ((s.transform || s.restAffine || activeModifiers(s).length) && s.kind !== 'ground') {
         const at = p.bc ?? (s.at && V.add(s.at, s.transform?.translation ?? [0, 0, 0]));
         if (at) authoredBounds.set(s, { min: at, max: at });
       }
     }
     for (const s of spec.solids) if (!s.part) placeSolid(s);
+    if (recesses.size) {
+      S.applyPaintRecesses(recesses);
+      recesses.clear();
+    }
     if (!baked) {
       S.bake();
       if (candidateKeys) S.sampleCandidates = undefined;
     }
     if (moving.length) {
       for (const s of moving) placeSolid(s);
+      if (recesses.size) S.applyPaintRecesses(recesses);
       S.bake();
     }
+    const particleLayers=[...evaporation.layers,...paintEffects.layers];
+    if (new Set(particleLayers.map(row=>row.plan.id)).size!==particleLayers.length ||
+        particleLayers.reduce((count,row)=>count+row.particles.length,0)>4096)
+      throw new RangeError('Paint particles need unique layer IDs and at most 4096 samples');
+    const paintParticles = K.procedural.paintEvaporation.reserve(B, particleLayers);
     const firstMark = marks && K.dataMarks.stamp(B, marks, { reserve: dataMarks.dynamic });
     const pool = loose ? K.pool(B, spec.spare || 600) : null,
       lo = [1e9, 1e9, 1e9],
@@ -1830,13 +2682,33 @@
         baked || {},
         { made, spec: source, paletteRoles: st0.roles, ...(dynamics && { parameters: dynamics.api }),
           ...(dataInputs && { dataInputs }),
-          ...(spec.light?.surfaceDirection !== undefined && { surfaceLight: spec.light.surfaceDirection }) }
+          ...(customProperties && {customProperties}),
+          ...((review?.studio === true || st0.disableSun) ? { surfaceLight: st0.sun } :
+            spec.light?.surfaceDirection !== undefined && { surfaceLight: spec.light.surfaceDirection }) }
       )
     );
+    const animatedBoils = [...boils.values()].filter(({ plan }) =>
+      plan.drawing === undefined && (!plan.loop || plan.ends.length > 1));
+    if (animatedBoils.length) W.paintBoil = {
+      key: animatedBoils.map(row => row.drawing).join('/'),
+      at: time => animatedBoils.map(({ plan }) => K.procedural.paintBoil.state(plan, time).drawing).join('/')
+    };
+    if (waves.reports.length) W.paintWaveReport = waves.reports;
+    if (waves.animated) W.paintWave = env.parameterInputs?.time ?? 0;
+    if (paintEffects.reports) W.paintEffects={time:paintEffects.time,animated:paintEffects.animated,
+      duration:paintEffects.duration,clips:paintEffects.reports};
+    if (throbs.targets.size) W.paintThrob={at:throbs.at,key:throbs.key,duration:throbs.duration};
+    if (evaporation.layers.length) {
+      const plans=evaporation.layers.map(row=>row.plan), at=time=>JSON.stringify(plans.map(plan=>plan.key(time)));
+      W.paintEvaporation={at,key:at(resolved.inputs?.time ?? env.parameterInputs?.time ?? 0),
+        duration:Math.max(0,...plans.map(plan=>plan.end+plan.life))};
+    }
     if (env.resolveSpriteAtlas && Array.isArray(W.spriteAtlases))
       W.spriteAtlases = W.spriteAtlases.map(placement => typeof placement?.atlas === 'string' ?
         K.sprite.placeAtlas({ ...placement, atlas: env.resolveSpriteAtlas(placement.atlas) }) : placement);
     if (staticBake && !baked) cache.write('splats', bakeKey, cacheAPI.pack(W));
+    bindSceneMeshes(W);
+    bindBillboards?.(W);
     if (pool) W.qualityParticleRanges = [{ first: pool.first, count: pool.n }];
     bindBreakables(W);
     const marksSystem = marks && K.dataMarks.bind(W, marks, dataMarks, { first: firstMark, query: marksQuery });
@@ -1852,12 +2724,25 @@
     const liveLamps = dynamics?.lamps || timeline?.targets.some(([root, index]) =>
       root === 'effects' && effects[index].do === 'lamp');
     if (timelineActive) applyCamera(timelineFrame(timeline, 0, effects));
-    const authoredStage = moving.length || effects.length || spec.tap || timelineActive;
-    if (!authoredStage && !marksSystem) return W;
+    const authoredStage = moving.length || effects.some(visibleEffect) || spec.tap || timelineActive;
+    const socketSources = spec.solids.filter(solid => Object.keys(solid.sockets ?? {}).length);
+    if (!authoredStage && !marksSystem && !socketSources.length && !paintParticles.length) {
+      bindDecals(W);
+      K.authoring.constructionLights.bind(W, constructionLights, {hidden});
+      return W;
+    }
     const st = K.stage(W);
     if (!authoredStage) st.stateful = false;
     if (marksSystem) st.add(marksSystem);
+    if (paintParticles.length) K.procedural.paintEvaporation.bind(st,paintParticles);
     rig.bind(st);
+    for (const solid of socketSources) {
+      const space = solidSpace(solid, B.frame);
+      for (const [name, { p, dir = [0, 1, 0] }] of Object.entries(solid.sockets))
+        st.socket(solid.id + '/' + name, space ? space.point(p) : p, solid.part,
+          V.norm(space ? space.direction(dir) : dir));
+    }
+    const poseDecals = bindDecals(W, rig);
     let tracks = motion, activeEffects = effects, poses;
     if (dynamics?.active || timelineActive) st.add({ update(dt, t, stage) {
       const at = t + stage.t0;
@@ -1874,11 +2759,13 @@
     const partNames = [...new Set(moving.map(s => s.part))],
       PI = spec.parts || {},
       joint = {};
+    const pivotRows = paintRows && (index => !paintRows.has(index));
     for (const p of partNames) {
-      const bx = rig.box(p),
+      const bx = rig.has(p) && rig.box(p, pivotRows),
         j = PI[p] && PI[p].joint;
-      joint[p] = j || (bx ? [(bx.lo[0] + bx.hi[0]) / 2, bx.lo[1], (bx.lo[2] + bx.hi[2]) / 2] : [0, 0, 0]);
+      joint[p] = j || (bx?.n ? [(bx.lo[0] + bx.hi[0]) / 2, bx.lo[1], (bx.lo[2] + bx.hi[2]) / 2] : [0, 0, 0]);
     }
+    K.authoring.constructionLights.bind(W, constructionLights, {hidden,joints:joint});
     const order = partNames.slice().sort((a, b) => {
       const depth = p => {
         let d = 0;
@@ -1896,6 +2783,7 @@
         update(dt, t) {
           poseParts(t, tracks, poses);
           rig.apply();
+          poseDecals?.();
         }
       });
     let lit = null;
@@ -1941,7 +2829,7 @@
     }
     let ps = null;
     if (loose) {
-      const winds = effects.filter(e => e.do === 'wind'),
+      const winds = effects.filter((e,i) => visibleEffect(e,i) && e.do === 'wind'),
         flow = winds.length
           ? K.flow.sum(
               ...winds.map(w => (w.swirl ? K.flow.sum(K.flow.wind(w.v), K.flow.curl(0.35, w.swirl)) : K.flow.wind(w.v)))
@@ -1956,6 +2844,7 @@
       st.add({
         update(dt, t) {
           activeEffects.forEach((e, i) => {
+            if (!visibleEffect(e,i)) return;
             if (e.do === 'rain') {
               timers[i] += (e.rate ?? 60) * dt;
               const n = Math.floor(timers[i]);
@@ -1987,9 +2876,9 @@
       });
       st.add(ps);
     }
-    const rv = effects.find(e => e.do === 'reveal');
+    const rv = effects.find((e,i) => visibleEffect(e,i) && e.do === 'reveal');
     if (rv) st.add(K.fx.reveal(st, { auto: true, dur: rv.dur || 1.4, block: rv.block || 0.6 }));
-    W.lab = { rig, ps, lit, parts: partNames };
+    W.lab = { rig, ps, lit, parts: partNames, joints:joint };
     return W;
   };
   DIO.scene = (spec, env) => {
@@ -2016,8 +2905,8 @@
       }
       return { ...spec, seed: seed ?? state.seed, solids: solids.concat([...marks.values()]) };
     };
-    const build = (seed, { snapshot, controls, parameterInputs } = {}) => DIO.build(resolve(seed, snapshot), {
-      ...env, parameterInputs: { ...env?.parameterInputs, ...parameterInputs, ...(controls !== undefined && { controls }) }
+    const build = (seed, { snapshot, controls, parameterInputs, paintEvaporationCapture } = {}) => DIO.build(resolve(seed, snapshot), {
+      ...env, paintEvaporationCapture, parameterInputs: { ...env?.parameterInputs, ...parameterInputs, ...(controls !== undefined && { controls }) }
     });
     const authoring = (seed, { snapshot } = {}) => {
       const A = K.authoring;
@@ -2048,12 +2937,40 @@
         }
       };
     };
+    function timelineContext(time) {
+      const sampleEnv = time === undefined ? env : { ...env, parameterInputs: { ...env?.parameterInputs, time } };
+      const resolved = resolveParameters(spec, sampleEnv), presentation = { captureChannels: true };
+      const problems = checkResolved(resolved.spec, sampleEnv, presentation, resolved.dataInputs, resolved.meshPlacements)
+        .filter(row => row.level === 'error');
+      if (problems.length) throw new RangeError(DIO.report(problems));
+      return { channel: presentation.captureChannels, scene: resolved.spec, timeline: presentation.timeline, sampleEnv };
+    }
     return {
       id: spec.id,
       name: spec.name || spec.id,
       blurb: spec.blurb || '',
       seed: seed0,
       build,
+      recording() {
+        return K.sceneRecording.bind(spec, timelineContext().channel);
+      },
+      poseCapture(time = 0) {
+        const { channel, scene, timeline, sampleEnv } = timelineContext(time);
+        let camera;
+        const cameraAt = () => {
+          const world = DIO.build(spec, sampleEnv);
+          if (world.anim) {
+            world.anim.update(0, 0);
+            if (time) world.anim.update(0, time);
+          }
+          const view = world.cameraRig?.sample(time).camera ?? world.cam;
+          return { ...view, ...CameraLens.resolve(view) };
+        };
+        return K.scenePoses.bind(spec, scene, channel, timeline, time, field => {
+          camera ??= cameraAt();
+          return camera[field];
+        });
+      },
       model: (seed, { snapshot, controls, parameterInputs, ...options } = {}) =>
         DIO.build(resolve(seed, snapshot), {
           ...env, parameterInputs: { ...env?.parameterInputs, ...parameterInputs, ...(controls !== undefined && { controls }) }

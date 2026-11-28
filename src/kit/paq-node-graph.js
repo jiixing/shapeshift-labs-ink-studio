@@ -28,6 +28,13 @@
   function create(source, { operations = {}, groups = {}, planOnly = false } = {}) {
     const stored = P.data.freeze(P.data.clone(source));
     const specInputs = schema(stored.inputs || {});
+    const fn = P.graphFunctions, control = P.graphControl, declared = Object.hasOwn(stored, 'result');
+    if (declared && (!fn.validResultType(stored.result) || !record(stored.outputs) ||
+        Object.keys(stored.outputs).length !== 1 || !Object.hasOwn(stored.outputs, 'result')))
+      throw new TypeError('Function graph needs one output named result and a declared value type');
+    if (declared && Object.values(specInputs).some(socket => !fn.validInputType(socket.type)))
+      throw new TypeError('Function graph inputs must use declared value types or typed textures');
+    const linkTypes = declared ? fn.compatible : compatible;
     if (!record(stored.nodes) || !record(stored.outputs) || Object.keys(stored.nodes).length > 2000)
       throw new RangeError('A graph needs named nodes and outputs within its node budget');
     const specs = stored.nodes, configs = new Map(), stack = new Set(), order = [];
@@ -74,6 +81,14 @@
       const template = Object.hasOwn(operations, spec.op) ? operations[spec.op] :
         Object.hasOwn(groups, spec.op) ? groups[spec.op] : K.world?.kernels?.operation(spec.op) ??
           (Object.hasOwn(P.graph.operations || {}, spec.op) ? P.graph.operations[spec.op] : null);
+      if (declared) {
+        const fnOp = Object.hasOwn(fn.operations,spec.op) && fn.operations[spec.op] === template;
+        const typedValue = spec.op === 'data.typed' && template === P.graph.arrays.operations['data.typed'] && fn.validType(spec.type);
+        const fnCall = Object.hasOwn(groups,spec.op) && groups[spec.op] === template && fn.validResultType(template?.functionResult);
+        const sdfOp = Object.hasOwn(P.sceneGraph.sdfOperations,spec.op) && P.sceneGraph.sdfOperations[spec.op] === template;
+        if (!fnOp && !typedValue && !fnCall && !sdfOp)
+          throw new TypeError('Function graph node ' + name + ' needs a pure value operation or declared function call: ' + spec.op);
+      }
       const operation = template?.specialize ? template.specialize(spec,groups) : template;
       if (typeof operation?.run !== 'function' && typeof operation?.instantiate !== 'function')
         throw new TypeError('Unknown graph operation ' + spec.op);
@@ -85,8 +100,10 @@
         if (!Object.hasOwn(given, key) && !Object.hasOwn(socket, 'default'))
           throw new RangeError('Missing graph socket ' + name + '.' + key);
         const link = binding(Object.hasOwn(given, key) ? given[key] : { value: socket.default });
+        if (declared && link.kind === 'track')
+          throw new TypeError('Function graph node ' + name + '.' + key + ' cannot read keyframes');
         const source = link.kind === 'node' ? link.id + '.' + link.port : link.kind === 'input' ? 'input ' + link.id : 'keyframes';
-        if (link.kind !== 'value' && (link.kind !== 'track' || planOnly) && !compatible(link.type,socket.type)) {
+        if (link.kind !== 'value' && (link.kind !== 'track' || planOnly) && !linkTypes(link.type,socket.type)) {
           const convert = conversion(link.type, socket.type);
           throw new TypeError('Incompatible graph socket ' + name + '.' + key + ': ' + source + ' provides ' +
             description(link.type) + ', expected ' + description(socket.type) + (convert ? '. Use ' + convert + '.' : '.'));
@@ -99,18 +116,31 @@
         return [key, socket, link, valid];
       });
       stack.delete(name);
+      for (const [port, socket] of Object.entries(outputs)) {
+        if (socket.typeFrom === undefined) continue;
+        const declared = bindings.find(([key]) => key === socket.typeFrom);
+        if (!declared) throw new TypeError('Unknown source socket for output type ' + name + '.' + port);
+        const { type } = declared[2];
+        if (type !== 'any' && compatible(type, socket.type)) outputs[port] = { ...socket, type };
+      }
       const run = planOnly ? undefined : operation.instantiate ? operation.instantiate() : operation.run;
       configs.set(name, { name, op: spec.op, group:spec.group, type:spec.type, run, outputs, bindings,
-        clock: !!operation.time, seed: operation.seed, asset: operation.asset,
+        clock: !!operation.time, system: !!operation.system, seed: operation.seed, asset: operation.asset,
         stock: template === P.graph.operations?.[spec.op] && !operation.instantiate,
         local: operation.workerLocal === true && !operation.instantiate,
         nested: Object.hasOwn(groups, spec.op) && groups[spec.op] === template || operation.workerGroup === true });
       order.push(name);
     }
     for (const name of Object.keys(specs)) visit(name);
+    const readsSystem = [...configs.values()].some(node=>node.system);
     const results = Object.entries(stored.outputs).map(([name, link]) => {
       if (!id(name)) throw new RangeError('Invalid graph output name ' + name);
-      return [name, binding(link)];
+      const bound = binding(link);
+      if (!declared) return [name,bound];
+      const valid = validator(stored.result);
+      if (bound.kind === 'track' || (bound.kind === 'value' ? !valid(bound.value) : !linkTypes(bound.type,stored.result)))
+        throw new TypeError('Function result requires ' + description(stored.result) + '; received ' + description(bound.type));
+      return [name,{ ...bound,type:stored.result }];
     });
 
     const resolve = (link, values, time, pending) => {
@@ -120,11 +150,15 @@
       return pending.get(link.id).outputs[link.port];
     };
 
-    function parameters(input = {}) {
+    function accepts(type,value,valid,textureCache) {
+      return textureCache && fn.textureType(type) ? P.graphImages.textureSampling.valid(type,value,textureCache()) : valid(value);
+    }
+
+    function parameters(input = {}, textureCache) {
       if (!record(input)) throw new TypeError('Graph inputs must be named values');
       return Object.fromEntries(Object.entries(specInputs).map(([name, socket]) => {
         const value = Object.hasOwn(input, name) ? input[name] : socket.default;
-        if (!validator(socket.type)(value))
+        if (!accepts(socket.type,value,validator(socket.type),textureCache))
           throw new TypeError('Wrong input value for graph socket ' + name + ': expected ' + description(socket.type));
         return [name, value];
       }));
@@ -157,67 +191,138 @@
       return schedule;
     }
 
-    function begin(input, { take, sequence, time = take?.start ?? 0, seed = 0, workers }) {
+    function begin(input, { take, sequence, time = take?.start ?? 0, seed = 0, workers, modeling = false, trace = false, textureCache: inheritedTextureCache,
+      functionExecution: inheritedExecution, systemSize, materialDiagnostics = false }) {
       if (take !== undefined) {
         P.takeTime.requireFrame(take);
         if (time !== take.start) throw new RangeError('Graph seconds must match the take frame start');
       }
       if (planOnly) throw new Error('A graph plan cannot be evaluated');
       if (!Number.isFinite(time) || !Number.isSafeInteger(seed)) throw new TypeError('Invalid graph run options');
-      const values = parameters(input);
-      const pending = new Map();
+      let textures;
+      const textureCache = inheritedTextureCache ?? (()=>textures ??= P.graphImages.textureSampling.createCache());
+      const values = parameters(input,declared ? textureCache : undefined);
+      const functionExecution = inheritedExecution ?? control.execution(time,seed,systemSize);
+      const pending = new Map(), receipts = trace ? new Map() : undefined;
       function prepare(name) {
         const config = configs.get(name), { bindings, clock } = config;
         const entries = bindings.map(([key, socket, link, valid]) => {
           const value = resolve(link, values, time, pending);
-          if (!valid(value))
+          if (!accepts(socket.type,value,valid,declared ? textureCache : undefined))
             throw new TypeError('Wrong linked value for graph socket ' + name + '.' + key + ': expected ' + description(socket.type));
           return [key, value];
         });
         const previous = marks.get(name), comparable = entries.map(([, value]) => value);
-        const reused = previous?.seed === seed && (!clock || previous.time === time && previous.take === take && previous.sequence === sequence) &&
-          comparable.every((value, i) => {
-            const prior = previous.values[i];
-            return Object.is(value, prior) || bindings[i][2].kind === 'track' && Array.isArray(value) &&
-              Array.isArray(prior) && value.length === prior.length && value.every((n, k) => Object.is(n, prior[k]));
-          });
+        const matches = (value, i) => {
+          const prior = previous.values[i];
+          return Object.is(value, prior) || bindings[i][2].kind === 'track' && Array.isArray(value) &&
+            Array.isArray(prior) && value.length === prior.length && value.every((n, k) => Object.is(n, prior[k]));
+        };
+        const sameSystem = !config.system || previous && control.sameSystem(previous.system, functionExecution.system);
+        const diagnostics = materialDiagnostics && (config.nested || config.op === 'material.paint' || config.op === 'image.convert');
+        const reused = previous?.seed === seed && previous.diagnostics === diagnostics && (!clock || previous.time === time && previous.take === take && previous.sequence === sequence) &&
+          sameSystem && comparable.every(matches);
+        const receipt = trace ? { computeMs: 0, invalidated: [] } : undefined;
+        if (receipt && !reused) {
+          const reasons = receipt.invalidated;
+          if (!previous) reasons.push({ kind: 'cold' });
+          else {
+            if (previous.seed !== seed) reasons.push({ kind: 'seed' });
+            if (clock && previous.time !== time) reasons.push({ kind: 'time' });
+            if (clock && previous.take !== take) reasons.push({ kind: 'take' });
+            if (clock && previous.sequence !== sequence) reasons.push({ kind: 'sequence' });
+            if (!sameSystem) reasons.push({ kind: 'system' });
+            for (const [i, [socket, , link]] of bindings.entries()) {
+              if (matches(comparable[i], i)) continue;
+              reasons.push({ kind: link.kind, socket, ...(link.kind === 'input' && { input: link.id }),
+                ...(link.kind === 'node' && { node: link.id, port: link.port }) });
+            }
+          }
+        }
+        const work = modeling && !reused ? [] : undefined;
+        const evidence=work && {};
         const context = reused ? undefined : { time, ...(take !== undefined && { take }),
-          ...(sequence !== undefined && { sequence }), seed: P.data.hash(name, seed), node: name };
-        return { config, inputs: reused ? undefined : Object.fromEntries(entries), context, comparable, reused, previous };
+          ...(sequence !== undefined && { sequence }), seed: P.data.hash(name, seed), node: name, ...(materialDiagnostics && { materialDiagnostics }), ...(trace && { trace }),
+          ...(work && {modeling, recordWork(receipt) {
+            if (work.length<256) work.push(P.modelingDiagnostics.receipt(receipt));
+            else evidence.workOmitted=(evidence.workOmitted??0)+1;
+          }, recordModeling(value) { evidence.modeling=value; }}) };
+        if (context) Object.defineProperties(context,{
+          textureCache:{value:textureCache},functionExecution:{value:functionExecution}
+        });
+        return { config, inputs: reused ? undefined : Object.fromEntries(entries), context, comparable, reused, previous, work,evidence,receipt,diagnostics };
       }
       function invoke(row, asynchronous = false) {
         const { config: { run, nested }, inputs, context } = row;
-        if (asynchronous && run.async) return run.async(inputs, context);
-        return nested && workers ? run(inputs, context, workers) : run(inputs, context);
+        try {
+          if (asynchronous && run.async) return run.async(inputs, context);
+          return nested && workers ? run(inputs, context, workers) : run(inputs, context);
+        } catch (error) {
+          if (materialDiagnostics && error instanceof Error && Object.isExtensible(error))
+            error.graphMaterialNode = [row.config.name, error.graphMaterialNode].filter(Boolean).join('/');
+          throw error;
+        }
       }
       function complete(row, ...answers) {
-        const { config: { name, run, outputs }, comparable, reused, previous } = row;
+        const { config: { name, run, outputs, system }, comparable, reused, previous, work,evidence,receipt,diagnostics } = row;
+        if (receipt) receipts.set(name, receipt);
         if (reused) pending.set(name, previous);
         else {
+          const started = receipt && !answers.length ? performance.now() : undefined;
           const produced = answers.length ? answers[0] : invoke(row);
+          if (started !== undefined) receipt.computeMs = performance.now() - started;
           if (produced?.then) {
             void Promise.resolve(produced).catch(() => {});
             throw new TypeError('Graph node ' + name + ' needs asynchronous evaluation');
           }
           if (!record(produced)) throw new TypeError('Graph node must return named outputs: ' + name);
-          for (const [key, socket] of Object.entries(outputs))
-            if (!Object.hasOwn(produced, key) || !validator(socket.type)(produced[key]))
-              throw new TypeError('Wrong output from graph node ' + name + '.' + key);
-          pending.set(name, { seed, time, take, sequence, values: comparable, outputs: produced, subgraph: run.inspect?.() });
+          for (const [key, socket] of Object.entries(outputs)) if (!Object.hasOwn(produced, key) || !validator(socket.type)(produced[key])) {
+            const error = new TypeError('Wrong output from graph node ' + name + '.' + key);
+            if (materialDiagnostics) { error.graphMaterialNode = name; error.graphMaterialPort = key; }
+            throw error;
+          }
+          pending.set(name, { seed, diagnostics, time, take, sequence, ...(system && {system:functionExecution.system}), values: comparable, outputs: produced, work:work && Object.freeze(work),
+            modeling:evidence?.modeling,workOmitted:evidence?.workOmitted,
+            subgraph: run.inspect?.() });
         }
       }
       function finish() {
         const status = Object.fromEntries(order.map(name => [name, pending.get(name) === marks.get(name) ? 'cached' : 'evaluated']));
         const outputs = Object.fromEntries(results.map(([key, link]) => [key, resolve(link, values, time, pending)]));
+        if (declared && !validator(stored.result)(outputs.result))
+          throw new TypeError('Wrong value for function result: expected ' + description(stored.result));
         const snapshot = new Map(pending);
         for (const [name, item] of snapshot) marks.set(name, item);
-        return { outputs, status, preview(node, port = 'value') {
+        textures = undefined; // Inspectable frames retain values, while working mip levels are scoped to evaluation.
+        return { outputs, status, outputSource(name) {
+          const link = results.find(([key]) => key === name)?.[1];
+          return link && { kind: link.kind, ...(link.kind === 'node' && { node: link.id, port: link.port }),
+            ...(link.kind === 'input' && { input: link.id }) };
+        }, preview(node, port = 'value') {
           const [name, ...nested] = node.split('/');
           const result = snapshot.get(name);
           if (nested.length && result?.subgraph) return result.subgraph.preview(nested.join('/'), port);
           if (!result || !Object.hasOwn(result.outputs, port))
             throw new RangeError('Unknown graph preview output ' + node + '.' + port);
           return result.outputs[port];
+        }, stage(node) {
+          const [name,...nested]=node.split('/'), result=snapshot.get(name);
+          if (!result) throw new RangeError('Unknown graph stage '+node);
+          if (nested.length) {
+            if (!result.subgraph) throw new RangeError('Unknown graph stage '+node);
+            const stage=result.subgraph.stage(nested.join('/'));
+            return status[name]==='cached' ? {...stage,status:'cached',work:[],workOmitted:0,
+              ...(trace && {receipt:{computeMs:0,invalidated:[]}})} : stage;
+          }
+          const {op,bindings,outputs}=configs.get(name);
+          const cached=status[name]==='cached';
+          return {op,status:status[name],outputs:result.outputs,work:cached?[]:(result.work??[]),
+            workOmitted:cached?0:result.workOmitted,modeling:result.modeling,
+            ...(trace && {receipt:receipts.get(name)}),
+            outputTypes:Object.fromEntries(Object.entries(outputs).map(([port,{type}])=>[port,type])),
+            inputs:Object.fromEntries(bindings.map(([key,{type},link],i)=>[key,{type,kind:link.kind,value:result.values[i],
+              ...(link.kind==='node' && {node:link.id,port:link.port}),
+              ...(link.kind==='input' && {input:link.id})}]))};
         }, inspectGroup(name) { return snapshot.get(name)?.subgraph || null; } };
       }
 
@@ -257,8 +362,11 @@
           const row = prepare(name);
           if (row.reused) complete(row);
           else {
+            const started = row.receipt ? performance.now() : 0;
             const answer = invoke(row, true);
-            complete(row, answer?.then ? await answer : answer);
+            const produced = answer?.then ? await answer : answer;
+            if (row.receipt) row.receipt.computeMs = performance.now() - started;
+            complete(row, produced);
           }
           if (profile) timings[name] = performance.now() - start;
         }
@@ -278,6 +386,7 @@
       }
       return P.data.clone({
         inputs: specInputs,
+        ...(declared && {result:stored.result}),
         nodes: order.map(name => {
           const {op,group,type,outputs,bindings,clock,seed,asset} = configs.get(name);
           return {id:name,op,...(group!==undefined && {group}),...(type!==undefined && {type}),time:clock,outputs,
@@ -295,23 +404,28 @@
         outputs: config.outputs, time: config.clock });
     }
 
-    return Object.freeze({ spec: stored, evaluate, evaluateAsync, parameters, plan, sockets, clear() {
+    return Object.freeze({ spec: stored, readsSystem, evaluate, evaluateAsync, parameters, plan, sockets, clear() {
       if (awaiting) throw new Error('Cannot clear a graph during asynchronous evaluation');
       marks.clear();
       for (const config of configs.values()) config.run?.clear?.();
     } });
   }
 
-  function group(spec, { operations, groups, outputs } = {}) {
+  function group(spec, { operations, groups, outputs, system } = {}) {
     const inputTypes = schema(spec.inputs || {});
-    const inferred = outputs === undefined && create(spec,{operations,groups,planOnly:true}).plan().outputs;
+    const declared = Object.hasOwn(spec,'result');
+    const planned = outputs === undefined || system === undefined ? create(spec,{operations,groups,planOnly:true}) : undefined;
+    const inferred = outputs === undefined && planned.plan().outputs;
     const outputTypes = schema(outputs ?? Object.fromEntries(Object.entries(inferred).map(([name,{type,quantity}]) =>
-      [name,quantity ? {type,quantity} : 'any'])));
-    return { inputs: inputTypes, outputs: outputTypes, expandedNodes:Object.keys(spec.nodes ?? {}).length, time: true, instantiate() {
+      [name,quantity ? {type,quantity} : declared ? type : 'any'])));
+    if (declared && (Object.keys(outputTypes).length !== 1 || outputTypes.result?.type !== spec.result))
+      throw new TypeError('Function group outputs must match its declared result');
+    return { inputs: inputTypes, outputs: outputTypes, expandedNodes:Object.keys(spec.nodes ?? {}).length,
+      time: !declared, system: system ?? planned?.readsSystem, ...(declared && {functionResult:spec.result}), instantiate() {
       const graph = create(spec, { operations, groups });
       let latest;
       const run = (inputs, context, workers) => {
-        latest = graph.evaluate(inputs, workers ? { ...context, workers } : context);
+        latest = graph.evaluate(inputs, workers ? { ...context, textureCache:context.textureCache, functionExecution:context.functionExecution, workers } : context);
         return latest.outputs;
       };
       run.async = async (inputs, context) => {

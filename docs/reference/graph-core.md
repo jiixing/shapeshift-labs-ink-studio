@@ -19,6 +19,95 @@ Origin: headless.
 Get the runnable example with `ink-studio graph describe add --example > example.json`.
 Run it with `ink-studio graph run example.json`.
 
+### attributeElements
+
+
+
+Origin: toolkit.
+
+| Direction | Port | Type | Default | Details |
+| --- | --- | --- | --- | --- |
+| Input | `geometry` | `any` | Required |  |
+| Input | `domain` | `string` | Required | {"choices":["vertex","face","edge","corner","curve-control","splat"]} |
+| Output | `value` | `points` | — |  |
+
+Get the runnable example with `ink-studio graph describe attributeElements --example > example.json`.
+Run it with `ink-studio graph run example.json`.
+
+### attributeLineage
+
+
+
+Origin: toolkit.
+
+| Direction | Port | Type | Default | Details |
+| --- | --- | --- | --- | --- |
+| Input | `domain` | `string` | Required | {"choices":["edge","corner","curve-control","splat"]} |
+| Input | `evidence` | `any` | Required |  |
+| Input | `before` | `any` | `null` |  |
+| Input | `after` | `any` | `null` |  |
+| Input | `options` | `any` | `{}` |  |
+| Output | `value` | `any` | — |  |
+
+Get the runnable example with `ink-studio graph describe attributeLineage --example > example.json`.
+Run it with `ink-studio graph run example.json`.
+
+### attributeMesh
+
+
+
+Origin: toolkit.
+
+| Direction | Port | Type | Default | Details |
+| --- | --- | --- | --- | --- |
+| Input | `mesh` | `any` | Required |  |
+| Input | `options` | `any` | `{}` |  |
+| Input | `vertex` | `any` | `null` |  |
+| Input | `face` | `any` | `null` |  |
+| Input | `edge` | `any` | `null` |  |
+| Input | `corner` | `any` | `null` |  |
+| Output | `value` | `field` | — | {"layout":"Function or native object with a sample method"} |
+
+Get the runnable example with `ink-studio graph describe attributeMesh --example > example.json`.
+Run it with `ink-studio graph run example.json`.
+
+### attributeRemap
+
+
+
+Origin: toolkit.
+
+| Direction | Port | Type | Default | Details |
+| --- | --- | --- | --- | --- |
+| Input | `source` | `any` | Required |  |
+| Input | `domain` | `string` | Required | {"choices":["vertex","face","edge","corner","point","curve","curve-control","instance","splat"]} |
+| Input | `entities` | `points` | Required |  |
+| Input | `lineage` | `any` | Required |  |
+| Input | `options` | `any` | `{}` |  |
+| Output | `value` | `any` | — |  |
+| Output | `report` | `any` | — |  |
+| Output | `field` | `field` | — | {"layout":"Function or native object with a sample method"} |
+
+Get the runnable example with `ink-studio graph describe attributeRemap --example > example.json`.
+Run it with `ink-studio graph run example.json`.
+
+### attributeTable
+
+
+
+Origin: toolkit.
+
+| Direction | Port | Type | Default | Details |
+| --- | --- | --- | --- | --- |
+| Input | `domain` | `string` | Required | {"choices":["vertex","face","edge","corner","point","curve","curve-control","instance","splat"]} |
+| Input | `entities` | `points` | Required |  |
+| Input | `channels` | `any` | `{}` |  |
+| Output | `value` | `any` | — |  |
+| Output | `field` | `field` | — | {"layout":"Function or native object with a sample method"} |
+
+Get the runnable example with `ink-studio graph describe attributeTable --example > example.json`.
+Run it with `ink-studio graph run example.json`.
+
 ### attributeTransfer
 
 
@@ -28,7 +117,7 @@ Origin: toolkit.
 | Direction | Port | Type | Default | Details |
 | --- | --- | --- | --- | --- |
 | Input | `source` | `field` | Required | {"layout":"Function or native object with a sample method"} |
-| Input | `domain` | `string` | Required | {"choices":["vertex","face","point","curve","instance","splat"]} |
+| Input | `domain` | `string` | Required | {"choices":["vertex","face","edge","corner","point","curve","curve-control","instance","splat"]} |
 | Input | `entities` | `points` | Required |  |
 | Input | `options` | `any` | `{}` |  |
 | Output | `value` | `points` | — |  |
@@ -48,6 +137,28 @@ Origin: headless.
 | Output | `value` | `audio` | — | {"layout":"Interleaved PCM with integer sample rate and channel count","samples":[-1,1]} |
 
 Get the runnable example with `ink-studio graph describe audioAsset --example > example.json`.
+Run it with `ink-studio graph run example.json`.
+
+### bitmapAsset
+
+Sample a linked or embedded bitmap at graph time, an explicit frame, or a tile.
+
+Origin: headless.
+Samples the graph clock.
+A literal resource name resolves its declared image intent. A linked name uses typedImage.
+
+| Direction | Port | Type | Default | Details |
+| --- | --- | --- | --- | --- |
+| Input | `name` | `string` | Required |  |
+| Input | `frame` | `integer` | `-1` | {"integer":true,"safe":true,"signed":true,"min":-1} |
+| Input | `tile` | `vec2` | `[0,0]` | {"dimensions":2,"finite":true,"integer":true} |
+| Output | `value` | `colorImage` | — | {"layout":"Typed RGB or RGBA image"} |
+| Output | `info` | `record` | — | {"layout":"Plain named object"} |
+
+- Reads a bitmap resource at native precision by default. Managed color resources are converted to float Ink linear Rec.709.
+- Frame -1 samples the sequence at graph time. Use a frame number or signed UV tile coordinates to select an authored member.
+
+Get the runnable example with `ink-studio graph describe bitmapAsset --example > example.json`.
 Run it with `ink-studio graph run example.json`.
 
 ### densityMesh
@@ -79,6 +190,20 @@ Origin: toolkit.
 
 Get the runnable example with `ink-studio graph describe densityPoints --example > example.cjs`.
 Run it with `node example.cjs`.
+
+### fontAsset
+
+
+
+Origin: headless.
+
+| Direction | Port | Type | Default | Details |
+| --- | --- | --- | --- | --- |
+| Input | `name` | `string` | Required |  |
+| Output | `value` | `fontResource` | — |  |
+
+Get the runnable example with `ink-studio graph describe fontAsset --example > example.json`.
+Run it with `ink-studio graph run example.json`.
 
 ### indexedPngAsset
 
@@ -250,6 +375,20 @@ Samples the graph clock.
 
 Get the runnable example with `ink-studio graph describe rasterLayer --example > example.cjs`.
 Run it with `node example.cjs`.
+
+### svgAsset
+
+
+
+Origin: headless.
+
+| Direction | Port | Type | Default | Details |
+| --- | --- | --- | --- | --- |
+| Input | `name` | `string` | Required |  |
+| Output | `value` | `vectorDocument` | — | {"layout":"Versioned SVG hierarchy and retained editable path segments"} |
+
+Get the runnable example with `ink-studio graph describe svgAsset --example > example.json`.
+Run it with `ink-studio graph run example.json`.
 
 ### tiles
 

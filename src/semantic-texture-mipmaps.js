@@ -12,6 +12,15 @@ const SemanticTextureMipmaps = (() => {
     const len=Math.hypot(...n);
     return len>1e-8?n.map(x=>x/len):fallback;
   };
+  const fromSRGBByte = value => linearByte[value];
+  const toSRGBByte = value => toByte(display(value));
+  function filterNormal(mean, roughnessSquared, variance = 1) {
+    const length = Math.hypot(...mean);
+    return {
+      direction: length > 1e-8 ? mean.map(value => value / length) : [0,0,1],
+      roughness: toByte(Math.sqrt(Math.min(1, roughnessSquared + variance * Math.max(0, 1 - length))))
+    };
+  }
   const rank=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 
   function settings(value) {
@@ -64,11 +73,12 @@ const SemanticTextureMipmaps = (() => {
     return pixels===undefined ? {} : {sourceView:sourceView.slice(),angles:angles.slice()};
   }
 
-  function build({width,height,pigment,normal,roughness=.65,emission,emissionStrength=1,indices,palette,scan}, config=true) {
+  function build({width,height,pigment,normal,roughness=.65,metalness,emission,emissionStrength=1,indices,palette,scan}, config=true) {
     const rule=settings(config), count=width*height;
     if(!rule||![width,height].every(n=>Number.isInteger(n)&&n>0&&n<=1024)||
       !bytes(pigment)||pigment.length!==count*4||normal!==undefined&&(!bytes(normal)||normal.length!==count*4)||
       !unit(roughness)&&(!bytes(roughness)||roughness.length!==count)||
+      metalness!==undefined&&!unit(metalness)&&(!bytes(metalness)||metalness.length!==count)||
       emission!==undefined&&(!bytes(emission)||![count*3,count*4].includes(emission.length)) ||
       !Number.isFinite(emissionStrength)||emissionStrength<0||emissionStrength>1024 ||
       (indices!==undefined||palette!==undefined)&&(!bytes(indices)||indices.length!==count||!Array.isArray(palette)||
@@ -100,7 +110,8 @@ const SemanticTextureMipmaps = (() => {
     for(let w=width,h=height;;w=Math.max(1,w>>1),h=Math.max(1,h>>1)){
       const texels=w*h, layerBytes=texels*4, rgba=new Uint8Array(layerBytes*(3+(captured?1:0)));
       const scaleX=width/w,scaleY=height/h;
-      const sum=new Float64Array(11+captureStride);
+      const sum=new Float64Array(12+captureStride);
+      const metalIndex=sum.length-1;
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
         const left=x*scaleX,right=(x+1)*scaleX,top=y*scaleY,bottom=(y+1)*scaleY;
         sum.fill(0);
@@ -112,6 +123,7 @@ const SemanticTextureMipmaps = (() => {
           for(let c=0;c<7;c++)sum[c+1]+=data[at+c]*weight;
           if(normals)for(let c=0;c<3;c++)sum[c+8]+=normals[p*3+c]*weight;
           if(appearance)for(let c=0;c<4;c++)sum[11+c]+=appearance[p*4+c]*weight;
+          if(metalness!==undefined)sum[metalIndex]+=(typeof metalness==='number'?metalness:metalness[p]/255)*weight;
           if(indices){
             const index=indices[p];
             if(votes[index]===0)used.push(index);
@@ -134,26 +146,27 @@ const SemanticTextureMipmaps = (() => {
         if(chosen>=0) {
           const c=palette[chosen];
           rgba[i]=c>>16; rgba[i+1]=c>>8&255; rgba[i+2]=c&255;
-        } else for(let c=0;c<3;c++)rgba[i+c]=toByte(display(sum[c+1]/area));
+        } else for(let c=0;c<3;c++)rgba[i+c]=toSRGBByte(sum[c+1]/area);
         rgba[i+3]=toByte(area/(scaleX*scaleY));
         const mean=normals?[sum[8]/area,sum[9]/area,sum[10]/area]:[0,0,1];
-        const direction=normalized(mean,[0,0,1]);
-        const variance=Math.max(0,1-Math.hypot(...mean));
+        const filtered=filterNormal(mean,sum[7]/area,rule.variance);
         for(let c=0;c<3;c++){
-          rgba[layerBytes+i+c]=128+Math.round(direction[c]*127);
-          rgba[layerBytes*2+i+c]=toByte(display(sum[4+c]/area));
+          rgba[layerBytes+i+c]=128+Math.round(filtered.direction[c]*127);
+          rgba[layerBytes*2+i+c]=toSRGBByte(sum[4+c]/area);
         }
         if(captured){
           const at=layerBytes*3+i;
           if(sum[14])for(let c=0;c<3;c++)rgba[at+c]=toByte(display(sum[11+c]/sum[14]));
           rgba[at+3]=toByte(sum[14]/area);
         }
-        rgba[layerBytes+i+3]=toByte(Math.sqrt(Math.min(1,sum[7]/area+rule.variance*variance)));
+        rgba[layerBytes+i+3]=filtered.roughness;
+        rgba[layerBytes*2+i+3]=toByte(sum[metalIndex]/area);
       }
       levels.push({width:w,height:h,rgba});
       if(w===1&&h===1)break;
     }
-    return {width,height,levels,rule,emissionStrength,normal:!!normal,scan:capture,captured:!!captured};
+    return {width,height,levels,rule,emissionStrength,normal:!!normal,scan:capture,captured:!!captured,
+      ...(metalness!==undefined && {metalness:true})};
   }
 
   function levelAt(chain,footprint) {
@@ -181,6 +194,7 @@ const SemanticTextureMipmaps = (() => {
     const captured=chain.captured && Array.from(color.rgba.subarray(color.stride*3+color.at,color.stride*3+color.at+4),
       (n,k)=>k===3?n/255:linearByte[n]);
     return {color:Array.from(color.rgba.subarray(color.at,color.at+3),n=>n/255),coverage,visible,normal,roughness,emission,lod,
+      ...(chain.metalness && {metalness:mix(a.rgba[a.at+a.stride*2+3],b.rgba[b.at+b.stride*2+3])/255}),
       ...(captured && {captured})};
   }
 
@@ -205,6 +219,6 @@ const SemanticTextureMipmaps = (() => {
     });
   }
 
-  return Object.freeze({settings,texture,build,levelAt,sample,shade,scanFrame,rank});
+  return Object.freeze({settings,texture,build,levelAt,sample,shade,scanFrame,rank,fromSRGBByte,toSRGBByte,filterNormal});
 })();
 if (typeof module !== 'undefined') module.exports = SemanticTextureMipmaps;

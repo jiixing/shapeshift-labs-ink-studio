@@ -194,16 +194,32 @@
         const mesh = meshes[node.mesh], morphs = mesh?.primitives[0]?.targets?.length,
           weights = node.weights ?? mesh?.weights ?? (morphs ? Array(morphs).fill(0) : undefined);
         world[id] = mul(parent === -1 ? identity : world[parent], local);
+        const metadata = node.extras?.inkStudio;
         return { id, name: node.name, parent: parent === -1 ? null : parent, local, world: world[id],
           ...(mesh && { mesh: node.mesh, materials: mesh.primitives.map(part => part.material ?? null) }),
           ...(node.skin !== undefined && { skin: node.skin }),
-          ...(node.extras?.inkStudio?.pivot && { pivot: structuredClone(node.extras.inkStudio.pivot) }),
+          ...(metadata?.pivot && { pivot: structuredClone(metadata.pivot) }),
+          ...(typeof metadata?.helperId === 'string' && { helper: structuredClone(metadata) }),
+          ...(typeof metadata?.socketId === 'string' && { socketId: metadata.socketId }),
           ...(weights && { weights: weights.slice() })
         };
       });
     }
 
-    return Object.freeze({ [brand]: true, sample,
+    let revision;
+    function assetRevision() {
+      if (revision === undefined) revision = K.authoring.gltfAssetRevisions.describe(document, sample);
+      return revision;
+    }
+    function withRevision(manifest) {
+      const next = structuredClone(document);
+      next.extras = { ...next.extras, inkStudio: { ...next.extras?.inkStudio, assetRevision: manifest } };
+      const asset = create({ document: next, binary });
+      if (!asset.assetRevision()) throw new TypeError('Supply an asset revision manifest');
+      return asset;
+    }
+
+    return Object.freeze({ [brand]: true, sample, assetRevision, withRevision,
       snapshot: () => ({ document: structuredClone(document), binary: binary.slice() }),
       withDocument: next => create({ document: next, binary })
     });

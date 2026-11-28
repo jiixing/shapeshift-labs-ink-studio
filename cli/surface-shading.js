@@ -148,7 +148,7 @@ function surfaceShading(world, options, camera) {
   const sampleSky = sky && ((direction, out) => sky(direction, out, sample.worldPosition));
   const sampleLocal = localReflection && ((layer, ray, axis, detail) =>
     localReflection(layer.probe, sample.worldPosition, ray, layer.roughness, axis, detail));
-  function shade(i, x, y, z, centerX, centerY, centerZ, r, g, b, sx, sy, visit, reflected, paintedAlbedo, stagePaint, planarMatte) {
+  function shade(i, x, y, z, centerX, centerY, centerZ, r, g, b, sx, sy, visit, reflected, paintedAlbedo, stagePaint, planarMatte, inkControls) {
     const offset = i * STRIDE;
     const { position, normal, view } = sample;
     const prepared = materials[surfaceData[offset] - 1];
@@ -190,6 +190,8 @@ function surfaceShading(world, options, camera) {
     const liveVisibility=camera.sunVisibility?.(i,x,y,z);
     const storedVisibility=surfaceData[offset+4]*(camera.cloudShadow?.(x,y,z)??1)*sample.skyAccess;
     sample.visibility=liveVisibility??(art?.curves.shadow?.(storedVisibility)??storedVisibility);
+    sample.roughness=world.splatRoughness?.[i];
+    sample.shadowBandBias=options.shadowBandPaint === false ? 0 : inkControls?.[0] ?? world.renderMetadata?.inkControls?.[i*4];
     const tx = surfaceData[offset + 5],
       ty = surfaceData[offset + 6],
       tz = surfaceData[offset + 7];
@@ -340,6 +342,12 @@ function surfaceShading(world, options, camera) {
   return {
     has, normalAt, surfaceNormal, planar, environment, shade, palettes, constraints, paletteSlots,
     projected, viewColor, bevel, local, thin, paintsBase: i => materials[surfaceData[i * STRIDE] - 1]?.paintsBase,
+    reviewRoughness(i) {
+      const layers = materialFor(i)?.layers?.filter(layer => layer.type === 'specular');
+      if (layers?.length !== 1) return undefined;
+      const { roughness, mask, drive } = layers[0];
+      if (!mask && !drive && Array.isArray(roughness) && roughness[0] === roughness[1]) return roughness[0];
+    },
     finishBeforeFog: i => materials[surfaceData[i * STRIDE] - 1]?.finishBeforeFog,
     reveals: i => materials[surfaceData[i * STRIDE] - 1]?.reveals
   };

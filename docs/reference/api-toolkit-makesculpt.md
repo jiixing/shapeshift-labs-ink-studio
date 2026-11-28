@@ -12,9 +12,13 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.makeSculpt().AZ` | value | `array` | [guide](../../README.md#geometry-and-materials) |
 | `toolkit.makeSculpt().adaptiveSampling` | value | `boolean` | [guide](../../README.md#geometry-and-materials) |
 | `toolkit.makeSculpt().add` | function | `(p, mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
+| `toolkit.makeSculpt().addPaintFinish` | function | `(entity, id, plan, coverage, mask)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
+| `toolkit.makeSculpt().addSurfacePigment` | function | `(entity, id, sample)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
+| `toolkit.makeSculpt().addSurfaceRelief` | function | `(entity, sample)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().amb` | value | `number` | [guide](../../README.md#geometry-and-materials) |
 | `toolkit.makeSculpt().aoK` | value | `number` | [guide](../../README.md#geometry-and-materials) |
 | `toolkit.makeSculpt().aoR` | value | `number` | [guide](../../README.md#geometry-and-materials) |
+| `toolkit.makeSculpt().applyPaintRecesses` | function | `(recesses)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().attr` | function | `(name, fn)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().bake` | function | `()` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().ball` | function | `(c, r, mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
@@ -33,11 +37,12 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.makeSculpt().grp` | function | `(k)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().heightAt` | function | `(x, z, y0, depth)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().keepAttrs` | value | `boolean` | [guide](../../README.md#geometry-and-materials) |
+| `toolkit.makeSculpt().keepPartRenderSdf` | value | `null` | [guide](../../README.md#geometry-and-materials) |
 | `toolkit.makeSculpt().keepReferenceSdf` | value | `boolean` | [guide](../../README.md#geometry-and-materials) |
 | `toolkit.makeSculpt().keepRenderSdf` | value | `boolean` | [guide](../../README.md#geometry-and-materials) |
 | `toolkit.makeSculpt().lathe` | function | `(c, h, rf, mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().lights` | value | `array` | [guide](../../README.md#geometry-and-materials) |
-| `toolkit.makeSculpt().mapSurfaceState` | function | `(material, inverse, pullNormal)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
+| `toolkit.makeSculpt().mapSurfaceState` | function | `(material, inverse, pullNormal, pushNormal)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().mask` | value | `null` | [guide](../../README.md#geometry-and-materials) |
 | `toolkit.makeSculpt().materialAt` | function | `(material, point, normal)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().merge` | value | `number` | [guide](../../README.md#geometry-and-materials) |
@@ -54,6 +59,8 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.makeSculpt().res` | value | `number` | [guide](../../README.md#geometry-and-materials) |
 | `toolkit.makeSculpt().rock` | function | `(c, r, mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().sdf` | function | `(x, y, z)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
+| `toolkit.makeSculpt().sdf.forShadow` | function | `(x, y, z)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
+| `toolkit.makeSculpt().shEmptySpace` | value | `string` | [guide](../../README.md#geometry-and-materials) |
 | `toolkit.makeSculpt().shK` | value | `number` | [guide](../../README.md#geometry-and-materials) |
 | `toolkit.makeSculpt().shLen` | value | `number` | [guide](../../README.md#geometry-and-materials) |
 | `toolkit.makeSculpt().shSteps` | value | `number` | [guide](../../README.md#geometry-and-materials) |
@@ -68,7 +75,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `toolkit.makeSculpt().template` | function | `(build, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().terrain` | function | `(mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().torus` | function | `(c, R, r, mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
-| `toolkit.makeSculpt().transformSolids` | function | `({ point, inverse, direction, scale }, build)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
+| `toolkit.makeSculpt().transformSolids` | function | `(space, build, trackModifierSpace = false)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().tree` | function | `(x, y, z, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().tube` | function | `(pts, r0, r1, mat, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |
 | `toolkit.makeSculpt().vox` | function | `(spec, o)` | [guide](../../README.md#geometry-and-materials), [source](../../src/sculpt.js) |

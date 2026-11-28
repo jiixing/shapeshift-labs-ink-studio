@@ -8,13 +8,279 @@ Members and callable signatures come from the public entry point. Guide links po
 
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
-| `KIT.procedural` | namespace |  | [guide](../../README.md#procedural-worlds), [guide](../brick-meshes.md), [guide](../curvature-lines.md), [guide](../curve-raster-map.md), [guide](../field-fabrication.md) |
+| `KIT.procedural` | namespace |  | [guide](../../README.md#procedural-worlds), [guide](../brick-meshes.md), [guide](../brick-meshes.md#freeform-strokes-on-brick-meshes), [guide](../curvature-lines.md), [guide](../curve-raster-map.md) |
+
+## KIT.procedural.namedNoise
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.namedNoise` | namespace |  |  |
+| `KIT.procedural.namedNoise.create` | function | `(family, options = {}, time = 0)` | [guide](../material-named-noise.md), [source](../../src/kit/paq-generator-noise.js) |
+| `KIT.procedural.namedNoise.families` | value | `array` |  |
 
 ## KIT.procedural.offsetRails
 
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
 | `KIT.procedural.offsetRails` | function | `({path, halfWidth, up=[0,1,0], closed=false, miterLimit=2.5, shareSpan=false}={})` | [guide](../procedural.md#offset-rail-pairs), [source](../../src/kit/pac-offset-rails.js) |
+
+## KIT.procedural.openPbr
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.openPbr` | namespace |  |  |
+| `KIT.procedural.openPbr.colorSpace` | value | `string = "srgb-linear"` |  |
+| `KIT.procedural.openPbr.define` | function | `(parameters = empty, maps = empty)` | [source](../../src/kit/paq-openpbr.js) |
+| `KIT.procedural.openPbr.describe` | function | `(value)` | [source](../../src/kit/paq-openpbr.js) |
+| `KIT.procedural.openPbr.format` | value | `string = "ink-studio/openpbr-core"` |  |
+| `KIT.procedural.openPbr.inputs` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.base_color` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.base_color.default` | value | `array` |  |
+| `KIT.procedural.openPbr.inputs.base_color.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.base_color.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.base_color.type` | value | `string = "color3"` |  |
+| `KIT.procedural.openPbr.inputs.base_color.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.base_diffuse_roughness` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.base_diffuse_roughness.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.base_diffuse_roughness.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.base_diffuse_roughness.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.base_diffuse_roughness.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.base_diffuse_roughness.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.base_metalness` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.base_metalness.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.base_metalness.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.base_metalness.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.base_metalness.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.base_metalness.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.base_weight` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.base_weight.default` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.base_weight.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.base_weight.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.base_weight.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.base_weight.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.coat_color` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.coat_color.default` | value | `array` |  |
+| `KIT.procedural.openPbr.inputs.coat_color.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.coat_color.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.coat_color.type` | value | `string = "color3"` |  |
+| `KIT.procedural.openPbr.inputs.coat_color.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.coat_darkening` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.coat_darkening.default` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.coat_darkening.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.coat_darkening.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.coat_darkening.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.coat_darkening.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.coat_ior` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.coat_ior.default` | value | `number = 1.6` |  |
+| `KIT.procedural.openPbr.inputs.coat_ior.max` | value | `number = null` |  |
+| `KIT.procedural.openPbr.inputs.coat_ior.min` | value | `number = 5e-324` |  |
+| `KIT.procedural.openPbr.inputs.coat_ior.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.coat_ior.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.coat_roughness` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.coat_roughness.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.coat_roughness.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.coat_roughness.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.coat_roughness.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.coat_roughness.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.coat_roughness_anisotropy` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.coat_roughness_anisotropy.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.coat_roughness_anisotropy.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.coat_roughness_anisotropy.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.coat_roughness_anisotropy.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.coat_roughness_anisotropy.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.coat_weight` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.coat_weight.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.coat_weight.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.coat_weight.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.coat_weight.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.coat_weight.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.emission_color` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.emission_color.default` | value | `array` |  |
+| `KIT.procedural.openPbr.inputs.emission_color.max` | value | `number = null` |  |
+| `KIT.procedural.openPbr.inputs.emission_color.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.emission_color.type` | value | `string = "color3"` |  |
+| `KIT.procedural.openPbr.inputs.emission_color.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.emission_luminance` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.emission_luminance.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.emission_luminance.max` | value | `number = null` |  |
+| `KIT.procedural.openPbr.inputs.emission_luminance.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.emission_luminance.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.emission_luminance.units` | value | `string = "nits"` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_color` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.fuzz_color.default` | value | `array` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_color.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_color.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_color.type` | value | `string = "color3"` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_color.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_roughness` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.fuzz_roughness.default` | value | `number = 0.5` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_roughness.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_roughness.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_roughness.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_roughness.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_weight` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.fuzz_weight.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_weight.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_weight.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_weight.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.fuzz_weight.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.geometry_coat_normal` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.geometry_coat_normal.default` | value | `null` |  |
+| `KIT.procedural.openPbr.inputs.geometry_coat_normal.max` | value | `number = null` |  |
+| `KIT.procedural.openPbr.inputs.geometry_coat_normal.min` | value | `number = null` |  |
+| `KIT.procedural.openPbr.inputs.geometry_coat_normal.type` | value | `string = "vector3"` |  |
+| `KIT.procedural.openPbr.inputs.geometry_coat_normal.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.geometry_coat_tangent` | alias | `Alias of KIT.procedural.openPbr.inputs.geometry_coat_normal` |  |
+| `KIT.procedural.openPbr.inputs.geometry_normal` | alias | `Alias of KIT.procedural.openPbr.inputs.geometry_coat_normal` |  |
+| `KIT.procedural.openPbr.inputs.geometry_opacity` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.geometry_opacity.default` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.geometry_opacity.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.geometry_opacity.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.geometry_opacity.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.geometry_opacity.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.geometry_tangent` | alias | `Alias of KIT.procedural.openPbr.inputs.geometry_coat_normal` |  |
+| `KIT.procedural.openPbr.inputs.geometry_thin_walled` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.geometry_thin_walled.default` | value | `boolean = false` |  |
+| `KIT.procedural.openPbr.inputs.geometry_thin_walled.type` | value | `string = "boolean"` |  |
+| `KIT.procedural.openPbr.inputs.specular_color` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.specular_color.default` | value | `array` |  |
+| `KIT.procedural.openPbr.inputs.specular_color.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.specular_color.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.specular_color.type` | value | `string = "color3"` |  |
+| `KIT.procedural.openPbr.inputs.specular_color.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.specular_ior` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.specular_ior.default` | value | `number = 1.5` |  |
+| `KIT.procedural.openPbr.inputs.specular_ior.max` | value | `number = null` |  |
+| `KIT.procedural.openPbr.inputs.specular_ior.min` | value | `number = 5e-324` |  |
+| `KIT.procedural.openPbr.inputs.specular_ior.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.specular_ior.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.specular_roughness` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.specular_roughness.default` | value | `number = 0.3` |  |
+| `KIT.procedural.openPbr.inputs.specular_roughness.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.specular_roughness.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.specular_roughness.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.specular_roughness.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.specular_roughness_anisotropy` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.specular_roughness_anisotropy.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.specular_roughness_anisotropy.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.specular_roughness_anisotropy.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.specular_roughness_anisotropy.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.specular_roughness_anisotropy.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.specular_weight` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.specular_weight.default` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.specular_weight.max` | value | `number = null` |  |
+| `KIT.procedural.openPbr.inputs.specular_weight.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.specular_weight.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.specular_weight.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_color` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.subsurface_color.default` | value | `array` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_color.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_color.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_color.type` | value | `string = "color3"` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_color.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_radius` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.subsurface_radius.default` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_radius.max` | value | `number = null` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_radius.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_radius.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_radius.units` | value | `string = "cm"` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_radius_scale` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.subsurface_radius_scale.default` | value | `array` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_radius_scale.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_radius_scale.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_radius_scale.type` | value | `string = "color3"` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_radius_scale.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_scatter_anisotropy` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.subsurface_scatter_anisotropy.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_scatter_anisotropy.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_scatter_anisotropy.min` | value | `number = -1` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_scatter_anisotropy.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_scatter_anisotropy.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_weight` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.subsurface_weight.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_weight.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_weight.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_weight.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.subsurface_weight.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_ior` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.thin_film_ior.default` | value | `number = 1.4` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_ior.max` | value | `number = null` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_ior.min` | value | `number = 5e-324` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_ior.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_ior.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_thickness` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.thin_film_thickness.default` | value | `number = 0.5` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_thickness.max` | value | `number = null` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_thickness.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_thickness.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_thickness.units` | value | `string = "um"` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_weight` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.thin_film_weight.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_weight.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_weight.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_weight.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.thin_film_weight.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_color` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.transmission_color.default` | value | `array` |  |
+| `KIT.procedural.openPbr.inputs.transmission_color.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.transmission_color.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.transmission_color.type` | value | `string = "color3"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_color.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_depth` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.transmission_depth.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.transmission_depth.max` | value | `number = null` |  |
+| `KIT.procedural.openPbr.inputs.transmission_depth.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.transmission_depth.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_depth.units` | value | `string = "cm"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_dispersion_abbe_number` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.transmission_dispersion_abbe_number.default` | value | `number = 20` |  |
+| `KIT.procedural.openPbr.inputs.transmission_dispersion_abbe_number.max` | value | `number = null` |  |
+| `KIT.procedural.openPbr.inputs.transmission_dispersion_abbe_number.min` | value | `number = 5e-324` |  |
+| `KIT.procedural.openPbr.inputs.transmission_dispersion_abbe_number.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_dispersion_abbe_number.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_dispersion_scale` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.transmission_dispersion_scale.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.transmission_dispersion_scale.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.transmission_dispersion_scale.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.transmission_dispersion_scale.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_dispersion_scale.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_scatter` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.transmission_scatter.default` | value | `array` |  |
+| `KIT.procedural.openPbr.inputs.transmission_scatter.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.transmission_scatter.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.transmission_scatter.type` | value | `string = "color3"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_scatter.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_scatter_anisotropy` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.transmission_scatter_anisotropy.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.transmission_scatter_anisotropy.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.transmission_scatter_anisotropy.min` | value | `number = -1` |  |
+| `KIT.procedural.openPbr.inputs.transmission_scatter_anisotropy.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_scatter_anisotropy.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_weight` | namespace |  |  |
+| `KIT.procedural.openPbr.inputs.transmission_weight.default` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.transmission_weight.max` | value | `number = 1` |  |
+| `KIT.procedural.openPbr.inputs.transmission_weight.min` | value | `number = 0` |  |
+| `KIT.procedural.openPbr.inputs.transmission_weight.type` | value | `string = "float"` |  |
+| `KIT.procedural.openPbr.inputs.transmission_weight.units` | value | `string = "unitless"` |  |
+| `KIT.procedural.openPbr.operations` | namespace |  |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"]` | namespace |  |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].description` | value | `string = "Author OpenPBR Surface values and typed texture bindings using standard input names."` |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].inputs` | namespace |  |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].inputs.maps` | namespace |  |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].inputs.maps.default` | namespace |  |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].inputs.maps.description` | value | `string = "Typed image bindings by standard input name. A map overrides the uniform value."` |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].inputs.maps.type` | value | `string = "record"` |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].inputs.parameters` | namespace |  |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].inputs.parameters.default` | alias | `Alias of KIT.procedural.openPbr.operations["material.openPbr"].inputs.maps.default` |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].inputs.parameters.description` | value | `string = "Uniform OpenPBR inputs in linear sRGB, with nits for emission, centimeters for depth and radius, and micrometers for film thickness."` |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].inputs.parameters.type` | value | `string = "record"` |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].outputs` | namespace |  |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].outputs.report` | value | `string = "record"` |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].outputs.value` | value | `string = "record"` |  |
+| `KIT.procedural.openPbr.operations["material.openPbr"].run` | function | `({ parameters, maps })` | [source](../../src/kit/paq-openpbr.js) |
+| `KIT.procedural.openPbr.read` | function | `(packet)` | [source](../../src/kit/paq-openpbr.js) |
+| `KIT.procedural.openPbr.spec` | value | `string = "1.1.2"` |  |
+| `KIT.procedural.openPbr.version` | value | `number = 1` |  |
 
 ## KIT.procedural.ornament
 
@@ -41,6 +307,82 @@ Members and callable signatures come from the public entry point. Guide links po
 | --- | --- | --- | --- |
 | `KIT.procedural.packing` | namespace |  |  |
 | `KIT.procedural.packing.apollonian` | function | `({ depth = 7, center = [0, 0], radius = 1, rotation = 0, seeds = regular(), minRadius = .001, maxCircles = 6000 } = {})` | [guide](../hyperbolic-mosaics.md), [guide](../hyperbolic-mosaics.md#apollonian-packing), [source](../../src/kit/p42-apollonian-packing.js) |
+
+## KIT.procedural.paintBoil
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.paintBoil` | namespace |  |  |
+| `KIT.procedural.paintBoil.apply` | function | `(form, plan, mark, drawing, gain)` | [source](../../src/kit/p26i-paint-boil.js) |
+| `KIT.procedural.paintBoil.prepare` | function | `(raw)` | [source](../../src/kit/p26i-paint-boil.js) |
+| `KIT.procedural.paintBoil.state` | function | `(plan, time = 0, celTime)` | [source](../../src/kit/p26i-paint-boil.js) |
+
+## KIT.procedural.paintEffects
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.paintEffects` | namespace |  |  |
+| `KIT.procedural.paintEffects.format` | value | `string = "ink-studio/paint-effects-track"` |  |
+| `KIT.procedural.paintEffects.header` | function | `(track,source)` | [source](../../src/kit/p26o-paint-effects.js) |
+| `KIT.procedural.paintEffects.native` | function | `(track,row)` | [source](../../src/kit/p26o-paint-effects.js) |
+| `KIT.procedural.paintEffects.scene` | function | `(source, time=0)` | [source](../../src/kit/p26o-paint-effects.js) |
+
+## KIT.procedural.paintEvaporation
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.paintEvaporation` | namespace |  |  |
+| `KIT.procedural.paintEvaporation.bind` | function | `(stage,layers)` | [source](../../src/kit/p26l-paint-evaporation.js) |
+| `KIT.procedural.paintEvaporation.capture` | function | `(plan)` | [source](../../src/kit/p26l-paint-evaporation.js) |
+| `KIT.procedural.paintEvaporation.format` | value | `string = "ink-studio/paint-evaporation"` |  |
+| `KIT.procedural.paintEvaporation.prepare` | function | `(raw, baked=false)` | [source](../../src/kit/p26l-paint-evaporation.js) |
+| `KIT.procedural.paintEvaporation.reserve` | function | `(B,layers)` | [source](../../src/kit/p26l-paint-evaporation.js) |
+| `KIT.procedural.paintEvaporation.scene` | function | `(source,time=0)` | [source](../../src/kit/p26l-paint-evaporation.js) |
+
+## KIT.procedural.paintFlow
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.paintFlow` | namespace |  |  |
+| `KIT.procedural.paintFlow.fields` | function | `(value, keys)` | [source](../../src/kit/p26n-paint-flow.js) |
+| `KIT.procedural.paintFlow.prepare` | function | `(raw, asset, placement, mask)` | [source](../../src/kit/p26n-paint-flow.js) |
+
+## KIT.procedural.paintLooseness
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.paintLooseness` | namespace |  |  |
+| `KIT.procedural.paintLooseness.dabs` | function | `(guide, interval, settings, limit = 4096, remaining)` | [source](../../src/kit/p26d-paint-looseness.js) |
+| `KIT.procedural.paintLooseness.prepare` | function | `(raw)` | [source](../../src/kit/p26d-paint-looseness.js) |
+| `KIT.procedural.paintLooseness.vary` | function | `(settings, row, family, source)` | [source](../../src/kit/p26d-paint-looseness.js) |
+
+## KIT.procedural.paintRelief
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.paintRelief` | namespace |  |  |
+| `KIT.procedural.paintRelief.gradient` | function | `(relief, form, space, accepts, remaining, heightAt)` | [source](../../src/kit/p26g-paint-relief.js) |
+| `KIT.procedural.paintRelief.prepare` | function | `(raw)` | [source](../../src/kit/p26g-paint-relief.js) |
+
+## KIT.procedural.paintThrob
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.paintThrob` | namespace |  |  |
+| `KIT.procedural.paintThrob.bake` | function | `(raw,readAudio)` | [source](../../src/kit/p26m-paint-throb.js) |
+| `KIT.procedural.paintThrob.format` | value | `string = "ink-studio/paint-throb"` |  |
+| `KIT.procedural.paintThrob.prepare` | function | `(raw, timeline)` | [source](../../src/kit/p26m-paint-throb.js) |
+| `KIT.procedural.paintThrob.scene` | function | `(source,time=0)` | [source](../../src/kit/p26m-paint-throb.js) |
+
+## KIT.procedural.paintWave
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.paintWave` | namespace |  |  |
+| `KIT.procedural.paintWave.format` | value | `string = "ink-studio/painting-wave"` |  |
+| `KIT.procedural.paintWave.prepare` | function | `(raw)` | [source](../../src/kit/p26k-paint-wave.js) |
+| `KIT.procedural.paintWave.scene` | function | `(source,time)` | [source](../../src/kit/p26k-paint-wave.js) |
+| `KIT.procedural.paintWave.stroke` | function | `(shape, frame, {plan,map}, gain)` | [source](../../src/kit/p26k-paint-wave.js) |
 
 ## KIT.procedural.panelFrames
 
@@ -286,7 +628,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.pixelEffects.operations["fx.relight"].inputs.emission` | value | `string = "raster"` | [guide](../headless-authoring.md#pixel-effects-and-raster-analysis), [guide](../tile-attributes.md) |
 | `KIT.procedural.pixelEffects.operations["fx.relight"].inputs.height` | namespace |  | [guide](../headless-authoring.md#pixel-effects-and-raster-analysis), [guide](../tile-attributes.md) |
 | `KIT.procedural.pixelEffects.operations["fx.relight"].inputs.height.default` | value | `null` | [guide](../headless-authoring.md#pixel-effects-and-raster-analysis), [guide](../tile-attributes.md) |
-| `KIT.procedural.pixelEffects.operations["fx.relight"].inputs.height.type` | value | `string = "any"` | [guide](../headless-authoring.md#pixel-effects-and-raster-analysis), [guide](../tile-attributes.md) |
+| `KIT.procedural.pixelEffects.operations["fx.relight"].inputs.height.type` | value | `string = "reliefHeight"` | [guide](../headless-authoring.md#pixel-effects-and-raster-analysis), [guide](../tile-attributes.md) |
 | `KIT.procedural.pixelEffects.operations["fx.relight"].inputs.mask` | namespace |  | [guide](../headless-authoring.md#pixel-effects-and-raster-analysis), [guide](../tile-attributes.md) |
 | `KIT.procedural.pixelEffects.operations["fx.relight"].inputs.mask.default` | value | `null` | [guide](../headless-authoring.md#pixel-effects-and-raster-analysis), [guide](../tile-attributes.md) |
 | `KIT.procedural.pixelEffects.operations["fx.relight"].inputs.mask.type` | value | `string = "any"` | [guide](../headless-authoring.md#pixel-effects-and-raster-analysis), [guide](../tile-attributes.md) |
@@ -396,6 +738,19 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.pixelEffects.tileScramble` | function | `(source, options = {})` | [guide](../headless-authoring.md#scramble-tile-addresses), [guide](../headless-authoring.md#pixel-effects-and-raster-analysis), [guide](../tile-attributes.md), [source](../../src/kit/par-effects-raster-tiles.js) |
 | `KIT.procedural.pixelEffects.tileStrideSlip` | function | `(source, options = {})` | [guide](../headless-authoring.md#slip-tile-row-addresses), [guide](../headless-authoring.md#pixel-effects-and-raster-analysis), [guide](../tile-attributes.md), [source](../../src/kit/par-effects-raster-tiles.js) |
 | `KIT.procedural.pixelEffects.tvStatic` | function | `(source, options = {})` | [guide](../headless-authoring.md#pixel-effects-and-raster-analysis), [guide](../tile-attributes.md), [source](../../src/kit/par-effects-raster.js) |
+
+## KIT.procedural.pixelProcessor
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.pixelProcessor` | namespace |  |  |
+| `KIT.procedural.pixelProcessor.compile` | function | `(program)` | [guide](../pixel-processor.md#a-minimal-program), [guide](../pixel-processor.md#compare-cpu-and-webgpu), [source](../../src/kit/paq-pixel-processor.js) |
+| `KIT.procedural.pixelProcessor.format` | value | `string = "ink-studio/pixel-processor"` |  |
+| `KIT.procedural.pixelProcessor.operations` | namespace |  |  |
+| `KIT.procedural.pixelProcessor.operations["image.pixelProcessor"]` | namespace |  |  |
+| `KIT.procedural.pixelProcessor.operations["image.pixelProcessor"].description` | value | `string = "Run a portable typed per-texel program with named images, parameters, bounded loops and native output precision."` |  |
+| `KIT.procedural.pixelProcessor.operations["image.pixelProcessor"].specialize` | function | `(node)` | [source](../../src/kit/paq-pixel-processor.js) |
+| `KIT.procedural.pixelProcessor.version` | value | `number = 1` |  |
 
 ## KIT.procedural.placeFootprintRequests
 
@@ -775,7 +1130,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
 | `KIT.procedural.rasterSimulation` | namespace |  |  |
-| `KIT.procedural.rasterSimulation.define` | function | `(kind, settings = {}, { seed = 0, dt = 1 / 48, maxTicks = 2400 } = {})` | [source](../../src/kit/par-animate-base.js) |
+| `KIT.procedural.rasterSimulation.define` | function | `(kind, settings = {}, { seed = 0, dt = 1 / 48, maxTicks = 2400 } = {})` | [guide](../flow-maps.md#bind-one-asset-to-four-solvers), [source](../../src/kit/par-animate-base.js) |
 | `KIT.procedural.rasterSimulation.operations` | namespace |  |  |
 | `KIT.procedural.rasterSimulation.operations["anim.feedback"]` | namespace |  |  |
 | `KIT.procedural.rasterSimulation.operations["anim.feedback"].inputs` | namespace |  |  |
@@ -883,7 +1238,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.rasterSimulation.operations["sim.run"].outputs.report` | value | `string = "record"` |  |
 | `KIT.procedural.rasterSimulation.operations["sim.run"].outputs.value` | value | `string = "raster"` |  |
 | `KIT.procedural.rasterSimulation.operations["sim.run"].time` | value | `boolean = true` |  |
-| `KIT.procedural.rasterSimulation.session` | function | `(source, { checkpoint, every = 16, cache = 12, firstTick = checkpoint?.firstTick ?? 0, materialPasses = false } = {})` | [guide](../simulation-checkpoints.md#node-integration), [source](../../src/kit/par-animate-base.js) |
+| `KIT.procedural.rasterSimulation.session` | function | `(source, { checkpoint, every = 16, cache = 12, firstTick = checkpoint?.firstTick ?? 0, materialPasses = false } = {})` | [guide](../flow-maps.md#bind-one-asset-to-four-solvers), [guide](../simulation-checkpoints.md#node-integration), [source](../../src/kit/par-animate-base.js) |
 | `KIT.procedural.rasterSimulation.tickAt` | function | `(time, dt)` | [source](../../src/kit/par-animate-base.js) |
 
 ## KIT.procedural.rasterWarp
@@ -1122,6 +1477,18 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.rasterWarp.surface` | function | `(source,mesh,{alphaThreshold=128,sampling,projection}={})` | [guide](../headless-authoring.md#raster-warps-and-3d-projection), [guide](../headless-authoring.md#program-texture-addresses), [source](../../src/kit/par-distort-raster-world.js) |
 | `KIT.procedural.rasterWarp.timeRemap` | function | `(source,map,options={})` | [guide](../headless-authoring.md#selectively-refresh-a-frame-bank), [guide](../headless-authoring.md#raster-warps-and-3d-projection), [guide](../headless-authoring.md#program-texture-addresses), [source](../../src/kit/par-distort-raster-time.js) |
 
+## KIT.procedural.rationalSurface
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.rationalSurface` | namespace |  | [guide](../headless-authoring.md#weighted-patches-and-trims) |
+| `KIT.procedural.rationalSurface.create` | function | `(source)` | [guide](../headless-authoring.md#weighted-patches-and-trims), [source](../../src/kit/pas-rational-surfaces.js) |
+| `KIT.procedural.rationalSurface.edit` | function | `(source, request)` | [guide](../headless-authoring.md#weighted-patches-and-trims), [source](../../src/kit/pas-rational-surfaces.js) |
+| `KIT.procedural.rationalSurface.format` | value | `string = "ink-studio/rational-surface"` | [guide](../headless-authoring.md#weighted-patches-and-trims) |
+| `KIT.procedural.rationalSurface.inspect` | function | `(source)` | [guide](../headless-authoring.md#weighted-patches-and-trims), [source](../../src/kit/pas-rational-surfaces.js) |
+| `KIT.procedural.rationalSurface.mesh` | function | `(source, { resolution = 24 } = {})` | [guide](../headless-authoring.md#weighted-patches-and-trims), [source](../../src/kit/pas-rational-surfaces.js) |
+| `KIT.procedural.rationalSurface.sample` | function | `(source, uv)` | [guide](../headless-authoring.md#weighted-patches-and-trims), [source](../../src/kit/pas-rational-surfaces.js) |
+
 ## KIT.procedural.relighting
 
 | Member | Kind | Signature or value | Guides and source |
@@ -1219,6 +1586,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.sampling.centeredGridRange` | function | `(domain, count, region = domain)` | [source](../../src/kit/p45-centered-grid-range.js) |
 | `KIT.procedural.sampling.eliminate` | function | `(input, { count, radius, weights, power = 8, progressive = false, maxChecks = 3000000 } = {})` | [source](../../src/kit/p42-sample-layouts.js) |
 | `KIT.procedural.sampling.geodesicSpacing` | function | `(points, links, { distance, candidates, maxTraversals = 3000000 } = {})` | [source](../../src/kit/p43-surface-sample-layouts.js) |
+| `KIT.procedural.sampling.grid` | function | `({bounds, id, origin, step, radius = 0, jitter = 0, seed = 0, accept} = {})` | [source](../../src/kit/p43-surface-sample-layouts.js) |
 | `KIT.procedural.sampling.lloyd` | function | `(input, { bounds, spacing = 0.1, iterations = 4, amount = 1, mask, density, fixed = [], maxCells = 120000, maxChecks = 12000000 } = {})` | [source](../../src/kit/p42-sample-layouts.js) |
 | `KIT.procedural.sampling.patch` | function | `(spec)` | [source](../../src/kit/p43-surface-sample-layouts.js) |
 | `KIT.procedural.sampling.phyllotaxis` | namespace |  | [guide](../surface-phyllotaxis.md), [guide](../surface-phyllotaxis.md#grow-from-one-pole), [guide](../surface-phyllotaxis.md#use-a-curved-surface) |
@@ -1227,6 +1595,38 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.sampling.phyllotaxis.surface` | function | `(chart, options = {})` | [source](../../src/kit/p43-surface-phyllotaxis.js) |
 | `KIT.procedural.sampling.poisson` | function | `(spec = {})` | [source](../../src/kit/p34-poisson-sampling.js) |
 | `KIT.procedural.sampling.triangles` | function | `(input, { count, seed = 0, accept, maxTriangles = 200000 } = {})` | [source](../../src/kit/p43-surface-sample-layouts.js) |
+
+## KIT.procedural.scanProcessing
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.scanProcessing` | namespace |  |  |
+| `KIT.procedural.scanProcessing.operations` | namespace |  |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"]` | namespace |  |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].description` | value | `string = "Register, de-light, repair and tile material scan maps on a shared surface grid."` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].inputs` | namespace |  |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].inputs.defects` | namespace |  |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].inputs.defects.default` | value | `null` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].inputs.defects.type` | value | `string = "any"` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].inputs.illumination` | alias | `Alias of KIT.procedural.scanProcessing.operations["material.scanProcess"].inputs.defects` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].inputs.options` | namespace |  |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].inputs.options.default` | namespace |  |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].inputs.options.type` | value | `string = "record"` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].inputs.source` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].inputs.validity` | namespace |  |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].inputs.validity.default` | namespace |  |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].inputs.validity.type` | value | `string = "record"` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].outputs` | namespace |  |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].outputs.aligned` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].outputs.delit` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].outputs.repaired` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].outputs.repairedMask` | value | `string = "grayImage"` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].outputs.report` | value | `string = "record"` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].outputs.support` | value | `string = "grayImage"` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].outputs.unresolved` | value | `string = "grayImage"` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].outputs.value` | value | `string = "materialChannels"` |  |
+| `KIT.procedural.scanProcessing.operations["material.scanProcess"].run` | function | `({ source, options, defects, illumination, validity })` | [source](../../src/kit/paq-scan-processing.js) |
+| `KIT.procedural.scanProcessing.process` | function | `(source, options = {}, defects = null, illumination = null, validity = {})` | [source](../../src/kit/paq-scan-processing.js) |
 
 ## KIT.procedural.sceneGraph
 
@@ -1245,18 +1645,27 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.sceneGraph.facetedSDF` | function | `(source,{bounds:explicitBounds,time=0,appearance={},...options}={})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
 | `KIT.procedural.sceneGraph.light` | function | `(kind, options = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-scene.js) |
 | `KIT.procedural.sceneGraph.lightOptions` | function | `(lights)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-scene.js) |
+| `KIT.procedural.sceneGraph.measure` | function | `(source)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-mesh.js) |
 | `KIT.procedural.sceneGraph.merge` | function | `(sources)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-mesh.js) |
 | `KIT.procedural.sceneGraph.mesh` | function | `(source)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-base.js) |
 | `KIT.procedural.sceneGraph.object` | function | `(source, { id = 'object', material = id, color: tint, resolution = .075, cells = 52, thickness, emissive = false, facets = false } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-scene.js) |
 | `KIT.procedural.sceneGraph.operations` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.box"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.box"].description` | value | `string = "Build an indexed box with typed center and half sizes."` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.box"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.box"].inputs.center` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.box"].inputs.center.default` | value | `array` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.box"].inputs.center.type` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.box"].inputs.half` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.box"].inputs.half.default` | value | `array` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.box"].inputs.half.type` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.box"].inputs.options` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.box"].inputs.options.default` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.box"].inputs.options.type` | value | `string = "record"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.box"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.box"].outputs.value` | value | `string = "mesh"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.box"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
+| `KIT.procedural.sceneGraph.operations["geo.box"].specialize` | function | `(spec)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["geo.clip"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.clip"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.clip"].inputs.options` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.options` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
@@ -1275,6 +1684,17 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.sceneGraph.operations["geo.extrudeImage"].outputs.report` | value | `string = "record"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.extrudeImage"].outputs.value` | value | `string = "mesh"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.extrudeImage"].run` | function | `({ source, options })` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
+| `KIT.procedural.sceneGraph.operations["geo.measure"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.measure"].description` | value | `string = "Measure indexed geometry bounds, topology counts, materials and attribute channels."` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.measure"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.measure"].inputs.source` | value | `string = "mesh"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.measure"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.measure"].outputs.center` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.measure"].outputs.max` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.measure"].outputs.min` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.measure"].outputs.size` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.measure"].outputs.value` | value | `string = "record"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.measure"].run` | function | `({ source })` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["geo.merge"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.merge"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.merge"].inputs.sources` | value | `string = "array<mesh>"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
@@ -1307,12 +1727,19 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.sceneGraph.operations["geo.sliceStack"].outputs.value` | value | `string = "mesh"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.sliceStack"].run` | function | `({ slices, options })` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["geo.transform"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.transform"].description` | value | `string = "Transform an indexed mesh with typed translation, rotation and scale."` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.transform"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.transform"].inputs.options` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.options` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.transform"].inputs.position` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.center` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.transform"].inputs.rotation` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.center` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.transform"].inputs.scale` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.transform"].inputs.scale.default` | value | `array` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.transform"].inputs.scale.type` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.transform"].inputs.source` | value | `string = "mesh"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.transform"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.transform"].outputs.value` | value | `string = "mesh"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.transform"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
+| `KIT.procedural.sceneGraph.operations["geo.transform"].specialize` | function | `(spec)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["geo.triangulate"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.triangulate"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.triangulate"].inputs.options` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.options` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
@@ -1321,13 +1748,21 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.sceneGraph.operations["geo.triangulate"].outputs.value` | value | `string = "mesh"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.triangulate"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["geo.tube"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.tube"].description` | value | `string = "Construct an indexed tube with typed endpoints, radius and side count."` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.tube"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.tube"].inputs.end` | value | `string = "worldPosition"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.tube"].inputs.options` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.options` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.tube"].inputs.radius` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.tube"].inputs.radius.default` | value | `number = 0.2` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.tube"].inputs.radius.type` | value | `string = "number"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.tube"].inputs.sides` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.tube"].inputs.sides.default` | value | `number = 12` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["geo.tube"].inputs.sides.type` | value | `string = "integer"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.tube"].inputs.start` | value | `string = "worldPosition"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.tube"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.tube"].outputs.value` | value | `string = "mesh"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["geo.tube"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
+| `KIT.procedural.sceneGraph.operations["geo.tube"].specialize` | function | `(spec)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["paper.relief"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["paper.relief"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["paper.relief"].inputs.options` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.options` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
@@ -1424,19 +1859,67 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.sceneGraph.operations["scene.object"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["scene.world"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["scene.world"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
-| `KIT.procedural.sceneGraph.operations["scene.world"].inputs.objects` | value | `string = "array<record>"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["scene.world"].inputs.meshes` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["scene.world"].inputs.meshes.default` | value | `array` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["scene.world"].inputs.meshes.type` | value | `string = "array<sceneMesh>"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["scene.world"].inputs.objects` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["scene.world"].inputs.objects.default` | value | `array` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["scene.world"].inputs.objects.type` | value | `string = "array<record>"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["scene.world"].inputs.options` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.options` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["scene.world"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["scene.world"].outputs.value` | value | `string = "world"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["scene.world"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["scene.world"].seed` | value | `string = "options"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].description` | value | `string = "Assign a stable object ID, material ID, or normalized RGB to a signed field."` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].inputs.color` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].inputs.color.default` | value | `array` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].inputs.color.type` | value | `string = "srgb"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].inputs.materialId` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].inputs.materialId.default` | value | `string = ""` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].inputs.materialId.type` | value | `string = "string"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].inputs.objectId` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].inputs.objectId.default` | value | `string = ""` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].inputs.objectId.type` | value | `string = "string"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].inputs.source` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].outputs.value` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
+| `KIT.procedural.sceneGraph.operations["sdf.attributes"].specialize` | function | `(spec)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
+| `KIT.procedural.sceneGraph.operations["sdf.boolean"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.boolean"].description` | value | `string = "Union, intersect or subtract two signed fields with deterministic surface ownership."` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.boolean"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.boolean"].inputs.a` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.boolean"].inputs.b` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.boolean"].inputs.operation` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.boolean"].inputs.operation.default` | value | `string = "union"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.boolean"].inputs.operation.type` | value | `string = "string"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.boolean"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.boolean"].outputs.value` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.boolean"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["sdf.bound"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bound"].description` | value | `string = "Replace the sampling bounds of a signed field."` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.bound"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
-| `KIT.procedural.sceneGraph.operations["sdf.bound"].inputs.bounds` | value | `string = "record"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bound"].inputs.max` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.transform"].inputs.scale` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bound"].inputs.min` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bound"].inputs.min.default` | value | `array` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bound"].inputs.min.type` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.bound"].inputs.source` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.bound"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.bound"].outputs.value` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.bound"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
+| `KIT.procedural.sceneGraph.operations["sdf.bound"].specialize` | function | `(spec)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
+| `KIT.procedural.sceneGraph.operations["sdf.bounds"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bounds"].description` | value | `string = "Read the minimum, maximum, center and size of a field domain."` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bounds"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bounds"].inputs.source` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bounds"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bounds"].outputs.center` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bounds"].outputs.max` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bounds"].outputs.min` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bounds"].outputs.value` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.bounds"].run` | function | `({ source })` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["sdf.combine"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.combine"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.combine"].inputs.options` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.options` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
@@ -1461,6 +1944,21 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.sceneGraph.operations["sdf.mesh"].outputs.value` | value | `string = "mesh"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.mesh"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["sdf.mesh"].time` | value | `boolean = true` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].description` | value | `string = "Construct a bounded signed primitive with typed size and pose inputs."` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].inputs.center` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.center` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].inputs.kind` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].inputs.kind.default` | value | `string = "sphere"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].inputs.kind.type` | value | `string = "string"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].inputs.radius` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].inputs.radius.default` | value | `number = 0.7` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].inputs.radius.type` | value | `string = "number"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].inputs.rotation` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.center` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].outputs.value` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
+| `KIT.procedural.sceneGraph.operations["sdf.primitive"].specialize` | function | `(spec)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["sdf.render"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.render"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.render"].inputs.camera` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.options` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
@@ -1475,6 +1973,37 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.sceneGraph.operations["sdf.render"].outputs.value` | value | `string = "displayRaster"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.render"].run` | function | `({ source, camera, lights, options }, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["sdf.render"].time` | value | `boolean = true` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].description` | value | `string = "Repeat a bounded field in a finite grid, optionally assigning object IDs from the cell indices."` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].inputs.center` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.center` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].inputs.count` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].inputs.count.default` | value | `array` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].inputs.count.type` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].inputs.idPrefix` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].inputs.idPrefix.default` | value | `string = ""` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].inputs.idPrefix.type` | value | `string = "string"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].inputs.source` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].inputs.spacing` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].inputs.spacing.default` | value | `array` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].inputs.spacing.type` | value | `string = "vec3"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].outputs.value` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.repeat"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"].description` | value | `string = "Query signed distance and surface attributes at a point."` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"].inputs.position` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.center` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"].inputs.source` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"].outputs.color` | value | `string = "srgb"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"].outputs.hasColor` | value | `string = "boolean"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"].outputs.materialId` | value | `string = "string"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"].outputs.objectId` | value | `string = "string"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"].outputs.value` | value | `string = "number"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"].run` | function | `({ source, position }, { time })` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"].system` | value | `boolean = true` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.sample"].time` | value | `boolean = true` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.shape"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.shape"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.shape"].inputs.kind` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
@@ -1490,16 +2019,36 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.sceneGraph.operations["sdf.slices"].inputs.source` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.slices"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.slices"].outputs.layout` | value | `string = "record"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.slices"].outputs.materialId` | value | `string = "array<raster>"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.slices"].outputs.objectId` | value | `string = "array<raster>"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.slices"].outputs.value` | value | `string = "array<raster>"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.slices"].run` | function | `({ source, options }, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["sdf.slices"].time` | value | `boolean = true` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.symmetry"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.symmetry"].description` | value | `string = "Union a field with its reflection across an axis-aligned plane."` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.symmetry"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.symmetry"].inputs.axis` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.symmetry"].inputs.axis.default` | value | `string = "x"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.symmetry"].inputs.axis.type` | value | `string = "string"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.symmetry"].inputs.plane` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.symmetry"].inputs.plane.default` | value | `number = 0` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.symmetry"].inputs.plane.type` | value | `string = "number"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.symmetry"].inputs.source` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.symmetry"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.symmetry"].outputs.value` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.symmetry"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["sdf.transform"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.transform"].description` | value | `string = "Translate, rotate or scale a signed field and its attributes."` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.transform"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.transform"].inputs.options` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.options` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.transform"].inputs.position` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.center` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.transform"].inputs.rotation` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.center` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.operations["sdf.transform"].inputs.scale` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.transform"].inputs.scale` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.transform"].inputs.source` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.transform"].outputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.transform"].outputs.value` | value | `string = "field"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.transform"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
+| `KIT.procedural.sceneGraph.operations["sdf.transform"].specialize` | function | `(spec)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.operations["sdf.voxels"]` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.voxels"].inputs` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["sdf.voxels"].inputs.options` | alias | `Alias of KIT.procedural.sceneGraph.operations["geo.box"].inputs.options` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
@@ -1540,18 +2089,265 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.sceneGraph.operations["voxels.world"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.rasterFrame` | function | `({ w, h, rgb, alpha })` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-trace.js) |
 | `KIT.procedural.sceneGraph.renderSDF` | function | `(source, { width = 128, height = 128, time = 0, camera, lights = [], bounds, color: tint = '#b88964', background = '#171e31', transparent = false, steps = 104, epsilon, stepScale = .76, shades = 8, shadows = true } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-trace.js) |
+| `KIT.procedural.sceneGraph.repeatSDF` | function | `(source, { count = [2, 1, 1], spacing = [1.5, 1.5, 1.5], center = [0, 0, 0], idPrefix = '' } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
 | `KIT.procedural.sceneGraph.scrambleIndices` | function | `(source, options = {})` | [guide](../headless-authoring.md#bounded-mesh-index-scrambling), [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-scramble.js) |
+| `KIT.procedural.sceneGraph.sdfExtent` | function | `(source, override)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
 | `KIT.procedural.sceneGraph.sdfMesh` | function | `(source, { bounds: explicitBounds, time = 0, color: tint = '#b7bccb', ...options } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
+| `KIT.procedural.sceneGraph.sdfOperations` | namespace |  | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.sdfOperations["sdf.attributes"]` | alias | `Alias of KIT.procedural.sceneGraph.operations["sdf.attributes"]` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.sdfOperations["sdf.boolean"]` | alias | `Alias of KIT.procedural.sceneGraph.operations["sdf.boolean"]` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.sdfOperations["sdf.bound"]` | alias | `Alias of KIT.procedural.sceneGraph.operations["sdf.bound"]` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.sdfOperations["sdf.bounds"]` | alias | `Alias of KIT.procedural.sceneGraph.operations["sdf.bounds"]` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.sdfOperations["sdf.combine"]` | alias | `Alias of KIT.procedural.sceneGraph.operations["sdf.combine"]` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.sdfOperations["sdf.primitive"]` | alias | `Alias of KIT.procedural.sceneGraph.operations["sdf.primitive"]` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.sdfOperations["sdf.repeat"]` | alias | `Alias of KIT.procedural.sceneGraph.operations["sdf.repeat"]` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.sdfOperations["sdf.sample"]` | alias | `Alias of KIT.procedural.sceneGraph.operations["sdf.sample"]` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.sdfOperations["sdf.shape"]` | alias | `Alias of KIT.procedural.sceneGraph.operations["sdf.shape"]` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.sdfOperations["sdf.symmetry"]` | alias | `Alias of KIT.procedural.sceneGraph.operations["sdf.symmetry"]` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.sdfOperations["sdf.transform"]` | alias | `Alias of KIT.procedural.sceneGraph.operations["sdf.transform"]` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
+| `KIT.procedural.sceneGraph.sdfSampler` | function | `(source, time = 0)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
 | `KIT.procedural.sceneGraph.sdfSlices` | function | `(source, { width = 32, height = 32, count = 20, axis = 'z', bounds: explicitBounds, time = 0, level = 0, color: tint = '#b7bccb' } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
+| `KIT.procedural.sceneGraph.sdfTagCatalog` | function | `(sources, fallback = '')` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
+| `KIT.procedural.sceneGraph.sdfTags` | function | `(source, time = 0)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
 | `KIT.procedural.sceneGraph.shape` | function | `(kind, { center = [0, 0, 0], radius = .7, half = [.6, .6, .6], round = 0, major = .68, minor = .19, length = 1, rotation = [0, 0, 0] } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
 | `KIT.procedural.sceneGraph.skinSprite` | function | `(source, bind, pose = {}, options = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-rig.js) |
 | `KIT.procedural.sceneGraph.sliceStack` | function | `(slices, options)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-raster.js) |
 | `KIT.procedural.sceneGraph.spritePose` | function | `(tracks, time = 0)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-rig.js) |
+| `KIT.procedural.sceneGraph.symmetrySDF` | function | `(source, { axis = 'x', plane = 0 } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
+| `KIT.procedural.sceneGraph.tagSDF` | function | `(source, { objectId = '', materialId = '', color: pigment } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
 | `KIT.procedural.sceneGraph.transform` | function | `(source, options = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-mesh.js) |
 | `KIT.procedural.sceneGraph.transformSDF` | function | `(source, { bounds: explicitBounds, ...options } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
 | `KIT.procedural.sceneGraph.triangulate` | function | `(rings, { z = 0, color: tint = '#b7bccb' } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-mesh.js) |
 | `KIT.procedural.sceneGraph.tube` | function | `(start, end, { radius = .2, sides = 12, color: tint = '#b7bccb' } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-mesh.js) |
-| `KIT.procedural.sceneGraph.world` | function | `(objects, { seed = 0, lights = [], camera: view, background = '#171d30', look = {}, palette: authoredPalette, style = {}, surfaces } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-scene.js) |
+| `KIT.procedural.sceneGraph.world` | function | `(objects, { seed = 0, lights = [], camera: view, background = '#171d30', look = {}, palette: authoredPalette, style = {}, surfaces, meshes = [] } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-scene.js) |
+
+## KIT.procedural.sculptDetail
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.sculptDetail` | namespace |  |  |
+| `KIT.procedural.sculptDetail.capture` | function | `(coarse,detailed,raw)` | [source](../../src/kit/pcv8-sculpt-detail.js) |
+| `KIT.procedural.sculptDetail.prepare` | function | `(layer)` | [guide](../brick-meshes.md#reproject-sculpt-detail-after-a-coarse-edit), [source](../../src/kit/p59e-sdf-detail-chart.js) |
+| `KIT.procedural.sculptDetail.project` | function | `(raw,coarse,{reach,minWall,minNormalDot=.65,targetFrame,weight,maxSamples=524288}={})` | [source](../../src/kit/pcv8-sculpt-detail.js) |
+
+## KIT.procedural.sculptMasks
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.sculptMasks` | namespace |  |  |
+| `KIT.procedural.sculptMasks.compile` | function | `(raw)` | [source](../../src/kit/p59c-sculpt-masks.js) |
+| `KIT.procedural.sculptMasks.field` | function | `(shape)` | [source](../../src/kit/p59c-sculpt-masks.js) |
+| `KIT.procedural.sculptMasks.prepare` | function | `(raw = {})` | [guide](../brick-meshes.md#retained-sculpt-masks-and-face-sets), [source](../../src/kit/p59c-sculpt-masks.js) |
+
+## KIT.procedural.sdfBrushSurfaces
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.sdfBrushSurfaces` | namespace |  |  |
+| `KIT.procedural.sdfBrushSurfaces.appearance` | function | `(surface,paint)` | [source](../../src/kit/p59a-sdf-brush-surfaces.js) |
+| `KIT.procedural.sdfBrushSurfaces.attach` | function | `(surface,id,change,grid,field,before,inherited,roles,palette)` | [source](../../src/kit/p59a-sdf-brush-surfaces.js) |
+| `KIT.procedural.sdfBrushSurfaces.check` | function | `(surface,roles)` | [source](../../src/kit/p59a-sdf-brush-surfaces.js) |
+
+## KIT.procedural.sdfDerivedAssets
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.sdfDerivedAssets` | namespace |  |  |
+| `KIT.procedural.sdfDerivedAssets.assemble` | function | `(chunks,trace,options,previousShape,describe)` | [source](../../src/kit/pcy-sdf-derived-assets.js) |
+| `KIT.procedural.sdfDerivedAssets.paint` | function | `(bake,source,base)` | [source](../../src/kit/pcy-sdf-derived-assets.js) |
+| `KIT.procedural.sdfDerivedAssets.settings` | function | `(raw={})` | [source](../../src/kit/pcy-sdf-derived-assets.js) |
+| `KIT.procedural.sdfDerivedAssets.splatWorld` | function | `(snapshot,options={})` | [source](../../src/kit/pcy-sdf-derived-assets.js) |
+| `KIT.procedural.sdfDerivedAssets.splats` | function | `(mesh,positions,indices,max)` | [source](../../src/kit/pcy-sdf-derived-assets.js) |
+
+## KIT.procedural.sdfMaterialPaint
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.sdfMaterialPaint` | namespace |  |  |
+| `KIT.procedural.sdfMaterialPaint.maxCells` | value | `number = 4096` |  |
+| `KIT.procedural.sdfMaterialPaint.maxStrokes` | value | `number = 256` |  |
+| `KIT.procedural.sdfMaterialPaint.prepare` | function | `(definition,roles,palette)` | [source](../../src/kit/p26a-sdf-material-paint.js) |
+| `KIT.procedural.sdfMaterialPaint.ramp` | function | `(indices,palette)` | [source](../../src/kit/p26a-sdf-material-paint.js) |
+| `KIT.procedural.sdfMaterialPaint.values` | function | `({ material,masks },roles)` | [source](../../src/kit/p26a-sdf-material-paint.js) |
+
+## KIT.procedural.sdfProtection
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.sdfProtection` | namespace |  |  |
+| `KIT.procedural.sdfProtection.blocked` | function | `(guards,corners,change)` | [source](../../src/kit/p59b-sdf-protection.js) |
+| `KIT.procedural.sdfProtection.check` | function | `(value)` | [source](../../src/kit/p59b-sdf-protection.js) |
+| `KIT.procedural.sdfProtection.faceKey` | function | `(chunk,index,material=true,points=triangle(chunk,index))` | [source](../../src/kit/p59b-sdf-protection.js) |
+| `KIT.procedural.sdfProtection.retainFaces` | function | `(guard,before,after)` | [source](../../src/kit/p59b-sdf-protection.js) |
+| `KIT.procedural.sdfProtection.verify` | function | `(guards,chunks,bricks,previous,dirty)` | [source](../../src/kit/p59b-sdf-protection.js) |
+
+## KIT.procedural.sdfVolumeSpray
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.sdfVolumeSpray` | namespace |  |  |
+| `KIT.procedural.sdfVolumeSpray.prepare` | function | `(strokes)` | [source](../../src/kit/p26c-sdf-volume-spray.js) |
+
+## KIT.procedural.sectionMeshes
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.sectionMeshes` | namespace |  |  |
+| `KIT.procedural.sectionMeshes.anchor` | function | `(input,location,{mesh}={})` | [source](../../src/kit/p59a-section-meshes.js) |
+| `KIT.procedural.sectionMeshes.compile` | function | `(input)` | [source](../../src/kit/p59a-section-meshes.js) |
+| `KIT.procedural.sectionMeshes.create` | function | `(raw)` | [source](../../src/kit/p59a-section-meshes.js) |
+| `KIT.procedural.sectionMeshes.format` | value | `string = "ink-studio/section-mesh"` |  |
+| `KIT.procedural.sectionMeshes.loft` | function | `(sections, options={})` | [source](../../src/kit/p59a-section-meshes.js) |
+| `KIT.procedural.sectionMeshes.plan` | function | `(input, request, { mesh:authored } = {})` | [source](../../src/kit/p59a-section-meshes.js) |
+| `KIT.procedural.sectionMeshes.revision` | function | `(input)` | [source](../../src/kit/p59a-section-meshes.js) |
+| `KIT.procedural.sectionMeshes.revolve` | function | `(outline,origin=[0,0,0],options={})` | [source](../../src/kit/p59a-section-meshes.js) |
+| `KIT.procedural.sectionMeshes.sweep` | function | `(path, profile={}, options={})` | [source](../../src/kit/p59a-section-meshes.js) |
+
+## KIT.procedural.shapeLibrary
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.shapeLibrary` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.compile` | function | `(source)` | [source](../../src/kit/paq-def-shape.js) |
+| `KIT.procedural.shapeLibrary.define` | function | `(source)` | [source](../../src/kit/paq-def-shape.js) |
+| `KIT.procedural.shapeLibrary.open` | function | `(source)` | [guide](../material-shape-library.md#share-shapes-across-bakes), [source](../../src/kit/paq-def-shape.js) |
+| `KIT.procedural.shapeLibrary.operations` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.define"]` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.define"].description` | value | `string = "Validate and preserve an editable signed planar shape definition."` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.define"].inputs` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.define"].inputs.definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.define"].inputs.definition.default` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.define"].inputs.definition.default.radius` | value | `number = 0.1` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.define"].inputs.definition.default.type` | value | `string = "rectangle"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.define"].inputs.definition.type` | value | `string = "record"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.define"].outputs` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.define"].outputs.value` | value | `string = "shape2d"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.define"].run` | function | `({definition})` | [source](../../src/kit/paq-def-shape.js) |
+| `KIT.procedural.shapeLibrary.operations["shape.field"]` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.field"].description` | value | `string = "Use an analytic signed shape or profile in procedural sampling."` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.field"].inputs` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.field"].inputs.source` | value | `string = "shape2d"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.field"].outputs` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.field"].outputs.height` | value | `string = "field"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.field"].outputs.profile` | value | `string = "field"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.field"].outputs.value` | value | `string = "field"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.field"].run` | function | `({source})` | [source](../../src/kit/paq-def-shape.js) |
+| `KIT.procedural.shapeLibrary.operations["shape.library"]` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].description` | value | `string = "Open a versioned library of reusable signed shapes by stable ID."` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.bevel` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.bevel.definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.bevel.definition.height` | value | `number = 0.06` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.bevel.definition.shape` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.bevel.definition.shape.parts` | value | `array` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.bevel.definition.shape.type` | value | `string = "symbol"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.bevel.definition.type` | value | `string = "bevel"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.bevel.definition.width` | value | `number = 0.05` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.bevel.label` | value | `string = "Round beveled crescent"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-linear"]` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-linear"].definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-linear"].definition.height` | value | `number = 0.06` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-linear"].definition.profile` | value | `string = "linear"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-linear"].definition.shape` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-linear"].definition.shape.type` | value | `string = "polygon"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-linear"].definition.type` | value | `string = "bevel"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-linear"].definition.width` | value | `number = 0.055` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-linear"].label` | value | `string = "Linear raised hexagon"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-smooth"]` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-smooth"].definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-smooth"].definition.height` | value | `number = -0.055` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-smooth"].definition.profile` | value | `string = "smooth"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-smooth"].definition.shape` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-smooth"].definition.shape.type` | value | `string = "disc"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-smooth"].definition.side` | value | `string = "both"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-smooth"].definition.type` | value | `string = "bevel"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-smooth"].definition.width` | value | `number = 0.065` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries["bevel-smooth"].label` | value | `string = "Smooth recessed disc"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.crescent` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.crescent.definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.crescent.definition.parts` | value | `array` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.crescent.definition.type` | value | `string = "symbol"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.crescent.label` | value | `string = "Crescent symbol"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.disc` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.disc.definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.disc.definition.type` | value | `string = "disc"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.disc.label` | value | `string = "Disc"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.gradient` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.gradient.definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.gradient.definition.curve` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.gradient.definition.curve.stops` | value | `array` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.gradient.definition.source` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.gradient.definition.source.from` | value | `array` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.gradient.definition.source.to` | value | `array` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.gradient.definition.source.type` | value | `string = "linear"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.gradient.definition.type` | value | `string = "gradient"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.gradient.label` | value | `string = "Gradient bands"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.keyhole` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.keyhole.definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.keyhole.definition.parts` | value | `array` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.keyhole.definition.type` | value | `string = "symbol"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.keyhole.label` | value | `string = "Keyhole symbol"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.linear` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.linear.definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.linear.definition.type` | value | `string = "linear"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.linear.label` | value | `string = "Linear profile"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.polygon` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.polygon.definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.polygon.definition.type` | value | `string = "polygon"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.polygon.label` | value | `string = "Hexagon"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.radial` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.radial.definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.radial.definition.type` | value | `string = "radial"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.radial.label` | value | `string = "Radial profile"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.rectangle` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.rectangle.definition` | alias | `Alias of KIT.procedural.shapeLibrary.operations["shape.define"].inputs.definition.default` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.rectangle.label` | value | `string = "Rounded rectangle"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.spot` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.spot.definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.spot.definition.type` | value | `string = "spot"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.spot.label` | value | `string = "Soft spot"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.star` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.star.definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.star.definition.innerRadius` | value | `number = 0.14` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.star.definition.tips` | value | `number = 4` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.star.definition.type` | value | `string = "star"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.star.label` | value | `string = "Compass star"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.stroke` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.stroke.definition` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.stroke.definition.type` | value | `string = "stroke"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.entries.stroke.label` | value | `string = "Round stroke"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.format` | value | `string = "ink-studio/shape-library"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default.version` | value | `number = 1` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.type` | value | `string = "record"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].outputs` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].outputs.value` | value | `string = "shapeLibrary"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.library"].run` | function | `({source})` | [source](../../src/kit/paq-def-shape.js) |
+| `KIT.procedural.shapeLibrary.operations["shape.pick"]` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.pick"].description` | value | `string = "Select one editable definition by its stable shape library ID."` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.pick"].inputs` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.pick"].inputs.id` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.pick"].inputs.id.default` | value | `string = "rectangle"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.pick"].inputs.id.type` | value | `string = "string"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.pick"].inputs.source` | value | `string = "shapeLibrary"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.pick"].outputs` | namespace |  |  |
+| `KIT.procedural.shapeLibrary.operations["shape.pick"].outputs.value` | value | `string = "shape2d"` |  |
+| `KIT.procedural.shapeLibrary.operations["shape.pick"].run` | function | `({source,id})` | [source](../../src/kit/paq-def-shape.js) |
+| `KIT.procedural.shapeLibrary.pick` | function | `(source,id)` | [source](../../src/kit/paq-def-shape.js) |
+| `KIT.procedural.shapeLibrary.presets` | alias | `Alias of KIT.procedural.shapeLibrary.operations["shape.library"].inputs.source.default` |  |
+| `KIT.procedural.shapeLibrary.types` | value | `array` |  |
+| `KIT.procedural.shapeLibrary.valid` | function | `(value)` | [source](../../src/kit/paq-def-shape.js) |
+| `KIT.procedural.shapeLibrary.validShape` | function | `(value)` | [source](../../src/kit/paq-def-shape.js) |
+
+## KIT.procedural.shapeSweeps
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.shapeSweeps` | namespace |  |  |
+| `KIT.procedural.shapeSweeps.guidePoses` | function | `(poses, path = 'free')` | [source](../../src/kit/p26a-shape-sweeps.js) |
+| `KIT.procedural.shapeSweeps.prepare` | function | `({ brush, poses, step, blendRadius = 0, path = 'free', pressureResponse, looseness }, settings = {})` | [guide](../sculpt-sweeps.md), [source](../../src/kit/p26a-shape-sweeps.js) |
 
 ## KIT.procedural.signalRecovery
 
@@ -1589,6 +2385,36 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.signalRecovery.operations["fx.signalRecovery"].outputs.value` | value | `string = "any"` |  |
 | `KIT.procedural.signalRecovery.operations["fx.signalRecovery"].time` | value | `boolean = true` |  |
 
+## KIT.procedural.smartMasks
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.smartMasks` | namespace |  |  |
+| `KIT.procedural.smartMasks.evaluate` | function | `(recipe, bakes, options = {}, add = null, remove = null)` | [source](../../src/kit/paq-smart-masks.js) |
+| `KIT.procedural.smartMasks.names` | value | `array` |  |
+| `KIT.procedural.smartMasks.operations` | namespace |  |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"]` | namespace |  |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].description` | value | `string = "Generate and inspect a wear or environment mask from aligned geometry bakes and authored corrections."` |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].inputs` | namespace |  |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].inputs.add` | namespace |  |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].inputs.add.default` | value | `null` |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].inputs.add.description` | value | `string = "Optional aligned unitless grayscale correction image."` |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].inputs.add.type` | value | `string = "any"` |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].inputs.bakes` | namespace |  |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].inputs.bakes.description` | value | `string = "Named typed bakes for one UV grid."` |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].inputs.bakes.type` | value | `string = "record"` |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].inputs.options` | namespace |  |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].inputs.options.default` | namespace |  |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].inputs.options.type` | value | `string = "record"` |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].inputs.recipe` | value | `string = "string"` |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].inputs.remove` | alias | `Alias of KIT.procedural.smartMasks.operations["material.smartMask"].inputs.add` |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].outputs` | namespace |  |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].outputs.evidence` | value | `string = "grayImage"` |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].outputs.raw` | value | `string = "grayImage"` |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].outputs.report` | value | `string = "record"` |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].outputs.value` | value | `string = "grayImage"` |  |
+| `KIT.procedural.smartMasks.operations["material.smartMask"].run` | function | `({ recipe, bakes, options, add, remove })` | [source](../../src/kit/paq-smart-masks.js) |
+
 ## KIT.procedural.snapping
 
 | Member | Kind | Signature or value | Guides and source |
@@ -1618,6 +2444,35 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.sparseBricks.create` | function | `({ cell = 0.25, brickSize = 8, base = () => 1 } = {})` | [source](../../src/kit/pcv-sparse-bricks.js) |
 | `KIT.procedural.sparseBricks.isSnapshot` | function | `(value)` | [source](../../src/kit/pcv-sparse-bricks.js) |
 | `KIT.procedural.sparseBricks.sharesBase` | function | `(a,b)` | [source](../../src/kit/pcv-sparse-bricks.js) |
+
+## KIT.procedural.sparseVolume
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.sparseVolume` | namespace |  | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.bake` | function | `({ grid: target, brickSize = 8, fields: requested, maxCells = 250000 } = {}, sample)` | [guide](../sparse-volumes.md#native-field-adapters), [source](../../src/kit/pcv1-sparse-volumes.js) |
+| `KIT.procedural.sparseVolume.bakeSparse` | function | `({ grid: target, brickSize = 8, fields: requested, maxCells = 250000 } = {}, indices, sample)` | [guide](../sparse-volumes.md#native-field-adapters), [source](../../src/kit/pcv1-sparse-volumes.js) |
+| `KIT.procedural.sparseVolume.combine` | function | `(left, right, options = {})` | [guide](../sparse-volumes.md#native-field-adapters), [source](../../src/kit/pcv1-sparse-volumes.js) |
+| `KIT.procedural.sparseVolume.components` | namespace |  | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.components.density` | value | `number = 1` | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.components.fuel` | value | `number = 1` | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.components.signedDistance` | value | `number = 1` | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.components.temperature` | value | `number = 1` | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.components.vapor` | value | `number = 1` | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.components.velocity` | value | `number = 3` | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.create` | function | `(source)` | [guide](../sparse-volumes.md#native-field-adapters), [source](../../src/kit/pcv1-sparse-volumes.js) |
+| `KIT.procedural.sparseVolume.dense` | function | `(source, { channels, maxCells = 250000 } = {})` | [guide](../sparse-volumes.md#native-field-adapters), [source](../../src/kit/pcv1-sparse-volumes.js) |
+| `KIT.procedural.sparseVolume.denseFormat` | value | `string = "ink-studio/dense-volume"` | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.extract` | function | `(source, channels)` | [guide](../sparse-volumes.md#native-field-adapters), [source](../../src/kit/pcv1-sparse-volumes.js) |
+| `KIT.procedural.sparseVolume.format` | value | `string = "ink-studio/sparse-volume"` | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.inspect` | function | `(source)` | [guide](../sparse-volumes.md#native-field-adapters), [source](../../src/kit/pcv1-sparse-volumes.js) |
+| `KIT.procedural.sparseVolume.limits` | namespace |  | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.limits.bricks` | value | `number = 131072` | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.limits.cells` | value | `number = 1000000` | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.limits.storedComponents` | value | `number = 2000000` | [guide](../sparse-volumes.md#native-field-adapters) |
+| `KIT.procedural.sparseVolume.pack` | function | `(source, { maxCells = 250000 } = {})` | [guide](../sparse-volumes.md#native-field-adapters), [source](../../src/kit/pcv1-sparse-volumes.js) |
+| `KIT.procedural.sparseVolume.resample` | function | `(source, options)` | [guide](../sparse-volumes.md#native-field-adapters), [source](../../src/kit/pcv1-sparse-volumes.js) |
+| `KIT.procedural.sparseVolume.sampler` | function | `(source, { filter = 'linear' } = {})` | [guide](../sparse-volumes.md#native-field-adapters), [source](../../src/kit/pcv1-sparse-volumes.js) |
 
 ## KIT.procedural.spatial
 
@@ -1649,6 +2504,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.splatCodec` | namespace |  |  |
 | `KIT.procedural.splatCodec.decode` | function | `(bytes, { maxRows = MAX_ROWS, expectedCount } = {})` | [guide](../procedural.md#delivery-of-baked-rows), [source](../../src/splat-codec.js) |
 | `KIT.procedural.splatCodec.encode` | function | `(data, count = data?.length / STRIDE, { maxPositionError = 0.0001, maxCovarianceError = 0.004 } = {})` | [guide](../procedural.md#delivery-of-baked-rows), [source](../../src/splat-codec.js) |
+| `KIT.procedural.splatCodec.maxEncodedBytes` | function | `(count)` | [source](../../src/splat-codec.js) |
 | `KIT.procedural.splatCodec.version` | value | `number = 1` |  |
 
 ## KIT.procedural.splatOrder
@@ -1668,9 +2524,11 @@ Members and callable signatures come from the public entry point. Guide links po
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
 | `KIT.procedural.splatProvenance` | namespace |  |  |
+| `KIT.procedural.splatProvenance.appendStatic` | function | `(world, additions)` | [source](../../src/splat-provenance.js) |
 | `KIT.procedural.splatProvenance.fromRecords` | function | `(records)` | [source](../../src/splat-provenance.js) |
 | `KIT.procedural.splatProvenance.identities` | function | `(world, { fresh = false } = {})` | [source](../../src/splat-provenance.js) |
 | `KIT.procedural.splatProvenance.join` | function | `(parts, options = {})` | [guide](../pixel-look.md#material-and-surface-provenance), [source](../../src/splat-provenance.js) |
+| `KIT.procedural.splatProvenance.restData` | function | `(world)` | [source](../../src/splat-provenance.js) |
 | `KIT.procedural.splatProvenance.subset` | function | `(world, selection)` | [source](../../src/splat-provenance.js) |
 | `KIT.procedural.splatProvenance.targetKey` | function | `(target)` | [source](../../src/splat-provenance.js) |
 | `KIT.procedural.splatProvenance.validId` | function | `(value)` | [source](../../src/splat-provenance.js) |
@@ -1812,13 +2670,24 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.surfaceState.bind` | function | `(material,locate,palette)` | [source](../../src/kit/pa9-surface-state.js) |
 | `KIT.procedural.surfaceState.channels` | function | `(extra={})` | [source](../../src/kit/pa9-surface-state.js) |
 | `KIT.procedural.surfaceState.correspondence` | function | `(corners,weights)` | [source](../../src/kit/pa9-surface-state.js) |
+| `KIT.procedural.surfaceState.editBounds` | function | `({padding}={})` | [source](../../src/kit/pa9-surface-state.js) |
 | `KIT.procedural.surfaceState.full` | namespace |  |  |
 | `KIT.procedural.surfaceState.full.max` | value | `array` |  |
 | `KIT.procedural.surfaceState.full.min` | value | `array` |  |
 | `KIT.procedural.surfaceState.into` | function | `(point,box=full)` | [source](../../src/kit/pa9-surface-state.js) |
 | `KIT.procedural.surfaceState.isUv` | function | `(value)` | [source](../../src/kit/pa9-surface-state.js) |
-| `KIT.procedural.surfaceState.prepare` | function | `(list=[],{size=[1,1],definitions=defaults}={})` | [source](../../src/kit/pa9-surface-state.js) |
-| `KIT.procedural.surfaceState.projection` | function | `(spec)` | [guide](../deformation-materials.md#retained-sculpts-and-rigs), [source](../../src/kit/pa9-surface-state.js) |
+| `KIT.procedural.surfaceState.materialChannels` | function | `(spec)` | [source](../../src/kit/pa9-surface-state.js) |
+| `KIT.procedural.surfaceState.prepare` | function | `(list=[],{size=[1,1],definitions=defaults,chart}={})` | [source](../../src/kit/pa9-surface-state.js) |
+| `KIT.procedural.surfaceState.projection` | function | `(spec,{coordinatesOnly=false}={})` | [guide](../deformation-materials.md#retained-sculpts-and-rigs), [source](../../src/kit/pa9-surface-state.js) |
 | `KIT.procedural.surfaceState.ramp` | function | `(indices,palette,values)` | [source](../../src/kit/pa9-surface-state.js) |
-| `KIT.procedural.surfaceState.restSampler` | function | `({u,v,stamps})` | [source](../../src/kit/pa9-surface-state.js) |
+| `KIT.procedural.surfaceState.restSampler` | function | `(chart,definitions=materialChannels())` | [source](../../src/kit/pa9-surface-state.js) |
+| `KIT.procedural.surfaceState.valueOf` | function | `(schema,value,add=false)` | [source](../../src/kit/pa9-surface-state.js) |
 | `KIT.procedural.surfaceState.window` | function | `(box)` | [source](../../src/kit/pa9-surface-state.js) |
+
+## KIT.procedural.sweepSnap
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.procedural.sweepSnap` | namespace |  |  |
+| `KIT.procedural.sweepSnap.check` | function | `(raw, shape)` | [source](../../src/kit/p26b-sweep-snap.js) |
+| `KIT.procedural.sweepSnap.resolve` | function | `(shape, settings, distance)` | [source](../../src/kit/p26b-sweep-snap.js) |

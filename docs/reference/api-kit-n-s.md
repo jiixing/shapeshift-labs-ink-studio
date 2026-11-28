@@ -124,11 +124,20 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.parameters` | namespace |  |  |
 | `KIT.parameters.prepare` | function | `(definition)` | [guide](../parameter-bindings.md#simulation-worlds-and-reusable-programs), [source](../../src/kit/p23-parameter-bindings.js) |
 
+## KIT.particleImpacts
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.particleImpacts` | namespace |  |  |
+| `KIT.particleImpacts.compile` | function | `(spec)` | [guide](../secondary-emission.md#author-portable-particle-flights), [source](../../src/kit/pan-particle-impacts.js) |
+| `KIT.particleImpacts.contact` | function | `(hit, { particle, velocity, time, source })` | [source](../../src/kit/pan-particle-impacts.js) |
+| `KIT.particleImpacts.sweep` | function | `(value)` | [source](../../src/kit/pan-particle-impacts.js) |
+
 ## KIT.particles
 
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
-| `KIT.particles` | function | `(st, pool, o)` | [guide](../../README.md#particles-and-interaction), [guide](../../README.md#frame-local-splat-effects), [guide](../headless-authoring.md#hold-or-duplicate-instance-transforms), [guide](../materialisation.md), [source](../../src/kit/k7-particles.js) |
+| `KIT.particles` | function | `(st, pool, o)` | [guide](../../README.md#particles-and-interaction), [guide](../../README.md#frame-local-splat-effects), [guide](../headless-authoring.md#hold-or-duplicate-instance-transforms), [guide](../materialisation.md), [guide](../secondary-emission.md#connect-live-splat-particles), [source](../../src/kit/k7-particles.js) |
 
 ## KIT.passQuality
 
@@ -139,6 +148,29 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.passQuality.prepare` | function | `(value)` | [source](../../src/pass-quality.js) |
 | `KIT.passQuality.prioritize` | function | `(settings,rule)` | [source](../../src/pass-quality.js) |
 | `KIT.passQuality.reflectionPlan` | function | `(settings, ids)` | [source](../../src/pass-quality.js) |
+
+## KIT.pbr
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.pbr` | namespace |  |  |
+| `KIT.pbr.encodeNormal` | function | `(n)` | [guide](../pbr-materials.md), [source](../../src/pbr-materials.js) |
+| `KIT.pbr.finish` | function | `(plan, id, position, roughness, metalness)` | [guide](../pbr-materials.md), [source](../../src/pbr-materials.js) |
+| `KIT.pbr.footprint` | function | `(x, y, scale, sample)` | [guide](../pbr-materials.md), [source](../../src/pbr-materials.js) |
+| `KIT.pbr.glsl` | value | `string` |  |
+| `KIT.pbr.prepare` | function | `(definition, lightsOverride, {palette = [], paletteRoles = {}, surfaceLightRamps, specularSampling, paintShadowBands = true} = {})` | [guide](../pbr-materials.md), [source](../../src/pbr-materials.js) |
+| `KIT.pbr.rampTable` | function | `(plan)` | [guide](../pbr-materials.md), [source](../../src/pbr-materials.js) |
+| `KIT.pbr.restPoint` | function | `(affine, point)` | [guide](../pbr-materials.md), [source](../../src/pbr-materials.js) |
+| `KIT.pbr.restTable` | function | `(world, plan, frameAt, materialAt)` | [guide](../pbr-materials.md), [source](../../src/pbr-materials.js) |
+| `KIT.pbr.restTransform` | function | `(world, i, frame)` | [guide](../pbr-materials.md), [source](../../src/pbr-materials.js) |
+| `KIT.pbr.shade` | function | `(plan, id, sample)` | [guide](../pbr-materials.md), [source](../../src/pbr-materials.js) |
+| `KIT.pbr.shadows` | namespace |  |  |
+| `KIT.pbr.shadows.curveLayers` | value | `number = 4` |  |
+| `KIT.pbr.shadows.pack` | function | `(shadows, offset)` | [source](../../src/pbr-shadows.js) |
+| `KIT.pbr.shadows.prepare` | function | `(plan, world, frames, {layers=[],surfaceOptions,shadowArt,footprint=0,enabled=true,curveMode}={})` | [source](../../src/pbr-shadows.js) |
+| `KIT.pbr.splatBindings` | function | `(world, plan)` | [guide](../pbr-materials.md), [source](../../src/pbr-materials.js) |
+| `KIT.pbr.splatNormal` | function | `(world, i, frame, M)` | [guide](../pbr-materials.md), [source](../../src/pbr-materials.js) |
+| `KIT.pbr.uniforms` | function | `(plan, ramps = rampTable(plan))` | [guide](../pbr-materials.md), [source](../../src/pbr-materials.js) |
 
 ## KIT.pick
 
@@ -214,17 +246,60 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.pixelAdjustments` | namespace |  |  |
 | `KIT.pixelAdjustments.prepare` | function | `(operation,paletteEditor)` | [source](../../src/pixel-adjustments.js) |
 
+## KIT.pixelArtRules
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.pixelArtRules` | namespace |  |  |
+| `KIT.pixelArtRules.applyLook` | function | `(look,compiled)` | [source](../../src/pixel-art-rules.js) |
+| `KIT.pixelArtRules.audit` | function | `(raster,analysis,plan,options = {})` | [source](../../src/pixel-art-rules.js) |
+| `KIT.pixelArtRules.describe` | function | `(plan,options = {})` | [source](../../src/pixel-art-rules.js) |
+| `KIT.pixelArtRules.kinds` | namespace |  |  |
+| `KIT.pixelArtRules.kinds.band` | namespace |  |  |
+| `KIT.pixelArtRules.kinds.band.hint` | value | `string = "Check whether the middle strip can join a larger cluster or break away from the edge."` |  |
+| `KIT.pixelArtRules.kinds.band.label` | value | `string = "Banding"` |  |
+| `KIT.pixelArtRules.kinds.dither` | namespace |  |  |
+| `KIT.pixelArtRules.kinds.dither.hint` | value | `string = "Use an approved pair for this alternating patch."` |  |
+| `KIT.pixelArtRules.kinds.dither.label` | value | `string = "Unpermitted dither pairs"` |  |
+| `KIT.pixelArtRules.kinds.double` | namespace |  |  |
+| `KIT.pixelArtRules.kinds.double.hint` | value | `string = "Check whether removing the inside corner keeps the thin stroke connected."` |  |
+| `KIT.pixelArtRules.kinds.double.label` | value | `string = "Doubles"` |  |
+| `KIT.pixelArtRules.kinds.edge` | namespace |  |  |
+| `KIT.pixelArtRules.kinds.edge.hint` | value | `string = "Check the partial coverage against the asset’s hard edge rule."` |  |
+| `KIT.pixelArtRules.kinds.edge.label` | value | `string = "Edge coverage rules"` |  |
+| `KIT.pixelArtRules.kinds.hole` | namespace |  |  |
+| `KIT.pixelArtRules.kinds.hole.hint` | value | `string = "Check whether the transparent pocket is needed for the silhouette."` |  |
+| `KIT.pixelArtRules.kinds.hole.label` | value | `string = "Small enclosed holes"` |  |
+| `KIT.pixelArtRules.kinds.jaggy` | namespace |  |  |
+| `KIT.pixelArtRules.kinds.jaggy.hint` | value | `string = "Compare this run with its neighbor and check the rhythm of the edge."` |  |
+| `KIT.pixelArtRules.kinds.jaggy.label` | value | `string = "Uneven stairs"` |  |
+| `KIT.pixelArtRules.kinds.orphan` | namespace |  |  |
+| `KIT.pixelArtRules.kinds.orphan.hint` | value | `string = "Check whether the single pixel reads as an accent at 1×."` |  |
+| `KIT.pixelArtRules.kinds.orphan.label` | value | `string = "Isolated pixels"` |  |
+| `KIT.pixelArtRules.kinds.outline` | namespace |  |  |
+| `KIT.pixelArtRules.kinds.outline.hint` | value | `string = "Check whether this authored outline swatch belongs on this edge."` |  |
+| `KIT.pixelArtRules.kinds.outline.label` | value | `string = "Outline rules"` |  |
+| `KIT.pixelArtRules.kinds.ramp` | namespace |  |  |
+| `KIT.pixelArtRules.kinds.ramp.hint` | value | `string = "Use a swatch from the allowed ramps or author a scoped exception."` |  |
+| `KIT.pixelArtRules.kinds.ramp.label` | value | `string = "Unpermitted swatches"` |  |
+| `KIT.pixelArtRules.kinds.tangent` | namespace |  |  |
+| `KIT.pixelArtRules.kinds.tangent.hint` | value | `string = "Check whether the shapes should have a clear gap or a stronger overlap."` |  |
+| `KIT.pixelArtRules.kinds.tangent.label` | value | `string = "Tangent contacts"` |  |
+| `KIT.pixelArtRules.prepare` | function | `(definition,{ swatches,ramps = [],layers = [],frames = [],selections = [] })` | [source](../../src/pixel-art-rules.js) |
+| `KIT.pixelArtRules.scene` | function | `(plan,options = {})` | [source](../../src/pixel-art-rules.js) |
+
 ## KIT.pixelBrushes
 
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
 | `KIT.pixelBrushes` | namespace |  |  |
-| `KIT.pixelBrushes.beginDynamicStroke` | function | `(width,height,raw,emit,grid)` | [source](../../src/pixel-brushes.js) |
+| `KIT.pixelBrushes.beginDynamicStroke` | function | `(width,height,raw,emit,grid,large = false)` | [source](../../src/pixel-brushes.js) |
 | `KIT.pixelBrushes.capture` | function | `({ width,height,read,pixels,rect,anchor,settings } = {})` | [source](../../src/pixel-brushes.js) |
-| `KIT.pixelBrushes.dynamicStroke` | function | `(width,height,brush,samples,emit,grid)` | [source](../../src/pixel-brushes.js) |
+| `KIT.pixelBrushes.dynamicStroke` | function | `(width,height,brush,samples,emit,grid,large = false)` | [source](../../src/pixel-brushes.js) |
 | `KIT.pixelBrushes.footprint` | function | `(raw)` | [source](../../src/pixel-brushes.js) |
 | `KIT.pixelBrushes.format` | value | `string = "ink-studio/pixel-brush"` |  |
 | `KIT.pixelBrushes.resolvePalette` | function | `(brush,entries,{ limit = 255,named = false,used,preserveIds = false } = {})` | [source](../../src/pixel-brushes.js) |
+| `KIT.pixelBrushes.retained` | function | `(raw)` | [source](../../src/pixel-brushes.js) |
 | `KIT.pixelBrushes.shade` | function | `(shading,swatches)` | [source](../../src/pixel-brushes.js) |
 | `KIT.pixelBrushes.stroke` | function | `(width,height,tip,points,emit,grid)` | [source](../../src/pixel-brushes.js) |
 | `KIT.pixelBrushes.validate` | function | `(brush)` | [source](../../src/pixel-brushes.js) |
@@ -237,7 +312,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.pixelCanvasTransforms.coordinate` | function | `(map,value,axis)` | [source](../../src/pixel-canvas-transforms.js) |
 | `KIT.pixelCanvasTransforms.extent` | function | `(width,height)` | [source](../../src/pixel-canvas-transforms.js) |
 | `KIT.pixelCanvasTransforms.guides` | function | `(map,rows)` | [source](../../src/pixel-canvas-transforms.js) |
-| `KIT.pixelCanvasTransforms.plan` | function | `(width,height,operation,trim)` | [source](../../src/pixel-canvas-transforms.js) |
+| `KIT.pixelCanvasTransforms.plan` | function | `(width,height,operation,trim,maxEdge = 512)` | [source](../../src/pixel-canvas-transforms.js) |
 | `KIT.pixelCanvasTransforms.preserve` | function | `(map,previous)` | [source](../../src/pixel-canvas-transforms.js) |
 | `KIT.pixelCanvasTransforms.raster` | function | `(map,slots,alpha)` | [source](../../src/pixel-canvas-transforms.js) |
 | `KIT.pixelCanvasTransforms.region` | function | `(map,pixels)` | [source](../../src/pixel-canvas-transforms.js) |
@@ -265,26 +340,16 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.pixelCraft.backgroundMask` | function | `(img, bg)` | [source](../../src/pixel-craft.js) |
 | `KIT.pixelCraft.colOf` | function | `(rgb, i)` | [source](../../src/pixel-craft.js) |
 | `KIT.pixelCraft.kinds` | namespace |  |  |
-| `KIT.pixelCraft.kinds.band` | namespace |  |  |
-| `KIT.pixelCraft.kinds.band.hint` | value | `string = "Check whether the middle strip can join a larger cluster or break away from the edge."` |  |
-| `KIT.pixelCraft.kinds.band.label` | value | `string = "Banding"` |  |
-| `KIT.pixelCraft.kinds.double` | namespace |  |  |
-| `KIT.pixelCraft.kinds.double.hint` | value | `string = "Check whether removing the inside corner keeps the thin stroke connected."` |  |
-| `KIT.pixelCraft.kinds.double.label` | value | `string = "Doubles"` |  |
-| `KIT.pixelCraft.kinds.hole` | namespace |  |  |
-| `KIT.pixelCraft.kinds.hole.hint` | value | `string = "Check whether the transparent pocket is needed for the silhouette."` |  |
-| `KIT.pixelCraft.kinds.hole.label` | value | `string = "Small enclosed holes"` |  |
-| `KIT.pixelCraft.kinds.jaggy` | namespace |  |  |
-| `KIT.pixelCraft.kinds.jaggy.hint` | value | `string = "Compare this run with its neighbor and check the rhythm of the edge."` |  |
-| `KIT.pixelCraft.kinds.jaggy.label` | value | `string = "Uneven stairs"` |  |
-| `KIT.pixelCraft.kinds.orphan` | namespace |  |  |
-| `KIT.pixelCraft.kinds.orphan.hint` | value | `string = "Check whether the single pixel reads as an accent at 1×."` |  |
-| `KIT.pixelCraft.kinds.orphan.label` | value | `string = "Isolated pixels"` |  |
-| `KIT.pixelCraft.kinds.tangent` | namespace |  |  |
-| `KIT.pixelCraft.kinds.tangent.hint` | value | `string = "Check whether the shapes should have a clear gap or a stronger overlap."` |  |
-| `KIT.pixelCraft.kinds.tangent.label` | value | `string = "Tangent contacts"` |  |
+| `KIT.pixelCraft.kinds.band` | alias | `Alias of KIT.pixelArtRules.kinds.band` |  |
+| `KIT.pixelCraft.kinds.double` | alias | `Alias of KIT.pixelArtRules.kinds.double` |  |
+| `KIT.pixelCraft.kinds.hole` | alias | `Alias of KIT.pixelArtRules.kinds.hole` |  |
+| `KIT.pixelCraft.kinds.jaggy` | alias | `Alias of KIT.pixelArtRules.kinds.jaggy` |  |
+| `KIT.pixelCraft.kinds.orphan` | alias | `Alias of KIT.pixelArtRules.kinds.orphan` |  |
+| `KIT.pixelCraft.kinds.tangent` | alias | `Alias of KIT.pixelArtRules.kinds.tangent` |  |
 | `KIT.pixelCraft.lint` | function | `(img, o = {})` | [source](../../src/pixel-craft.js) |
 | `KIT.pixelCraft.lintMap` | function | `(img, res)` | [source](../../src/pixel-craft.js) |
+| `KIT.pixelCraft.pockets` | function | `(w,h,bg,limit = 9)` | [source](../../src/pixel-craft.js) |
+| `KIT.pixelCraft.regions` | function | `(mark,w,h,locks,owners,layerIds,seeds)` | [source](../../src/pixel-craft.js) |
 
 ## KIT.pixelGrid
 
@@ -327,23 +392,55 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.pixelLayerStack.kinds` | value | `array` |  |
 | `KIT.pixelLayerStack.mergePlan` | function | `(layers,operation)` | [source](../../src/pixel-layer-stack.js) |
 | `KIT.pixelLayerStack.prepare` | function | `(layers)` | [source](../../src/pixel-layer-stack.js) |
+| `KIT.pixelLayerStack.validOffset` | function | `(value)` | [source](../../src/pixel-layer-stack.js) |
+
+## KIT.pixelLighting
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.pixelLighting` | namespace |  | [guide](../pixel-lighting.md#add-it-to-a-preview-or-export) |
+| `KIT.pixelLighting.format` | value | `string = "ink-studio/pixel-lighting"` | [guide](../pixel-lighting.md#add-it-to-a-preview-or-export) |
+| `KIT.pixelLighting.frame` | function | `(spec, options = {})` | [guide](../pixel-lighting.md#add-it-to-a-preview-or-export), [guide](../pixel-lighting.md), [source](../../src/pixel-lighting.js) |
+| `KIT.pixelLighting.maxLights` | value | `number = 8` | [guide](../pixel-lighting.md#add-it-to-a-preview-or-export) |
+| `KIT.pixelLighting.maxShadowSteps` | value | `number = 512` | [guide](../pixel-lighting.md#add-it-to-a-preview-or-export) |
+| `KIT.pixelLighting.prepare` | function | `(spec)` | [guide](../pixel-lighting.md#add-it-to-a-preview-or-export), [guide](../pixel-lighting.md), [source](../../src/pixel-lighting.js) |
+| `KIT.pixelLighting.render` | function | `(spec, options)` | [guide](../pixel-lighting.md#add-it-to-a-preview-or-export), [guide](../pixel-lighting.md), [source](../../src/pixel-lighting.js) |
+
+## KIT.pixelMotionChecks
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.pixelMotionChecks` | namespace |  |  |
+| `KIT.pixelMotionChecks.audit` | function | `(frames,raw)` | [guide](../pixel-art-authoring.md#check-motion-at-native-art-resolution), [source](../../src/pixel-motion-checks.js) |
+| `KIT.pixelMotionChecks.budget` | function | `(w,h,count)` | [source](../../src/pixel-motion-checks.js) |
+| `KIT.pixelMotionChecks.fromRaster` | function | `(raster,metadata)` | [source](../../src/pixel-motion-checks.js) |
+| `KIT.pixelMotionChecks.kinds` | namespace |  |  |
+| `KIT.pixelMotionChecks.kinds.cluster` | value | `string = "Unstable clusters"` |  |
+| `KIT.pixelMotionChecks.kinds.flicker` | value | `string = "Flicker"` |  |
+| `KIT.pixelMotionChecks.kinds.gap` | value | `string = "Lost gaps"` |  |
+| `KIT.pixelMotionChecks.kinds.highlight` | value | `string = "Highlight drift"` |  |
+| `KIT.pixelMotionChecks.registration` | function | `(guides = [],guide)` | [source](../../src/pixel-motion-checks.js) |
+| `KIT.pixelMotionChecks.settings` | function | `(value = {})` | [source](../../src/pixel-motion-checks.js) |
 
 ## KIT.pixelPaintTools
 
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
 | `KIT.pixelPaintTools` | namespace |  |  |
-| `KIT.pixelPaintTools.drawingGrid` | function | `(width,height,settings = {})` | [source](../../src/pixel-paint-tools.js) |
+| `KIT.pixelPaintTools.checkerIndex` | function | `(x,y,size)` | [source](../../src/pixel-paint-tools.js) |
+| `KIT.pixelPaintTools.dimensions` | function | `(width,height,large = false)` | [source](../../src/pixel-paint-tools.js) |
+| `KIT.pixelPaintTools.drawingGrid` | function | `(width,height,settings = {},large = false)` | [source](../../src/pixel-paint-tools.js) |
 | `KIT.pixelPaintTools.eight` | value | `array` |  |
 | `KIT.pixelPaintTools.fillPixels` | function | `(grid,point,matches)` | [source](../../src/pixel-paint-tools.js) |
 | `KIT.pixelPaintTools.four` | value | `array` |  |
 | `KIT.pixelPaintTools.freehand` | function | `(emit,{ pixelPerfect = false } = {})` | [source](../../src/pixel-paint-tools.js) |
 | `KIT.pixelPaintTools.insideEllipse` | function | `(x,y,w,h)` | [source](../../src/pixel-paint-tools.js) |
+| `KIT.pixelPaintTools.labelComponents` | function | `(width, height, steps, selected, { minArea = 1, wrapX = false, wrapY = false, stable = false, chart, describe } = {})` | [source](../../src/pixel-paint-tools.js) |
 | `KIT.pixelPaintTools.region` | function | `(width,height,point,matches,diagonal = false)` | [source](../../src/pixel-paint-tools.js) |
 | `KIT.pixelPaintTools.runs` | function | `(width,indices)` | [source](../../src/pixel-paint-tools.js) |
 | `KIT.pixelPaintTools.segment` | function | `([x,y],[toX,toY],emit)` | [source](../../src/pixel-paint-tools.js) |
 | `KIT.pixelPaintTools.staircase` | function | `(width,height,spec,grid)` | [source](../../src/pixel-paint-tools.js) |
-| `KIT.pixelPaintTools.visit` | function | `(seed, marks, id, matches, { width,height,steps,queue,wrapX,wrapY })` | [source](../../src/pixel-paint-tools.js) |
+| `KIT.pixelPaintTools.visit` | function | `(seed, marks, id, matches, { width,height,steps,queue,wrapX,wrapY,chart })` | [source](../../src/pixel-paint-tools.js) |
 
 ## KIT.pixelProtection
 
@@ -374,6 +471,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.pixelSelectionTransforms` | namespace |  |  |
 | `KIT.pixelSelectionTransforms.capture` | function | `(width,height,{ slots,alpha,palette },mask)` | [source](../../src/pixel-selection-transforms.js) |
 | `KIT.pixelSelectionTransforms.format` | value | `string = "ink-studio/pixel-clipboard"` |  |
+| `KIT.pixelSelectionTransforms.placeMask` | function | `(width,height,mask,origin,settings,emit,maxSize=512)` | [source](../../src/pixel-selection-transforms.js) |
 | `KIT.pixelSelectionTransforms.stage` | function | `(width,height,current,raw,settings = {},{ move = false, named = false, limit = 255, captureSources = false } = {})` | [source](../../src/pixel-selection-transforms.js) |
 | `KIT.pixelSelectionTransforms.validate` | function | `(clip)` | [source](../../src/pixel-selection-transforms.js) |
 
@@ -383,9 +481,10 @@ Members and callable signatures come from the public entry point. Guide links po
 | --- | --- | --- | --- |
 | `KIT.pixelSelections` | namespace |  |  |
 | `KIT.pixelSelections.combine` | function | `(type,base,operand)` | [source](../../src/pixel-selections.js) |
-| `KIT.pixelSelections.fromPixels` | function | `(width,height,pixels)` | [source](../../src/pixel-selections.js) |
-| `KIT.pixelSelections.mask` | function | `(width,height,query,read,recall,matches)` | [source](../../src/pixel-selections.js) |
-| `KIT.pixelSelections.modify` | function | `(width,height,mask,operation)` | [source](../../src/pixel-selections.js) |
+| `KIT.pixelSelections.contains` | function | `(width,height,value)` | [source](../../src/pixel-selections.js) |
+| `KIT.pixelSelections.fromPixels` | function | `(width,height,pixels,large = false)` | [source](../../src/pixel-selections.js) |
+| `KIT.pixelSelections.mask` | function | `(width,height,query,read,recall,matches,intent,large = false)` | [source](../../src/pixel-selections.js) |
+| `KIT.pixelSelections.modify` | function | `(width,height,mask,operation,large = false)` | [source](../../src/pixel-selections.js) |
 | `KIT.pixelSelections.pixels` | function | `(width,mask)` | [source](../../src/pixel-selections.js) |
 | `KIT.pixelSelections.swatch` | function | `(width,query,slots,alpha,ids)` | [source](../../src/pixel-selections.js) |
 
@@ -404,12 +503,12 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.pixelStamps.atlas` | function | `(spec, options)` | [guide](../pixel-stamps.md#drawing-and-timing), [guide](../pixel-stamps.md), [source](../../src/pixel-stamps.js) |
 | `KIT.pixelStamps.catalog` | function | `()` | [guide](../pixel-stamps.md#effect-presets-and-reusable-clips), [source](../../src/pixel-stamp-presets.js) |
 | `KIT.pixelStamps.clip` | function | `(name, { swatches } = {})` | [guide](../contact-marks.md#contact-and-clip-options), [guide](../pixel-stamps.md#effect-presets-and-reusable-clips), [guide](../pixel-tiles.md#draw-the-tile-cels), [source](../../src/pixel-stamp-presets.js) |
-| `KIT.pixelStamps.image` | function | `(spec, { time = 0, scenePalette, paletteRoles, preserveHidden = false } = {})` | [guide](../pixel-stamps.md#drawing-and-timing), [guide](../pixel-stamps.md), [source](../../src/pixel-stamps.js) |
+| `KIT.pixelStamps.image` | function | `(spec, { time = 0, scenePalette, paletteRoles, preserveHidden = false,tag } = {})` | [guide](../pixel-stamps.md#named-playback-ranges), [guide](../pixel-stamps.md#drawing-and-timing), [guide](../pixel-stamps.md), [source](../../src/pixel-stamps.js) |
 | `KIT.pixelStamps.layout` | function | `(spec)` | [guide](../pixel-stamps.md), [source](../../src/pixel-stamps.js) |
 | `KIT.pixelStamps.paint` | function | `(width, height, { slots, rows, strokes } = {})` | [guide](../pixel-stamps.md#drawing-and-timing), [guide](../pixel-stamps.md), [source](../../src/pixel-stamps.js) |
-| `KIT.pixelStamps.place` | function | `(spec, { scenePalette, paletteRoles, pivot, pivotGuide, unitsPerPixel, emissionSlots, mode = 'card', pitch = 0, viewYaw = 0, phase = spec?.phase ?? 0, playback = spec?.playback ?? 'loop', cue, offsets, keepSwatches, ...placement } = {})` | [guide](../pixel-stamps.md#drawing-and-timing), [guide](../pixel-stamps.md), [source](../../src/pixel-stamps.js) |
+| `KIT.pixelStamps.place` | function | `(spec, { scenePalette, paletteRoles, pivot, pivotGuide, unitsPerPixel, emissionSlots, mode = 'card', pitch = 0, viewYaw = 0, phase = spec?.phase ?? 0, playback = spec?.playback ?? 'loop', tag, cue, offsets, keepSwatches, ...placement } = {})` | [guide](../pixel-stamps.md#named-playback-ranges), [guide](../pixel-stamps.md#drawing-and-timing), [guide](../pixel-stamps.md), [source](../../src/pixel-stamps.js) |
 | `KIT.pixelStamps.placements` | function | `(definitions, { scenePalette, paletteRoles } = {})` | [guide](../pixel-stamps.md), [source](../../src/pixel-stamps.js) |
-| `KIT.pixelStamps.prepare` | function | `(spec,{ preserveHidden = false } = {})` | [guide](../pixel-stamps.md), [source](../../src/pixel-stamps.js) |
+| `KIT.pixelStamps.prepare` | function | `(spec,{ preserveHidden = false,tag } = {})` | [guide](../pixel-stamps.md#named-playback-ranges), [guide](../pixel-stamps.md), [source](../../src/pixel-stamps.js) |
 | `KIT.pixelStamps.preset` | function | `(name, options = {})` | [guide](../pixel-stamps.md#effect-presets-and-reusable-clips), [source](../../src/pixel-stamp-presets.js) |
 
 ## KIT.pixelTiles
@@ -448,7 +547,7 @@ Members and callable signatures come from the public entry point. Guide links po
 
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
-| `KIT.pool` | function | `(B, n)` | [guide](../../README.md#particles-and-interaction), [source](../../src/kit/k1-stage.js) |
+| `KIT.pool` | function | `(B, n, flags)` | [guide](../../README.md#particles-and-interaction), [source](../../src/kit/k1-stage.js) |
 
 ## KIT.poseCorrectives
 
@@ -457,6 +556,11 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.poseCorrectives` | namespace |  |  |
 | `KIT.poseCorrectives.bind` | function | `(world,puppet,data)` | [source](../../src/kit/kj-pose-correctives.js) |
 | `KIT.poseCorrectives.forWorld` | function | `(world)` | [guide](../pose-correctives.md#apply-and-review), [source](../../src/kit/kj-pose-correctives.js) |
+| `KIT.poseCorrectives.kernel` | namespace |  |  |
+| `KIT.poseCorrectives.kernel.brush` | function | `(strokes)` | [source](../../src/kit/kj-pose-correctives.js) |
+| `KIT.poseCorrectives.kernel.rotation` | function | `(value)` | [source](../../src/kit/kj-pose-correctives.js) |
+| `KIT.poseCorrectives.kernel.sculpt` | function | `(point,strokes)` | [source](../../src/kit/kj-pose-correctives.js) |
+| `KIT.poseCorrectives.kernel.weight` | function | `(joints, motions)` | [source](../../src/kit/kj-pose-correctives.js) |
 
 ## KIT.presentationTimeline
 
@@ -597,6 +701,16 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.props.starter.with` | function | `(more)` | [guide](../../README.md#rendering-and-command-reference), [source](../../src/kit/kpy-props.js) |
 | `KIT.props.wallBase` | function | `(S, o)` | [guide](../../README.md#rendering-and-command-reference), [source](../../src/kit/kpy-props.js) |
 
+## KIT.protectedLOD
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.protectedLOD` | namespace |  |  |
+| `KIT.protectedLOD.active` | function | `(world, setting)` | [source](../../src/protected-lod.js) |
+| `KIT.protectedLOD.format` | value | `string = "ink-studio/protected-lod-guard"` |  |
+| `KIT.protectedLOD.prepare` | function | `(guard)` | [source](../../src/protected-lod.js) |
+| `KIT.protectedLOD.transitions` | value | `array` |  |
+
 ## KIT.protectedPixels
 
 | Member | Kind | Signature or value | Guides and source |
@@ -707,6 +821,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.renderGraph.addressRaster` | function | `(node, sources, width, height)` | [guide](../../README.md#license), [guide](../render-graph.md), [source](../../src/render-graph.js) |
 | `KIT.renderGraph.create` | function | `(value)` | [guide](../render-graph.md#editing-a-live-graph), [guide](../render-graph.md#bounded-film-and-signal-effects), [guide](../../README.md#license), [guide](../render-graph.md), [source](../../src/render-graph.js) |
 | `KIT.renderGraph.cube` | function | `({ stack, cubeSize: size })` | [guide](../../README.md#license), [guide](../render-graph.md), [source](../../src/render-graph.js) |
+| `KIT.renderGraph.effectProbe` | function | `(world, at, w, h, time, backend)` | [guide](../../README.md#license), [guide](../render-graph.md), [source](../../src/render-graph.js) |
 | `KIT.renderGraph.effects` | namespace |  | [guide](../../README.md#license) |
 | `KIT.renderGraph.effects.budget` | function | `(value = {}, effect = false)` | [guide](../../README.md#license), [source](../../src/render-effects.js) |
 | `KIT.renderGraph.effects.depth` | function | `(value)` | [guide](../../README.md#license), [source](../../src/render-effects.js) |
@@ -725,7 +840,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.renderGraph.feedbackMotion` | function | `({ warp }, time, elapsed, w, h)` | [guide](../../README.md#license), [guide](../render-graph.md), [source](../../src/render-graph.js) |
 | `KIT.renderGraph.history` | function | `({ release = () => {}, releaseAge = release } = {})` | [guide](../render-graph.md#target-scoped-screen-history), [guide](../render-graph.md#fixed-step-playback-and-exports), [guide](../../README.md#license), [guide](../render-graph.md), [source](../../src/render-graph.js) |
 | `KIT.renderGraph.indexedSchedule` | function | `(node, sources, packet)` | [guide](../../README.md#license), [guide](../render-graph.md), [source](../../src/render-graph.js) |
-| `KIT.renderGraph.layer` | function | `(node, w, h, world, time, camera, gl, sceneTime, inputs)` | [guide](../../README.md#license), [source](../../src/kit/ku-render-graph.js) |
+| `KIT.renderGraph.layer` | function | `(node, w, h, world, time, camera, gl, sceneTime, inputs, drawLighting)` | [guide](../../README.md#license), [source](../../src/kit/ku-render-graph.js) |
 | `KIT.renderGraph.motionRaster` | function | `(node, sources, width, height)` | [guide](../../README.md#license), [guide](../render-graph.md), [source](../../src/render-graph.js) |
 | `KIT.renderGraph.ownerGroups` | function | `(world)` | [guide](../../README.md#license), [guide](../render-graph.md), [source](../../src/render-graph.js) |
 | `KIT.renderGraph.prepare` | function | `(value, capture = [])` | [guide](../render-graph.md#bounded-film-and-signal-effects), [guide](../../README.md#license), [guide](../render-graph.md), [source](../../src/render-graph.js) |
@@ -765,12 +880,18 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.renderOutputs.raster` | function | `(frame, channel = 'color', {miss = 0} = {})` | [guide](../render-outputs.md), [guide](../render-outputs.md#pick-and-route-channels), [source](../../src/render-outputs.js) |
 | `KIT.renderOutputs.snapshot` | function | `(frame)` | [guide](../render-outputs.md), [guide](../render-outputs.md#pick-and-route-channels), [source](../../src/render-outputs.js) |
 
+## KIT.revolvePoint
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.revolvePoint` | function | `(c, radius, y, angle)` | [source](../../src/kit/k3-shapes.js) |
+
 ## KIT.rig
 
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
-| `KIT.rig` | function | `(B, S)` | [guide](../../README.md#animation-and-puppets), [guide](../typography.md#sdf-extrusion-and-materialisation), [source](../../src/kit/k1-stage.js) |
-| `KIT.rig.fromGroups` | function | `(stage, groups)` | [guide](../live-scene-hierarchy.md#geometry), [guide](../live-scene-hierarchy.md#import-existing-rigs-and-prefabs), [guide](../../README.md#animation-and-puppets), [guide](../typography.md#sdf-extrusion-and-materialisation), [source](../../src/kit/k1-stage.js) |
+| `KIT.rig` | function | `(B, S)` | [guide](../../README.md#animation-and-puppets), [guide](../live-sun.md#authored-proxy-shadows-for-moving-rigs), [guide](../typography.md#sdf-extrusion-and-materialisation), [source](../../src/kit/k1-stage.js) |
+| `KIT.rig.fromGroups` | function | `(stage, groups)` | [guide](../live-scene-hierarchy.md#geometry), [guide](../live-scene-hierarchy.md#import-existing-rigs-and-prefabs), [guide](../../README.md#animation-and-puppets), [guide](../live-sun.md#authored-proxy-shadows-for-moving-rigs), [guide](../typography.md#sdf-extrusion-and-materialisation), [source](../../src/kit/k1-stage.js) |
 
 ## KIT.ripple
 
@@ -1159,25 +1280,54 @@ Members and callable signatures come from the public entry point. Guide links po
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
 | `KIT.sceneMeshes` | namespace |  | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes) |
-| `KIT.sceneMeshes.create` | function | `({ id, objectId = id, partId, positions: authored, uvs: uvInput, indices, materials, faceMaterials } = {})` | [guide](../compressed-scenery.md#pack-and-render-the-signal-house), [guide](../semantic-texture-mipmaps.md), [guide](../simulation-material-layers.md), [guide](../sprite-reconstruction.md#mixed-representations-on-one-asset), [guide](../texel-coverage.md#relight-and-edit-baked-texels), [source](../../src/scene-meshes.js) |
-| `KIT.sceneMeshes.depthProxy` | function | `({id,positions,indices} = {})` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.bindTileWraps` | function | `(mesh, byFace)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.bounds` | function | `(mesh)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.channelUV` | function | `(mesh, triangle, weights, selector = 'pigment')` | [guide](../mesh-uv.md#bind-separate-material-layouts), [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.clipUV` | function | `(mesh, {min,max,material,face,clip:limit,uvSet='pigment'})` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.create` | function | `({ id, objectId = id, partId, positions: authored, uvs: uvInput, uvSets, uvBindings, normals: normalInput, cornerTints, tintBlend, indices, materials, faceMaterials } = {})` | [guide](../compressed-scenery.md#pack-and-render-the-signal-house), [guide](../pbr-materials.md#carrier-channels), [guide](../semantic-texture-mipmaps.md), [guide](../simulation-material-layers.md), [guide](../sprite-reconstruction.md#mixed-representations-on-one-asset), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.depthProxy` | function | `({id,objectId=id,positions,indices} = {})` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
 | `KIT.sceneMeshes.fromObjectTexels` | function | `(bake, {id,objectId,partId,materialId=id,emissionStrength=1, lighting={}} = {})` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
-| `KIT.sceneMeshes.inspectUV` | function | `(mesh, {material, size, ...options} = {})` | [guide](../mesh-uv.md#reduce-an-authored-mesh), [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.geometry` | function | `(mesh)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.inspectUV` | function | `(mesh, {material, size, uvSet = 'pigment', ...options} = {})` | [guide](../mesh-uv.md#reduce-an-authored-mesh), [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
 | `KIT.sceneMeshes.intersect` | function | `(mesh, {origin,direction,maxDistance}, {V,rayBox,restSpace=false,candidates,pigment=false}, accept)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
 | `KIT.sceneMeshes.layer` | function | `(mesh)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
-| `KIT.sceneMeshes.layers` | function | `(world, enabled, additional)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.layers` | function | `(world, enabled, additional, scanPaint=world.look?.scanPaint)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
 | `KIT.sceneMeshes.list` | function | `(world, enabled, additional=[])` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.objectTexelFrame` | function | `(mesh, frame, expected)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.paintMeshes` | function | `(meshes,asset)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
 | `KIT.sceneMeshes.pose` | function | `(mesh, input)` | [guide](../engraving.md#interactive-meshes-and-curves), [guide](../surface-decals.md#bind-and-switch-receivers), [guide](../surface-grown-strands.md#grow-from-uvs), [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
-| `KIT.sceneMeshes.projector` | function | `(mesh,{at,normal,up,size,depth},{V,procedural:{spatial}})` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
-| `KIT.sceneMeshes.proxyPlan` | function | `(world, enabled, toleranceOverride)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.projector` | function | `(mesh,{at,normal,up,size,depth,minFacing=.25,face},{V,procedural:{spatial}})` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.proxyPlan` | function | `(world, enabled, toleranceOverride, derived=[])` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
 | `KIT.sceneMeshes.rayQuery` | function | `(mesh,{V,procedural:{spatial}})` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
 | `KIT.sceneMeshes.revision` | function | `(mesh)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
 | `KIT.sceneMeshes.sampleProjection` | function | `(mesh, {vertices,weights}, {V})` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
 | `KIT.sceneMeshes.scanFrame` | function | `(daylight=true, appearance=0)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [guide](../semantic-texture-mipmaps.md), [source](../../src/semantic-texture-mipmaps.js) |
+| `KIT.sceneMeshes.scanMaterial` | function | `(mesh,material)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
 | `KIT.sceneMeshes.simulationFrame` | function | `(...args)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
 | `KIT.sceneMeshes.skin` | function | `(mesh, influences)` | [guide](../surface-grown-strands.md#grow-from-uvs), [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
-| `KIT.sceneMeshes.updateObjectTexels` | function | `(mesh, bake)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
-| `KIT.sceneMeshes.uvAnchors` | function | `(mesh, {V, procedural:{spatial}})` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.sourceTriangle` | function | `(mesh, drawTriangle)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.trianglePigment` | function | `(mesh,triangle)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.updateObjectTexels` | function | `(mesh, bake)` | [guide](../pbr-materials.md#carrier-channels), [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.uvAnchors` | function | `(mesh, {V, procedural:{spatial}}, selector = 'pigment')` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.valid` | function | `(mesh)` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+| `KIT.sceneMeshes.withPose` | function | `(mesh, positions, { id = mesh.id, objectId = mesh.objectId } = {})` | [guide](../texel-coverage.md#relight-and-edit-baked-texels), [guide](../textured-surfaces.md#indexed-scene-meshes), [source](../../src/scene-meshes.js) |
+
+## KIT.scenePoses
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.scenePoses` | namespace |  |  |
+| `KIT.scenePoses.bind` | function | `(source,scene,channel,timeline,time,cameraAt)` | [source](../../src/kit/p88b-scene-poses.js) |
+| `KIT.scenePoses.format` | value | `string = "ink-studio/sparse-scene-poses"` |  |
+
+## KIT.sceneRecording
+
+| Member | Kind | Signature or value | Guides and source |
+| --- | --- | --- | --- |
+| `KIT.sceneRecording` | namespace |  |  |
+| `KIT.sceneRecording.bind` | function | `(scene,channel)` | [source](../../src/kit/p88a-scene-recording.js) |
+| `KIT.sceneRecording.planFormat` | value | `string = "ink-studio/scene-recording-plan"` |  |
+| `KIT.sceneRecording.takeFormat` | value | `string = "ink-studio/scene-recording-take"` |  |
 
 ## KIT.screenPrint
 
@@ -1277,7 +1427,8 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.shadowCutouts` | namespace |  |  |
 | `KIT.shadowCutouts.historyKey` | function | `(planes)` | [source](../../src/shadow-cutouts.js) |
 | `KIT.shadowCutouts.occludes` | function | `(planes, origin, direction, distance)` | [source](../../src/shadow-cutouts.js) |
-| `KIT.shadowCutouts.prepare` | function | `(world, { time = 0, interfaceTime, enabled = true, surfaces = world.spriteSurfaces, sprites = world.spriteAtlases, atlasMode, shadowShells = world.shadowShells !== false } = {})` | [source](../../src/shadow-cutouts.js) |
+| `KIT.shadowCutouts.prepare` | function | `(world, { time = 0, interfaceTime, enabled = true, surfaces = world.spriteSurfaces, sprites = world.spriteAtlases, atlasMode, shadowShells = world.shadowShells !== false, accepts } = {})` | [source](../../src/shadow-cutouts.js) |
+| `KIT.shadowCutouts.shellDepth` | function | `({origin:at,normal,u,v,image,mapping,cutoff,shellScale=1},origin,direction,distance)` | [source](../../src/shadow-cutouts.js) |
 
 ## KIT.shafts
 
@@ -1441,6 +1592,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.splatFrames` | namespace |  | [guide](../materialisation.md) |
 | `KIT.splatFrames.covariance` | function | `(data, q, basis, M, transpose = M.tr(basis))` | [guide](../materialisation.md), [source](../../src/splat-frames.js) |
 | `KIT.splatFrames.create` | function | `(world, time, M)` | [guide](../materialisation.md#ownership-and-rendering), [guide](../materialisation.md), [source](../../src/splat-frames.js) |
+| `KIT.splatFrames.interpolatePose` | function | `(previous, current, alpha, { out = new Float32Array(current?.length ?? 0), visible } = {})` | [guide](../shared-time-domains.md#interpolate-a-packed-splat-pose), [guide](../materialisation.md), [source](../../src/splat-frames.js) |
 
 ## KIT.splatInteractionDetail
 
@@ -1501,7 +1653,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.sprite.reconstruction.hits` | function | `(plan, { origin, direction, maxDistance = 100, pixelAt, clip })` | [guide](../sprite-reconstruction.md), [source](../../src/sprite-reconstruction.js) |
 | `KIT.sprite.reconstruction.labels` | function | `(world)` | [guide](../sprite-reconstruction.md), [source](../../src/sprite-reconstruction.js) |
 | `KIT.sprite.reconstruction.light` | function | `(authored, override, time)` | [guide](../sprite-reconstruction.md), [source](../../src/sprite-reconstruction.js) |
-| `KIT.sprite.reconstruction.resolve` | function | `(world, { eye, back, ortho, focal, time = 0, setback = 0, mode = 'auto', atlasTime, impostorBlend } = {})` | [guide](../sprite-reconstruction.md), [source](../../src/sprite-reconstruction.js) |
+| `KIT.sprite.reconstruction.resolve` | function | `(world, { eye, back, ortho, focal, time = 0, setback = 0, mode = 'auto', atlasTime, impostorBlend, retainGeometry, protectedLOD } = {})` | [guide](../sprite-reconstruction.md), [source](../../src/sprite-reconstruction.js) |
 | `KIT.sprite.reconstruction.sprite` | function | `(row, x, y)` | [guide](../sprite-reconstruction.md), [source](../../src/sprite-reconstruction.js) |
 | `KIT.sprite.reconstruction.tile` | function | `(row)` | [guide](../sprite-reconstruction.md), [source](../../src/sprite-reconstruction.js) |
 | `KIT.sprite.scanlineBudget` | namespace |  |  |
@@ -1590,6 +1742,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.surface.prepareDirection` | function | `(settings, palette, paletteRoles)` | [guide](../../README.md#view-dependent-surface-materials), [source](../../src/surface-look.js) |
 | `KIT.surface.prepareFacing` | function | `(settings, palette, paletteRoles, inheritedRamp, validateOnly)` | [guide](../../README.md#view-dependent-surface-materials), [source](../../src/surface-look.js) |
 | `KIT.surface.prepareLightTrack` | function | `(keys)` | [guide](../../README.md#view-dependent-surface-materials), [source](../../src/surface-look.js) |
+| `KIT.surface.prepareLightingRamp` | function | `(definition, palette, roles, id, type)` | [guide](../../README.md#view-dependent-surface-materials), [source](../../src/surface-look.js) |
 | `KIT.surface.preset` | function | `(name, base = {}, overrides)` | [guide](../scene-optics.md#ripple-sources), [guide](../shared-sky-reflections.md#choose-a-reflection-source), [guide](../surface-materials.md#start-with-a-preset), [guide](../../README.md#view-dependent-surface-materials), [source](../../src/kit/kq-surface-presets.js) |
 | `KIT.surface.presets` | value | `array` | [guide](../surface-materials.md#presets), [guide](../../README.md#view-dependent-surface-materials) |
 | `KIT.surface.shade` | function | `(prepared, sample, base, output = [0, 0, 0, 1, 0], trace, visit, onClip, reflected, paint)` | [guide](../../README.md#view-dependent-surface-materials), [source](../../src/surface-look.js) |
@@ -1618,9 +1771,12 @@ Members and callable signatures come from the public entry point. Guide links po
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
 | `KIT.surfaceDecals` | namespace |  |  |
+| `KIT.surfaceDecals.add` | function | `(input,row)` | [source](../../src/kit/p46-surface-decals.js) |
 | `KIT.surfaceDecals.bind` | function | `(world,input,{receivers,graph=world?.sceneGraph}={})` | [guide](../surface-decals.md#bind-and-switch-receivers), [source](../../src/kit/p46-surface-decals.js) |
 | `KIT.surfaceDecals.create` | function | `(input)` | [guide](../surface-decals.md), [source](../../src/kit/p46-surface-decals.js) |
+| `KIT.surfaceDecals.edit` | function | `(input,id,operation)` | [guide](../surface-decals.md#edit-a-decal-layer), [source](../../src/kit/p46-surface-decals.js) |
 | `KIT.surfaceDecals.format` | value | `string = "ink-studio/surface-decals"` |  |
+| `KIT.surfaceDecals.fromBrush` | function | `({id,tip,anchor,pixelSize,grid,opacity,lifetime}={})` | [guide](../surface-decals.md#retained-pixel-brushes), [source](../../src/kit/p46-surface-decals.js) |
 
 ## KIT.surfaceMarks
 
@@ -1656,3 +1812,5 @@ Members and callable signatures come from the public entry point. Guide links po
 | --- | --- | --- | --- |
 | `KIT.sweep` | function | `(S, pts, pf, mat, o)` | [guide](../../README.md#procedural-worlds), [guide](../curve-analysis.md#adaptive-sampling), [guide](../curve-families.md), [guide](../curve-families.md#definitions), [source](../../src/kit/kp-curve.js) |
 | `KIT.sweep.leaf` | function | `(wide, base)` | [guide](../../README.md#procedural-worlds), [guide](../curve-analysis.md#adaptive-sampling), [guide](../curve-families.md), [guide](../curve-families.md#definitions), [source](../../src/kit/kp-curve.js) |
+| `KIT.sweep.mesh` | function | `(path, profile={}, options={})` | [guide](../procedural.md#editable-meshes-from-sweeps-lofts-and-revolves), [guide](../../README.md#procedural-worlds), [guide](../curve-analysis.md#adaptive-sampling), [guide](../curve-families.md), [guide](../curve-families.md#definitions), [source](../../src/kit/p59a-section-meshes.js) |
+| `KIT.sweep.outline` | function | `({ w, h, shape = 'flat', fold = 0, cup = 0, round = .3 }, angle)` | [guide](../../README.md#procedural-worlds), [guide](../curve-analysis.md#adaptive-sampling), [guide](../curve-families.md), [guide](../curve-families.md#definitions), [source](../../src/kit/kp-curve.js) |
