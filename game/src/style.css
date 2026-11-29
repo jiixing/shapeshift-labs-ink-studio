@@ -1,0 +1,5 @@
+html,body{margin:0;height:100%;background:#07060b;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#gl,#hud{position:fixed;left:0;top:0;width:100vw;height:100vh;image-rendering:pixelated;image-rendering:crisp-edges}
+#hud,#hudS{pointer-events:none}
+#hudS{position:fixed;left:0;top:0;width:100vw;height:100vh}
+#gl{cursor:crosshair}
