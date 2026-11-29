@@ -400,6 +400,26 @@ These checks validate the extraction and startup path, not full gameplay balance
 
 ## Running the extracted game
 
+### Vite
+
+From `game/`:
+
+```sh
+npm install
+npm run dev
+```
+
+Build and preview the production bundle:
+
+```sh
+npm run build
+npm run preview
+```
+
+`vite.config.js` uses `src/` as the Vite root and writes production output to `game/dist/`. A small plugin concatenates the classic-script files in their original order into one virtual module, preserving shared globals while allowing Vite to bundle the result. Node `^20.19.0 || >=22.12.0` is required by Vite 8.4.0.
+
+### Plain static server
+
 From `game/src/`, serve the directory over HTTP:
 
 ```sh
