@@ -33,6 +33,10 @@ for (const view of views) {
   execFileSync(process.execPath, [
     cli, 'render', scene,
     '--colored',
+    '--ortho', 'on',
+    '--px', '2',
+    '--zoom', '1.6',
+    '--target', '0,1.65,-0.15',
     '--yaw', String(view.yaw),
     '--w', size, '--h', size,
     '--out', file

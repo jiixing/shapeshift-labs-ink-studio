@@ -1,23 +1,34 @@
-# Handoff - creature-1 viewer and first-pass model
+# Handoff - creature-1 model, viewer and reference refinement
 
 Date: 2026-12-09
 Project: `project/creature-1`
 
 ## Goal
 
-Model the creature in `project/creature-1/ref` as an Ink Studio scene, add a
-render script, and make it viewable in realtime with mouse orbiting.
+Model the creature in `project/creature-1/ref` as an Ink Studio scene, make it
+viewable in realtime with mouse orbiting, then refine it against the three
+orthogonal references in at most two rounds.
 
 ## Deliverables
 
 | Path | Status | What it is |
 | --- | --- | --- |
-| `project/creature-1/creature-1.js` | done, first pass | Parametric Ink Studio scene for the creature. All dimensions and colours are in `CONFIG`. |
+| `project/creature-1/creature-1.js` | done, refined | Parametric Ink Studio scene. All dimensions, colours and the light are in `CONFIG`. |
 | `project/creature-1/script/render.js` | done, verified | Renders front / three-quarter / side / back PNGs into `project/creature-1/out`. |
 | `project/creature-1/script/serve.js` | done, verified | Static server for the repo root plus an in-memory `/ink-studio.browser.js` toolkit bundle. Default port 5173, override with `PORT`. |
 | `project/creature-1/viewer.html` | done, verified | Realtime WebGL viewer. Drag orbits, wheel zooms, double-click resets. Rebuilds the creature from `creature-1.js` on reload. |
-| `project/creature-1/out/*.png` | generated | Rendered views from `script/render.js`. |
+| `project/creature-1/out/round1-*.png`, `round2-*.png` | generated | Per-round hemuli screenshots and reference side-by-side sheets. |
+| `project/creature-1/out/wip-*.png`, `ref-crop-*.png` | generated | Intermediate orthographic renders and enlarged reference crops used while modelling. |
 | `analysis/create-object-workflow.md` | done (earlier task) | How to create and display an object in Ink Studio. |
+
+## What the references show
+
+A cartoon alien caterpillar: a segmented grub body with a big front bulb, flank
+spots, dorsal spikes and an upturned tail; a ringed neck leaning back, shaded
+green to olive to red; a wide head with three large eyes and a crown of thin
+tentacles; two arms with pale claws; five pairs of thin legs. The header of
+`creature-1.js` describes each part and the coordinate convention (+Z is the
+front, yaw 0 shows it).
 
 ## How to run
 
@@ -31,55 +42,36 @@ node project/creature-1/script/serve.js
 # open http://localhost:5173/project/creature-1/viewer.html
 ```
 
+## Refinement rounds
+
+Both rounds were compared against the references with hemuli screenshots of the
+viewer at yaw 0, PI/2 and PI; `out/round<N>-compare-<view>.png` puts the
+reference on the left and the model on the right.
+
+- **Round 1** (`out/round1-compare-*.png`): anatomy rebuilt from the references
+  (the first pass had been inferred from silhouettes and colour clusters).
+- **Round 2** (`out/round2-compare-*.png`): head and eyes enlarged, neck
+  thickened with deeper rings, body fattened, tail lengthened with a red tip,
+  the red drip moved onto the front surface, crown widened and thinned, legs
+  lengthened and splayed.
+
+Two rounds was the agreed limit. What is still off is listed under "known
+differences" in the `creature-1.js` header; the largest is the back view,
+which is dark because the light comes from the front.
+
 ## Verification done
 
-- `node cli/ink-studio.js render project/creature-1/creature-1.js --colored`
-  succeeds; `stats` reports 2261 splats, no warnings.
-- `script/render.js 192` wrote all four views.
-- Viewer checked in headless Chrome with a real GPU (hemuli):
-  WebGL2 context, no page / GPU / HTTP errors, non-blank frame, and
-  camera yaw/pitch/distance changes re-render without errors.
-
-## Important limitation
-
-The session that authored the model could open the three reference JPEGs but
-could not reliably perceive their visual content. The anatomy is therefore
-inferred from measured silhouette bounds and colour clusters, not traced.
-The header of `creature-1.js` records those measurements and says this
-explicitly.
-
-Measured summary:
-
-- Bounding box roughly `x 0.30..0.70` in all views; `y 0.05..0.95` front,
-  `0.19..0.84` side, `0.04..0.97` back.
-- Dominant colours: moss green `~#5C8052`, clay brown `~#9B5641`, pale
-  `~#C2C2C3`, dark outline `~#70726F`.
-- Upright, narrow, wider at the bottom.
-
-## Open questions for the next model
-
-Answer these from the images, then update `CONFIG` and the part list:
-
-1. What species / body plan is it? How many limbs?
-2. What is the long clay-brown central element (stem, beard, scarf, staff,
-   breast, tail)? It is central in front/back and diagonal in side.
-3. Is the wide green bottom legs, a leaf skirt, or a fan tail?
-4. Are the pale marks eyes, beak, teeth, claws, or trim?
-5. Which image is the front? `viewer.html` and `render.js` assume yaw 0 is
-   front. Swap the yaw values if that is wrong.
-
-## Suggested next steps
-
-1. Open the refs with a vision-capable model and describe the creature.
-2. Correct `CONFIG` in `creature-1.js` first, then add/remove part functions.
-3. Compare front/side/back renders against the refs at matching yaw.
-4. Keep the file parametric so later corrections are number changes.
-5. Re-run `script/render.js` and the viewer check after each change.
+- `node cli/ink-studio.js stats project/creature-1/creature-1.js` reports
+  13264 splats and no warnings.
+- `script/render.js 512` wrote all four views.
+- Viewer checked in headless Chrome with a real GPU (hemuli) at all three
+  reference yaws: no page / GPU errors, non-blank frames.
 
 ## Notes
 
 - The viewer does not use a baked world file: it evaluates `creature-1.js`
   in the browser with a CommonJS shim, so edits show up on reload.
-- No ground plane is added; the references may or may not show one.
+- No ground plane is added; the references show none.
 - The 15 MB browser toolkit bundle is generated by `serve.js` on demand and
   is not committed.
+- Nothing is committed; the working tree holds all of the above.
