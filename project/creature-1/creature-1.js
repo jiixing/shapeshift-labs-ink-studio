@@ -85,6 +85,11 @@
 // the solid's centre) on balls, boxes, lathes and tori.
 // Palette index 0 is the background, so no ramp uses it.
 // Call S.bake() once after all solids are added, then B.finish().
+// Splat detail: build(seed, { splatDetail }) divides every part's res by the
+// factor (and multiplies the finished detail by it), so 2 gives roughly 4x
+// the splats. The default CONFIG.splatDetail (1) keeps the res values in
+// CONFIG unchanged. The viewer buttons use this, as does
+// `--params '{"splatDetail":2}'` on the CLI (read from controls).
 
 // ---------------------------------------------------------------------------
 // Tunable model description.
@@ -133,6 +138,7 @@ const CONFIG = {
   light: [0.2, 0.9, 0.35],
   outline: { c: 1, edge: 0.05 },
   camera: { target: [0, 1.55, -0.15], dist: 8.2, pitch: 0.06, yaw: 0 },
+  splatDetail: 1, // 1 = the res values below as-is; 2 = half spacing, ~4x splats
   detail: 4,
   dither: 0.25,
   radius: 3.6,
@@ -252,11 +258,17 @@ module.exports = ({ makeBuilder, makeSculpt, KIT: K }) => ({
   id: 'creature-1',
   name: 'Creature 1 (alien caterpillar)',
   seed: CONFIG.seed,
-  build(seed) {
+  build(seed, { splatDetail, controls } = {}) {
     const B = makeBuilder(seed, CONFIG.palette);
     const S = K.sculpt(makeSculpt(B));
     const M = CONFIG.materials;
     const C = CONFIG;
+    // shortcut: clamped to 0.25..8, beyond that splat counts explode or smear
+    const requested = splatDetail ?? controls?.splatDetail ?? C.splatDetail;
+    const splatScale = Number.isFinite(requested) && requested > 0
+      ? Math.min(8, Math.max(0.25, requested))
+      : C.splatDetail;
+    const detailRes = value => value / splatScale;
     const rnd = random(C.seed);
     const sunLength = Math.hypot(...C.light);
     S.sun = C.light.map(v => v / sunLength);
@@ -273,7 +285,7 @@ module.exports = ({ makeBuilder, makeSculpt, KIT: K }) => ({
     const q = C.body.squash;
     const tailFrom = C.body.tailFrom;
     C.body.spine.forEach(([x, y, z, r], i) => {
-      if (i < tailFrom) S.ball([x, y, z], [r * q[0], r * q[1], r * q[2]], M.moss, { res: C.body.res });
+      if (i < tailFrom) S.ball([x, y, z], [r * q[0], r * q[1], r * q[2]], M.moss, { res: detailRes(C.body.res) });
     });
     // The tail is one tapering sweep so the last segments do not read as beads.
     const tail = sweep(C.body.spine.slice(tailFrom));
@@ -283,7 +295,7 @@ module.exports = ({ makeBuilder, makeSculpt, KIT: K }) => ({
       tail.radius,
       0,
       { r: M.moss.r, rf: (x, y) => (y > tipY - C.body.tipLength ? M.spike.r : null) },
-      { res: C.body.res }
+      { res: detailRes(C.body.res) }
     );
 
     // Front of the body at a height, so surface marks follow the silhouette.
@@ -300,7 +312,7 @@ module.exports = ({ makeBuilder, makeSculpt, KIT: K }) => ({
     for (const i of C.spots.at) {
       const [x, y, z, r] = spineAt(i);
       for (const sx of [-1, 1]) {
-        S.ball([sx * (x + r * q[0] * 0.97), y - r * C.spots.drop, z], C.spots.size, M.spot, { res: 0.03 });
+        S.ball([sx * (x + r * q[0] * 0.97), y - r * C.spots.drop, z], C.spots.size, M.spot, { res: detailRes(0.03) });
       }
     }
 
@@ -312,13 +324,13 @@ module.exports = ({ makeBuilder, makeSculpt, KIT: K }) => ({
         C.spikes.r0 * (0.5 + r),
         0.008,
         M.spike,
-        { res: 0.03 }
+        { res: detailRes(0.03) }
       );
     }
 
     // ---- neck -------------------------------------------------------------
     const neck = sweep(C.neck.spine, C.neck.rings, C.neck.ringDepth);
-    S.tube(neck.pts, neck.radius, 0, { r: M.moss.r, rf: (x, y) => neckRampAt(y) }, { res: C.neck.res });
+    S.tube(neck.pts, neck.radius, 0, { r: M.moss.r, rf: (x, y) => neckRampAt(y) }, { res: detailRes(C.neck.res) });
 
     // Nubs down the front and back of the neck, coloured like the neck there.
     const neckBase = neck.pts[0];
@@ -328,7 +340,7 @@ module.exports = ({ makeBuilder, makeSculpt, KIT: K }) => ({
       const at = [lerp(neckBase[0], neckTop[0], t), lerp(neckBase[1], neckTop[1], t), lerp(neckBase[2], neckTop[2], t)];
       const r = neck.radius(t);
       for (const sz of [-1, 1]) {
-        S.ball([at[0], at[1], at[2] + sz * r * 0.95], C.neck.nubR, { r: neckRampAt(at[1]) }, { res: 0.03 });
+        S.ball([at[0], at[1], at[2] + sz * r * 0.95], C.neck.nubR, { r: neckRampAt(at[1]) }, { res: detailRes(0.03) });
       }
     }
 
@@ -339,29 +351,29 @@ module.exports = ({ makeBuilder, makeSculpt, KIT: K }) => ({
       return lerp(a[2], b[2], t) + lerp(a[3], b[3], t);
     };
     const dripAt = y => [0, y, Math.max(frontZ(y), neckFrontZ(y)) + 0.01];
-    S.tube([dripAt(C.drip.fromY), dripAt(C.drip.toY)], C.drip.r0, C.drip.r1, M.drip, { res: 0.04 });
+    S.tube([dripAt(C.drip.fromY), dripAt(C.drip.toY)], C.drip.r0, C.drip.r1, M.drip, { res: detailRes(0.04) });
     for (const sx of [-1, 1]) {
       const n = C.neckNubs.at;
-      S.ball([sx * n[0], n[1], n[2]], C.neckNubs.r, M.drip, { res: 0.03 });
+      S.ball([sx * n[0], n[1], n[2]], C.neckNubs.r, M.drip, { res: detailRes(0.03) });
     }
 
     // ---- head -------------------------------------------------------------
-    S.ball(C.head.at, C.head.r, M.moss, { res: C.head.res });
-    S.ball(C.collar.at, C.collar.r, M.moss, { res: 0.05 });
+    S.ball(C.head.at, C.head.r, M.moss, { res: detailRes(C.head.res) });
+    S.ball(C.collar.at, C.collar.r, M.moss, { res: detailRes(0.05) });
     for (const sx of [-1, 1]) {
       const k = C.collar.knob;
-      S.ball([sx * k[0], k[1], k[2]], C.collar.knobR, M.moss, { res: 0.03 });
+      S.ball([sx * k[0], k[1], k[2]], C.collar.knobR, M.moss, { res: detailRes(0.03) });
     }
 
     // Eyes: pale rim, teal iris, dark pupil, white glint.
     const eye = (at, r, facing) => {
       const P = C.eyeParts;
       const out = k => [at[0] + facing[0] * r * k, at[1] + facing[1] * r * k, at[2] + facing[2] * r * k];
-      S.ball(at, r, M.eyeRim, { res: 0.03 });
-      S.ball(out(P.irisOut), r * P.iris, M.iris, { res: 0.03 });
+      S.ball(at, r, M.eyeRim, { res: detailRes(0.03) });
+      S.ball(out(P.irisOut), r * P.iris, M.iris, { res: detailRes(0.03) });
       const pupil = out(P.pupilOut);
-      S.ball(pupil, r * P.pupil, M.pupil, { res: 0.025 });
-      S.ball([pupil[0] - 0.3 * r, pupil[1] + 0.42 * r, pupil[2] + 0.1 * r], r * P.glint, M.white, { res: 0.02 });
+      S.ball(pupil, r * P.pupil, M.pupil, { res: detailRes(0.025) });
+      S.ball([pupil[0] - 0.3 * r, pupil[1] + 0.42 * r, pupil[2] + 0.1 * r], r * P.glint, M.white, { res: detailRes(0.02) });
     };
     for (const [x, y, z, r] of C.eyes) {
       const len = Math.hypot(x, y - C.head.at[1], z) || 1;
@@ -394,7 +406,7 @@ module.exports = ({ makeBuilder, makeSculpt, KIT: K }) => ({
           spec.r0,
           spec.r1,
           M.tentacle,
-          { res: C.crown.res }
+          { res: detailRes(C.crown.res) }
         );
       }
     };
@@ -406,7 +418,7 @@ module.exports = ({ makeBuilder, makeSculpt, KIT: K }) => ({
       const a = C.arms;
       const mirror = p => [sx * p[0], p[1], p[2]];
       const hand = mirror(a.hand);
-      S.tube([mirror(a.shoulder), mirror(a.elbow), hand], a.r0, a.r1, M.moss, { res: 0.045 });
+      S.tube([mirror(a.shoulder), mirror(a.elbow), hand], a.r0, a.r1, M.moss, { res: detailRes(0.045) });
       for (let i = 0; i < a.claws; i++) {
         const off = (i - (a.claws - 1) / 2) * 0.06;
         S.tube(
@@ -414,7 +426,7 @@ module.exports = ({ makeBuilder, makeSculpt, KIT: K }) => ({
           a.clawR,
           0.006,
           M.claw,
-          { res: 0.025 }
+          { res: detailRes(0.025) }
         );
       }
     }
@@ -428,20 +440,20 @@ module.exports = ({ makeBuilder, makeSculpt, KIT: K }) => ({
         const fan = (z - bodyMid) * C.legs.fan;
         const knee = [hip[0] + sx * C.legs.kneeOut, hip[1] - 0.02, z + fan * 0.4];
         const foot = [hip[0] + sx * C.legs.footOut, 0.02, z + fan];
-        S.tube([hip, knee, foot], C.legs.r0, C.legs.r1, M.moss, { res: 0.045 });
+        S.tube([hip, knee, foot], C.legs.r0, C.legs.r1, M.moss, { res: detailRes(0.045) });
       }
     }
     for (const sx of [-1, 1]) {
       const f = C.legs.front;
       const mirror = p => [sx * p[0], p[1], p[2]];
-      S.tube([mirror(f.hip), mirror(f.knee), mirror(f.foot)], f.r0, f.r1, M.moss, { res: 0.045 });
+      S.tube([mirror(f.hip), mirror(f.knee), mirror(f.foot)], f.r0, f.r1, M.moss, { res: detailRes(0.045) });
     }
 
     S.bake();
 
     return B.finish({
       cam: C.camera,
-      detail: C.detail,
+      detail: Math.round(C.detail * splatScale),
       dither: C.dither,
       radius: C.radius,
       outline: C.outline

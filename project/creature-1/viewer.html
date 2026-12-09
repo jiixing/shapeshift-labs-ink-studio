@@ -9,6 +9,11 @@
   body { display: grid; place-items: center; overflow: hidden; }
   #view { width: min(92vmin, 720px); height: min(92vmin, 720px); image-rendering: pixelated; cursor: grab; touch-action: none; }
   #view.dragging { cursor: grabbing; }
+  #detail { position: fixed; top: 12px; left: 12px; display: flex; gap: 6px; align-items: center; }
+  #detail button { font: inherit; background: #223026; color: #d7e3cf; border: 1px solid #4a6b4f; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  #detail button.active { background: #4a7a4c; color: #fff; }
+  #detail button:disabled { opacity: .5; cursor: wait; }
+  #detailCount { opacity: .75; }
   #hud { position: fixed; left: 12px; bottom: 10px; opacity: .65; pointer-events: none; }
   #status { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 2em; pointer-events: none; white-space: pre-wrap; }
   #status.hidden { display: none; }
@@ -16,6 +21,14 @@
 </head>
 <body>
 <canvas id="view"></canvas>
+<div id="detail">
+  <span>splat detail:</span>
+  <button data-detail="1" class="active">1×</button>
+  <button data-detail="2">2×</button>
+  <button data-detail="3">3×</button>
+  <button data-detail="4">4×</button>
+  <span id="detailCount"></span>
+</div>
 <div id="hud">drag: orbit &nbsp; wheel: zoom &nbsp; double-click: reset</div>
 <div id="status">loading creature...</div>
 
@@ -47,7 +60,9 @@ try {
     shim, shim.exports, makeBuilder, makeSculpt, KIT
   );
   const scene = shim.exports({ makeBuilder, makeSculpt, KIT });
-  const world = scene.build(scene.seed);
+  let world = scene.build(scene.seed);
+  let currentDetail = 1;
+  let first = true;
 
   const art = 480;
   canvas.width = art;
@@ -96,7 +111,40 @@ try {
     camera.target = [...home.target];
   });
 
-  let first = true;
+  const detailButtons = [...document.querySelectorAll('#detail button')];
+  const detailCount = document.querySelector('#detailCount');
+  const showDetail = () => {
+    detailButtons.forEach(button =>
+      button.classList.toggle('active', Number(button.dataset.detail) === currentDetail));
+    detailCount.textContent = `${world.count.toLocaleString()} splats`;
+  };
+  showDetail();
+
+  const rebuild = async scale => {
+    if (scale === currentDetail) return;
+    detailButtons.forEach(button => { button.disabled = true; });
+    status.classList.remove('hidden');
+    status.textContent = `building ${scale}x detail...`;
+    // Let the status paint before the synchronous rebuild blocks.
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    try {
+      world = scene.build(scene.seed, { splatDetail: scale });
+      currentDetail = scale;
+      first = true;
+      if (window.viewer) {
+        window.viewer.world = world;
+        window.viewer.splatDetail = scale;
+      }
+      showDetail();
+    } catch (error) {
+      fail('Could not rebuild at ' + scale + 'x detail:\n' + (error && error.message ? error.message : error));
+    } finally {
+      detailButtons.forEach(button => { button.disabled = false; });
+    }
+  };
+  detailButtons.forEach(button =>
+    button.addEventListener('click', () => rebuild(Number(button.dataset.detail))));
+
   const draw = () => {
     renderer.render(world, {
       width: art,
@@ -118,7 +166,7 @@ try {
   };
   requestAnimationFrame(draw);
 
-  window.viewer = { world, renderer, camera, home };
+  window.viewer = { world, renderer, camera, home, splatDetail: currentDetail };
 } catch (error) {
   fail('Could not start the viewer:\n' + (error && error.message ? error.message : error));
 }
