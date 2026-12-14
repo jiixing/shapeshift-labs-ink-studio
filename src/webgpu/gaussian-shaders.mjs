@@ -3,6 +3,7 @@ import { pixelAreaShader } from './gaussian-pixel-area.mjs';
 import { gaussianFilter } from '../webgl/gaussian-filter.mjs';
 
 export const sortTile = 256;
+export const opaqueDepthTile = 4;
 const lanes = sortTile / 2;
 const shrinkOrdinary = (ray, local, contours) => !ray && !local && !contours;
 // The atlas uses style IDs 1 through 64. Ordinary Gaussians have style zero.
@@ -117,8 +118,77 @@ fn loadPoint(index: u32) -> Point {
 }
 `;
 
-export const projectionShader = (ray = false, local = false, contours = false, adapter, art = contours, packed = false, radix = false) =>
-  camera(ray, local, contours, art) + (ray ? perspective(local) : '') + /* wgsl */ `
+const opaqueClip = /* wgsl */ `
+fn opaqueClipDepth(eyeDepth: f32) -> f32 {
+  let z = -eyeDepth * opaqueProjection.x + opaqueProjection.y;
+  let w = -eyeDepth * opaqueProjection.z + opaqueProjection.w;
+  return clamp((z + w) * .5 / w, 0.0, 1.0);
+}
+`;
+
+const opaqueCull = /* wgsl */ `
+struct Cluster { lo: vec4f, hi: vec4f }
+@group(0) @binding(5) var<storage,read> bounds: array<Cluster>;
+@group(0) @binding(6) var maximumDepth: texture_2d<f32>;
+@group(0) @binding(7) var<uniform> opaqueProjection: vec4f;
+${opaqueClip}
+var<workgroup> rejected: u32;
+
+fn hidden(group: u32) -> bool {
+  let cluster = bounds[group];
+  if (cluster.hi.w == 0.0) { return false; }
+  let perspective = camera.viewport.w == 0.0;
+  let focal = camera.viewport.z;
+  let screen = camera.viewport.xy;
+  let position = max(abs(cluster.lo.xyz),abs(cluster.hi.xyz));
+  let slack = 2e-6*(1.0+position.x+position.y+position.z+
+    abs(camera.view[3].x)+abs(camera.view[3].y)+abs(camera.view[3].z));
+  let midpoint = (cluster.lo.xyz+cluster.hi.xyz)*.5;
+  let half = (cluster.hi.xyz-cluster.lo.xyz)*.5;
+  let center = (camera.view*vec4f(midpoint,1.0)).xyz;
+  let extent = abs(camera.view[0].xyz)*half.x+abs(camera.view[1].xyz)*half.y+
+    abs(camera.view[2].xyz)*half.z+vec3f(slack);
+  let nearest = -center.z-extent.z;
+  if (!(nearest > camera.clip.x && nearest > 0.0)) { return false; }
+  let far = -center.z+extent.z;
+  var lo = center.xy-extent.xy;
+  var hi = center.xy+extent.xy;
+  if (perspective) {
+    lo /= select(vec2f(nearest),vec2f(far),lo>=vec2f(0));
+    hi /= select(vec2f(far),vec2f(nearest),hi>=vec2f(0));
+  }
+  let slope = select(vec2f(0),max(abs(lo),abs(hi)),perspective);
+  let basis = select(1.0,1.0/nearest,perspective);
+  let derivative = focal*basis;
+  // The projected quad's component radius is bounded by twice the
+  // largest projected standard deviation, times its three-sigma reach.
+  let blur = select(.3,camera.clip.z,camera.clip.z>=0.0);
+  let radius = 6.01*sqrt(cluster.lo.w * derivative*derivative * (1.0+slope*slope) + blur);
+  let pad = radius + 1.0;
+  let low = max(vec2f(0),vec2f(lo.x,-hi.y)*focal+screen-pad);
+  let high = min(2.0*screen-1.0,vec2f(hi.x,-lo.y)*focal+screen+pad);
+  if (!all(low<=high)) { return false; }
+  let start = vec2u(low)/${opaqueDepthTile}u;
+  let end = vec2u(high)/${opaqueDepthTile}u;
+  let span = end-start;
+  let mip = min(firstLeadingBit(max(1u,max(span.x,span.y))),textureNumLevels(maximumDepth)-1u);
+  let a = vec2i(start>>vec2u(mip));
+  let b = vec2i(end>>vec2u(mip));
+  // At this level there may be three overlapping tiles on one axis.
+  // Use the next level in that case so the four reads cover the whole box.
+  let step = select(0u,1u,any(b-a>vec2i(1)));
+  let firstTile = a >> vec2u(step);
+  let lastTile = b >> vec2u(step);
+  let level = i32(mip+step);
+  let farthest = max(max(textureLoad(maximumDepth,firstTile,level).x,textureLoad(maximumDepth,lastTile,level).x),
+    max(textureLoad(maximumDepth,vec2i(firstTile.x,lastTile.y),level).x,textureLoad(maximumDepth,vec2i(lastTile.x,firstTile.y),level).x));
+  return farthest + 2e-6 < opaqueClipDepth(nearest);
+}
+`;
+
+export const projectionShader = (ray = false, local = false, contours = false, adapter, art = contours, packed = false, radix = false,
+  cullOpaque = false) =>
+  camera(ray, local, contours, art) + (ray ? perspective(local) : '') + (cullOpaque ? opaqueCull : '') + /* wgsl */ `
 struct Point {
   position: vec4f,
   covariance0: vec4f,
@@ -252,7 +322,14 @@ fn project(point: Point, xyz: vec3f, depth: f32) -> Ellipse {
 }
 
 @compute @workgroup_size(${lanes})
-fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) lane: u32) {
+fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) lane: u32${cullOpaque ? ', @builtin(workgroup_id) group: vec3u' : ''}) {
+  ${cullOpaque ? `
+  if (lane == 0u) { rejected = u32(hidden(group.x)); }
+  if (workgroupUniformLoad(&rejected) != 0u) {
+    ${radix ? 'if (id.x < chunk.identity.z) { keys[sourceOffset.x + id.x] = vec4u(0u); }' : ''}
+    return;
+  }
+  ` : ''}
   if (lane == 0u) { atomicStore(&visible, 0u); }
   workgroupBarrier();
   var depth: f32;
@@ -438,7 +515,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 }
 `;
 
-export const rasterShader = (ray = false, local = false, contours = false, art = contours, pixelArea = false) =>
+export const rasterShader = (ray = false, local = false, contours = false, art = contours, pixelArea = false, preview = false,
+  visibility = false, opaqueDepth = false) =>
   camera(ray, local, contours, art) + (local ? captureTransparency : '') + (pixelArea ? pixelAreaShader : '') + /* wgsl */ `
 ${contours ? 'override nativeGrid: bool = false;' : ''}
 @group(0) @binding(1) var<storage, read> ellipses: array<Ellipse>;
@@ -448,6 +526,11 @@ struct Footprints {
   distance: array<f32>,
 }
 @group(0) @binding(3) var<storage, read> footprints: Footprints;
+${visibility ? '@group(0) @binding(4) var<storage, read> draw: array<u32>;' : ''}
+${opaqueDepth ? `
+@group(0) @binding(4) var<uniform> opaqueProjection: vec4f;
+${opaqueClip}
+` : ''}
 
 fn footprintCoverage(style: u32, p: vec2f) -> f32 {
   let slot = style - 1u;
@@ -470,11 +553,23 @@ struct Vertex {
   ${local ? '@location(3) @interpolate(flat) rank: u32,' : ''}
   @location(4) @interpolate(flat) style: u32,
   ${contours ? '@location(5) @interpolate(flat) depth: f32,' : ''}
+  ${opaqueDepth && ray ? '@location(5) @interpolate(flat) eyeDepth: f32,' : ''}
   ${pixelArea ? '@location(6) @interpolate(flat) area: vec4f,' : ''}
+  ${preview || visibility ? '@location(7) @interpolate(flat) seed: u32,' : ''}
+  ${visibility ? '@location(8) @interpolate(flat) owner: u32,' : ''}
 }
 
+${preview || visibility ? `
+fn hash(value: u32) -> u32 {
+  let state = value * 747796405u + 2891336453u;
+  let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+  return (word >> 22u) ^ word;
+}
+` : ''}
+
 @vertex
-fn vertex(@builtin(vertex_index) id: u32, @builtin(instance_index) instance: u32) -> Vertex {
+fn vertex(@builtin(vertex_index) id: u32, @builtin(instance_index) rank: u32) -> Vertex {
+  let instance = ${visibility ? 'draw[1] - 1u - rank' : 'rank'};
   let slot = keys[instance].w;
   let ellipse = ellipses[slot];
   let uv = vec2f(f32(id & 1u), f32(id >> 1u)) * 2.0 - 1.0;
@@ -540,13 +635,24 @@ fn vertex(@builtin(vertex_index) id: u32, @builtin(instance_index) instance: u32
   let depth = clamp((bitcast<f32>(keys[instance].x) - camera.art.y) / camera.art.z, 0.0, 1.0);
   let contourDepth = select(depth,-1.0,(ellipse.rgb >> 31u) != 0u);
   ` : ''}
-  return Vertex(vec4f(position, 0.0, 1.0), sampleUV, vec4f(color.rgb, ${pixelArea ? 'alpha' : 'ellipse.alpha'})${ray ? ",raySlot" : local ? ",slot" : ""}${local ? ",instance" : ""},style${contours ? ',contourDepth' : ''}${pixelArea ? ',area' : ''});
+  ${preview || visibility ? `
+  let reference = keys[instance];
+  let vertexDepth = clamp((bitcast<f32>(reference.x) - camera.clip.x) / (camera.clip.y - camera.clip.x), 0.0, 1.0);
+  let seed = hash(reference.y) ^ hash(reference.z + 0x9e3779b9u);
+  ` : ''}
+  ${opaqueDepth ? 'let eyeDepth = bitcast<f32>(keys[instance].x);' : ''}
+  return Vertex(vec4f(position, ${preview || visibility ? 'vertexDepth' : opaqueDepth && !ray ? 'opaqueClipDepth(eyeDepth)' : '0.0'}, 1.0),
+    sampleUV, vec4f(color.rgb, ${pixelArea ? 'alpha' : 'ellipse.alpha'})${ray ? ",raySlot" : local ? ",slot" : ""}${local ? ",instance" : ""},style${contours ? ',contourDepth' : ''}${opaqueDepth && ray ? ',eyeDepth' : ''}${pixelArea ? ',area' : ''}${preview || visibility ? ',seed' : ''}${visibility ? ',reference.y' : ''});
 }
 
 ${contours ? 'struct Fragment { @location(0) color: vec4f, @location(1) depth: vec4f, }' : ''}
+${preview ? 'struct PreviewFragment { @location(0) color: vec4f, @builtin(sample_mask) mask: u32, }' : ''}
+${opaqueDepth && ray ? 'struct RayFragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32, }' : ''}
 @fragment
-fn fragment(input: Vertex) -> ${contours ? 'Fragment' : '@location(0) vec4f'} {
+fn fragment(input: Vertex) -> ${contours ? 'Fragment' : preview ? 'PreviewFragment' : visibility ? '@location(0) vec2u' :
+  opaqueDepth && ray ? 'RayFragment' : '@location(0) vec4f'} {
   var power = -4.5 * dot(input.uv,input.uv);
+  ${opaqueDepth && ray ? 'var eyeDepth = input.eyeDepth;' : ''}
   ${local ? `
   let sample = ellipses[input.slot${ray ? ` & ${raySlotMask}` : ''}];
   let screenOffset = vec2f(input.position.x-camera.viewport.x,camera.viewport.y-input.position.y)-sample.center;
@@ -562,6 +668,7 @@ fn fragment(input: Vertex) -> ${contours ? 'Fragment' : '@location(0) vec4f'} {
     let p = vec3f(ellipse.rayX.w,ellipse.rayY.w,ellipse.rayZ.w);
     let depth = clamp(dot(r,p)/dot(r,r),camera.clip.x,camera.clip.y);
     ${local ? "localDepth = depth;" : ""}
+    ${opaqueDepth ? 'eyeDepth = depth;' : ''}
     let delta = p-r*depth;
     power = -.5*dot(delta,delta);
   }` : ''}
@@ -582,12 +689,29 @@ fn fragment(input: Vertex) -> ${contours ? 'Fragment' : '@location(0) vec4f'} {
   }
   ` : ''}
   if (alpha < minimum) { discard; }
+  ${preview || visibility ? `
+  let seed = input.seed ^ (u32(input.position.x) * 0x1f123bb5u) ^ (u32(input.position.y) * 0x05491333u);
+  let bits = hash(seed);
+  let noise = f32(bits >> 8u) * (1.0 / 16777216.0);
+  ${visibility ? `
+  if (noise >= alpha) { discard; }
+  return vec2u(input.owner, 1u);
+  ` : `
+  // Draw a stochastic number of covered samples with a rotated mask.
+  let hits = u32(floor(4.0 * alpha + noise));
+  if (hits == 0u) { discard; }
+  let rotation = bits & 3u;
+  let mask = (1u << hits) - 1u;
+  return PreviewFragment(vec4f(input.color.rgb, 1.0), ((mask << rotation) | (mask >> (4u - rotation))) & 15u);
+  `}
+  ` : `
   ${local ? 'captureLocal(vec2u(input.position.xy),input.rank,max(camera.clip.x,localDepth),input.color.rgb,alpha);' : ''}
   let color = vec4f(input.color.rgb * alpha, alpha);
   ${contours ? `
   let solid = select(0.0,alpha,input.color.a >= 1.0 && input.depth >= 0.0);
   return Fragment(color,vec4f(max(input.depth,0.0)*solid,0.0,0.0,solid));
-  ` : 'return color;'}
+  ` : opaqueDepth && ray ? 'return RayFragment(color, opaqueClipDepth(eyeDepth));' : 'return color;'}
+  `}
 }
 `;
 

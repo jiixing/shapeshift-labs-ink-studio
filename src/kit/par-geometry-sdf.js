@@ -1,9 +1,12 @@
 /* Signed fields for native sculpt shapes, CSG, meshing and orthogonal sections. */
 (function (K) {
   const P = K.procedural, A = P.sceneGraph, T = P.transforms;
-  const { integer, range, vector, bounds, pixels, color, sliceAxes } = P.sceneGraphSupport;
+  const { integer, range, vector, bounds, pixels, color, sliceAxes, csgIntervals } = P.sceneGraphSupport;
 
   const metadata = new WeakMap();
+  const nativeCombinations = new WeakMap(), geometryAliases = new WeakMap();
+  const latticeGrids = new WeakMap(), nativeGrids = new WeakMap();
+  const batchSize = 32;
   const emptyTags = Object.freeze({ objectId: '', materialId: '', color: null });
   const readUntagged = () => emptyTags;
   const untagged = Object.freeze({ work: 1, objects: [], materials: [] });
@@ -15,11 +18,12 @@
     return value;
   }
 
-  function field(sample, extent, { read, work = 1, objects = [], materials = [] } = {}, compile) {
+  function field(sample, extent, { read, work = 1, objects = [], materials = [], intervals } = {}, compile) {
     if (work > 4096) throw new RangeError('Signed field exceeds its composition budget');
     const box = P.data.freeze(bounds(extent));
     metadata.set(sample, P.data.freeze({ read, work, objects, materials, compile }));
-    return Object.freeze(Object.assign(sample, { bounds: box }));
+    const source = Object.freeze(Object.assign(sample, { bounds: box }));
+    return csgIntervals.remember(source, intervals);
   }
 
   function extent(source, override) {
@@ -61,16 +65,122 @@
     };
   }
 
+  function nativeGrid(source, time) {
+    const { compile, work } = info(source);
+    if (!compile || work < 16) return;
+    const { min, max } = source.bounds, size = max.map((value, i) => value-min[i]);
+    const edge = Math.max(...size)/16, radius = Math.sqrt(3)*edge/2;
+    if (!(edge > 0) || !Number.isFinite(radius)) return;
+    const [nx, ny, nz] = size.map(length => Math.ceil(length/edge));
+    const limits = [nx, ny, nz], plans = new Array(nx*ny*nz), scratch = [];
+    const points = new Float64Array(batchSize * 3), values = new Float64Array(batchSize), indices = new Uint32Array(batchSize);
+    const buffer = slot => scratch[slot] ??= new Float64Array(batchSize*3);
+    let attempts = 0, foundPruning = false;
+    function brick(value, axis) {
+      const id = Math.floor((value-min[axis])/edge);
+      return id >= 0 && id < limits[axis] ? id : -1;
+    }
+    function compiled(x, y, z) {
+      return x === -1 || y === -1 || z === -1 ? undefined : plans[x+nx*(y+ny*z)];
+    }
+    function spans(coordinates, axis) {
+      const result = [];
+      for (let start = 0; start < coordinates.length;) {
+        const id = brick(coordinates[start], axis);
+        let end = start + 1;
+        while (end < coordinates.length && brick(coordinates[end], axis) === id) end++;
+        result.push({ start, end, id });
+        start = end;
+      }
+      return result;
+    }
+    function fill(xs, ys, zs, out) {
+      const xr = spans(xs, 0), yr = spans(ys, 1), zr = spans(zs, 2);
+      // Evaluate each expression over its part of the lattice, then scatter
+      // into the original XYZ order used for crossings and topology.
+      for (const z of zr) for (const y of yr) for (const x of xr) {
+        let plan;
+        const count = (x.end-x.start)*(y.end-y.start)*(z.end-z.start);
+        if (count >= 8 && x.id !== -1 && y.id !== -1 && z.id !== -1) {
+          const key = x.id+nx*(y.id+ny*z.id);
+          plan = plans[key];
+          if (plan === undefined && (foundPruning || attempts < 12)) {
+            plan = compile(min[0]+(x.id+.5)*edge,min[1]+(y.id+.5)*edge,min[2]+(z.id+.5)*edge,radius,time,true);
+            if (plan.pruned) foundPruning = true;
+            else { attempts++; plan = null; }
+            plans[key] = plan;
+          }
+        }
+        if (!plan) {
+          for (let k=z.start;k<z.end;k++) for (let j=y.start;j<y.end;j++) {
+            const offset = xs.length*(j+ys.length*k);
+            for (let i=x.start;i<x.end;i++) out[offset+i] = scalar(source(xs[i],ys[j],zs[k],time));
+          }
+          continue;
+        }
+        let lane=0;
+        for (let k=z.start;k<z.end;k++) for (let j=y.start;j<y.end;j++) {
+          const offset = xs.length*(j+ys.length*k);
+          for (let i=x.start;i<x.end;i++) {
+            points[lane]=xs[i];
+            points[batchSize+lane]=ys[j];
+            points[2*batchSize+lane]=zs[k];
+            indices[lane]=offset+i;
+            if (++lane===batchSize) {
+              plan.batch(points,lane,values,buffer,0);
+              for (let n=0;n<lane;n++) out[indices[n]]=scalar(values[n]);
+              lane=0;
+            }
+          }
+        }
+        if (lane) {
+          plan.batch(points,lane,values,buffer,0);
+          for (let n=0;n<lane;n++) out[indices[n]]=scalar(values[n]);
+        }
+      }
+    }
+    function sample(x,y,z) {
+      const plan = compiled(brick(x,0),brick(y,1),brick(z,2));
+      return scalar((plan?.sample ?? source)(x,y,z,time));
+    }
+    return {fill,sample};
+  }
+
+  function sdfLatticeGrid(source) {
+    const wrapped = latticeGrids.get(source);
+    if (wrapped) return wrapped();
+    if (!nativeGrids.has(source)) nativeGrids.set(source, nativeGrid(source, undefined));
+    return nativeGrids.get(source);
+  }
+
   function sampler(source, time = 0) {
     if (!P.graphTypes.validator('field')(source) || !Number.isFinite(time))
       throw new TypeError('Signed distance sampling needs a field and finite time');
-    const sample = bricks(source, time, 'sample', evaluate(source)), { work } = info(source);
+    const sample = bricks(source, time, 'sample', evaluate(source)), { compile, work } = info(source);
     let remaining = 120e6;
-    return (x, y, z) => {
-      remaining -= work;
+    function charge(count) {
+      remaining -= count * work;
       if (remaining < 0) throw new RangeError('Signed field exceeds its sampling work budget');
+    }
+    const checked = (x, y, z) => {
+      charge(1);
       return scalar(sample(x, y, z, time));
     };
+    if (compile && work >= 16) latticeGrids.set(checked, () => {
+      const grid = nativeGrid(source, time);
+      if (!grid) return;
+      return {
+        fill(xs, ys, zs, out) {
+          charge(out.length);
+          grid.fill(xs, ys, zs, out);
+        },
+        sample(x,y,z) {
+          charge(1);
+          return grid.sample(x,y,z);
+        }
+      };
+    });
+    return checked;
   }
 
   function tagCatalog(sources, fallback = '') {
@@ -108,12 +218,14 @@
     const fixed = Object.freeze(apply(emptyTags));
     const withoutReader = read ? () => apply(emptyTags) : () => fixed;
     const tagged = reader => reader ? (x, y, z, time) => apply(reader(x, y, z, time)) : withoutReader;
-    return field((x, y, z, time) => scalar(sample(x, y, z, time)), extent(source), {
-      read: tagged(read), work: work + 1, objects: objectId ? [objectId] : objects, materials: materialId ? [materialId] : materials
-    }, compile && ((x, y, z, radius, time) => {
-      const plan = compile(x, y, z, radius, time);
+    const taggedField = field((x, y, z, time) => scalar(sample(x, y, z, time)), extent(source), {
+      read: tagged(read), work: work + 1, intervals: csgIntervals.definition(source), objects: objectId ? [objectId] : objects, materials: materialId ? [materialId] : materials
+    }, compile && ((x, y, z, radius, time, batched) => {
+      const plan = compile(x, y, z, radius, time, batched);
       return { ...plan, read: tagged(plan.read) };
     }));
+    if (compile) geometryAliases.set(taggedField, geometryAliases.get(source) ?? source);
+    return taggedField;
   }
 
   function shape(kind, { center = [0, 0, 0], radius = .7, half = [.6, .6, .6], round = 0,
@@ -143,13 +255,18 @@
       };
     } else throw new RangeError('Invalid sphere, rounded box, torus, capsule or cylinder dimensions');
     const b = { min: dimensions.map(n => -n * 1.002), max: dimensions.map(n => n * 1.002) };
-    const solid = field(sd, b, undefined, (x, y, z, radius) => {
+    const batch = (p, count, out) => {
+      for (let i = 0; i < count; i++) out[i] = scalar(sd(p[i], p[batchSize+i], p[2*batchSize+i]));
+    };
+    const intervals = kind === 'torus' ? undefined : { kind, radius, half: dimensions, round, height: length / 2, leaves: 1 };
+    const solid = field(sd, b, { intervals }, (x, y, z, radius, _time, batched) => {
       const distance = sd(x, y, z);
       // Native primitives are 1-Lipschitz. Pad the radius for arithmetic
       // at brick boundaries and accumulated affine roundoff.
       const reach = radius + 1e-12 * Math.max(1, Math.abs(x), Math.abs(y), Math.abs(z), radius, Math.abs(distance));
       return Number.isFinite(distance) && Number.isFinite(reach)
-        ? { sample: sd, low: distance-reach, high: distance+reach } : { sample: sd, low: -Infinity, high: Infinity };
+        ? { sample: sd, low: distance-reach, high: distance+reach, ...(batched && { batch }) }
+        : { sample: sd, low: -Infinity, high: Infinity, ...(batched && { batch }) };
     });
     return center.some(Boolean) || rotation.some(Boolean) ? transformSDF(solid, { position: center, rotation }) : solid;
   }
@@ -164,13 +281,26 @@
         inverse[3] * a + inverse[4] * b + inverse[5] * c, inverse[6] * a + inverse[7] * b + inverse[8] * c, time);
     };
     const toLocal = local((x, y, z) => [x, y, z]);
+    const child = csgIntervals.definition(source);
+    const intervals = child && { child, pose, leaves: child.leaves };
     return field(local((x, y, z, time) => scalar(sample(x, y, z, time)) * scale), T.bounds(pose, domain),
-      { read: read && local(read), work: work + 1, objects, materials }, compile && ((x, y, z, radius, time) => {
+      { read: read && local(read), work: work + 1, objects, materials, intervals }, compile && ((x, y, z, radius, time, batched) => {
         const [a, b, c] = toLocal(x, y, z);
         const reach = (radius + 1e-12 * Math.max(1, Math.abs(x), Math.abs(y), Math.abs(z))) / scale;
-        const plan = compile(a, b, c, reach, time);
+        const plan = compile(a, b, c, reach, time, batched);
+        const batch = batched && ((p, count, out, buffer, slot) => {
+          const coords = buffer(slot);
+          for (let i=0;i<count;i++) {
+            const a=p[i]-pose.t[0], b=p[batchSize+i]-pose.t[1], c=p[2*batchSize+i]-pose.t[2];
+            coords[i] = inverse[0]*a + inverse[1]*b + inverse[2]*c;
+            coords[batchSize+i] = inverse[3]*a + inverse[4]*b + inverse[5]*c;
+            coords[2*batchSize+i] = inverse[6]*a + inverse[7]*b + inverse[8]*c;
+          }
+          plan.batch(coords,count,out,buffer,slot+1);
+          for (let i = 0; i < count; i++) out[i] = scalar(out[i] * scale);
+        });
         return { sample: local((x, y, z, t) => plan.sample(x, y, z, t) * scale), read: plan.read && local(plan.read),
-          low: plan.low*scale, high: plan.high*scale, pruned: plan.pruned };
+          low: plan.low*scale, high: plan.high*scale, pruned: plan.pruned, ...(batched && { batch }) };
       }));
   }
 
@@ -178,6 +308,24 @@
     if (!Array.isArray(sources) || !integer(sources.length, operation === 'subtract' ? 2 : 1, 32) ||
         !['union', 'intersection', 'subtract'].includes(operation)) throw new RangeError('Invalid signed-field combination');
     return combineFields(sources, operation);
+  }
+
+  function nativeOperands(sources, operation) {
+    const subtract = operation === 'subtract', seen = new Set();
+    // A subtraction keeps its body separate from its cutters. Within an
+    // associative fold, the earliest equal geometry owns distances and tags.
+    const operands = subtract ? [sources[0]] : [];
+    for (let i = subtract ? 1 : 0; i < sources.length; i++) {
+      const source = sources[i], nested = nativeCombinations.get(source);
+      const items = !subtract && nested?.operation === operation ? nested.operands : [source];
+      for (const item of items) {
+        const geometry = geometryAliases.get(item) ?? item;
+        if (seen.has(geometry)) continue;
+        seen.add(geometry);
+        operands.push(item);
+      }
+    }
+    return operands;
   }
 
   function combineFields(sources, operation) {
@@ -199,14 +347,19 @@
     }
     const definitions = sources.map(info), body = subtract ? definitions[0] : undefined;
     const work = definitions.reduce((sum, item) => sum + item.work, 1);
-    const { sample, read } = foldOperands(sources.map(evaluate), definitions, union, body);
-    return field(sample, bound, {
-      work, read,
+    const native = definitions.every(item => item.compile);
+    const operands = native ? nativeOperands(sources, operation) : sources;
+    const terms = operands.map(info);
+    const { sample, read } = foldOperands(operands.map(evaluate), terms, union, body);
+    const children = sources.map(csgIntervals.definition);
+    const intervals = children.every(Boolean) && { operation, children, leaves: children.reduce((n, child) => n + child.leaves, 0) };
+    const combined = field(sample, bound, {
+      work, read, intervals,
       objects: (subtract ? definitions.slice(0, 1) : definitions).flatMap(item => item.objects),
       materials: definitions.flatMap(item => item.materials)
-    }, definitions.every(item => item.compile) ? (x, y, z, radius, time) => {
-      const plans = definitions.map((item, i) => {
-        const plan = item.compile(x, y, z, radius, time);
+    }, native ? (x, y, z, radius, time, batched) => {
+      const plans = terms.map((item, i) => {
+        const plan = item.compile(x, y, z, radius, time, batched);
         return subtract && i !== 0 ? { ...plan, negative: true, low: -plan.high, high: -plan.low } : plan;
       });
       let low = plans[0].low, high = plans[0].high;
@@ -218,8 +371,28 @@
       const selected = plans.filter(plan => union ? plan.low <= high : plan.high >= low);
       const pruned = selected.length < plans.length || plans.some(plan => plan.pruned);
       const evaluator = pruned ? foldOperands(selected.map(plan => plan.sample), selected, union, body, true) : { sample, read };
-      return { ...evaluator, low, high, pruned };
+      return { ...evaluator, low, high, pruned, ...(batched && { batch: foldBatch(selected, union) }) };
     } : undefined);
+    if (native) nativeCombinations.set(combined, { operation, operands });
+    return combined;
+  }
+
+  function foldBatch(plans, union) {
+    const first = plans[0];
+    if (plans.length === 1 && !first.negative) return first.batch;
+    return (p, count, out, buffer, slot) => {
+      first.batch(p,count,out,buffer,slot);
+      if (first.negative) for (let i=0;i<count;i++) out[i] = -out[i];
+      const next = buffer(slot);
+      for (let j=1;j<plans.length;j++) {
+        const plan = plans[j];
+        plan.batch(p,count,next,buffer,slot+1);
+        for (let i=0;i<count;i++) {
+          const distance = plan.negative ? -next[i] : next[i];
+          if (union ? distance < out[i] : distance > out[i]) out[i] = distance;
+        }
+      }
+    };
   }
 
   function foldOperands(evaluations, definitions, union, body, compiled = false) {
@@ -319,7 +492,10 @@
   function boundSDF(source, domain) {
     if (!P.graphTypes.validator('field')(source)) throw new TypeError('Bounds need a signed field');
     const sample = evaluate(source), { work, compile, ...tags } = info(source);
-    return field((x, y, z, time) => scalar(sample(x, y, z, time)), domain, { ...tags, work: work + 1 }, compile);
+    const bounded = field((x, y, z, time) => scalar(sample(x, y, z, time)), domain,
+      { ...tags, work: work + 1, intervals: csgIntervals.definition(source) }, compile);
+    if (compile) geometryAliases.set(bounded, geometryAliases.get(source) ?? source);
+    return bounded;
   }
 
   Object.assign(A, { shape, boundSDF, transformSDF, combineSDF: combine, sdfMesh, facetedSDF, sdfSlices: slices,
@@ -328,4 +504,7 @@
   Object.assign(P.sceneGraphSupport, { sdfExtent: extent, sdfSampler: sampler,
     boundedSDF: (sample, extent, options) => field(sample, extent, options),
     sdfBrickSampler: source => bricks(source, undefined, 'sample', source) });
+  Object.defineProperty(P.geometry, 'sdfSampling', { value: Object.freeze({
+    grid: sdfLatticeGrid, setGrid: (source, sample) => latticeGrids.set(source, () => sample)
+  }) });
 })(KIT);

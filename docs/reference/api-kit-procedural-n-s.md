@@ -1583,6 +1583,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
 | `KIT.procedural.sampling` | namespace |  |  |
+| `KIT.procedural.sampling.bakeSurfacePaint` | function | `(geometry, marks, { maxTraversals = 12000000 } = {})` | [guide](../surface-brushwork.md#bake-pigment-along-an-indexed-surface), [source](../../src/kit/p43a-surface-paint-bake.js) |
 | `KIT.procedural.sampling.centeredGridRange` | function | `(domain, count, region = domain)` | [source](../../src/kit/p45-centered-grid-range.js) |
 | `KIT.procedural.sampling.eliminate` | function | `(input, { count, radius, weights, power = 8, progressive = false, maxChecks = 3000000 } = {})` | [source](../../src/kit/p42-sample-layouts.js) |
 | `KIT.procedural.sampling.geodesicSpacing` | function | `(points, links, { distance, candidates, maxTraversals = 3000000 } = {})` | [source](../../src/kit/p43-surface-sample-layouts.js) |
@@ -2088,7 +2089,7 @@ Members and callable signatures come from the public entry point. Guide links po
 | `KIT.procedural.sceneGraph.operations["voxels.world"].outputs.value` | value | `string = "world"` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs) |
 | `KIT.procedural.sceneGraph.operations["voxels.world"].run` | function | `(inputs, ctx)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry.js) |
 | `KIT.procedural.sceneGraph.rasterFrame` | function | `({ w, h, rgb, alpha })` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-trace.js) |
-| `KIT.procedural.sceneGraph.renderSDF` | function | `(source, { width = 128, height = 128, time = 0, camera, lights = [], bounds, color: tint = '#b88964', background = '#171e31', transparent = false, steps = 104, epsilon, stepScale = .76, shades = 8, shadows = true } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-trace.js) |
+| `KIT.procedural.sceneGraph.renderSDF` | function | `(source, { width = 128, height = 128, time = 0, camera, lights = [], bounds, color: tint = '#b88964', background = '#171e31', transparent = false, steps = 104, epsilon, stepScale = .76, shades = 8, shadows = true, raySolver = 'march' } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-trace.js) |
 | `KIT.procedural.sceneGraph.repeatSDF` | function | `(source, { count = [2, 1, 1], spacing = [1.5, 1.5, 1.5], center = [0, 0, 0], idPrefix = '' } = {})` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
 | `KIT.procedural.sceneGraph.scrambleIndices` | function | `(source, options = {})` | [guide](../headless-authoring.md#bounded-mesh-index-scrambling), [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-scramble.js) |
 | `KIT.procedural.sceneGraph.sdfExtent` | function | `(source, override)` | [guide](../headless-authoring.md#3d-scenes-signed-fields-and-sprite-rigs), [source](../../src/kit/par-geometry-sdf.js) |
@@ -2441,7 +2442,8 @@ Members and callable signatures come from the public entry point. Guide links po
 | Member | Kind | Signature or value | Guides and source |
 | --- | --- | --- | --- |
 | `KIT.procedural.sparseBricks` | namespace |  |  |
-| `KIT.procedural.sparseBricks.create` | function | `({ cell = 0.25, brickSize = 8, base = () => 1 } = {})` | [source](../../src/kit/pcv-sparse-bricks.js) |
+| `KIT.procedural.sparseBricks.create` | function | `(options = {})` | [source](../../src/kit/pcv-sparse-bricks.js) |
+| `KIT.procedural.sparseBricks.createPool` | function | `({ maxEntries = 4096 } = {})` | [source](../../src/kit/pcv-sparse-bricks.js) |
 | `KIT.procedural.sparseBricks.isSnapshot` | function | `(value)` | [source](../../src/kit/pcv-sparse-bricks.js) |
 | `KIT.procedural.sparseBricks.sharesBase` | function | `(a,b)` | [source](../../src/kit/pcv-sparse-bricks.js) |
 

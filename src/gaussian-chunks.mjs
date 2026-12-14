@@ -5,6 +5,7 @@ import { boundaryGroups } from './gaussian-lod-boundaries.mjs';
 export const gaussianChunkSchema = 'ink.gaussian-chunks.v1';
 export const gaussianRecordFloats = 16;
 export const gaussianRecordBytes = gaussianRecordFloats * Float32Array.BYTES_PER_ELEMENT;
+export const gaussianBootstrapLimit = 256 * 1024;
 
 const finite = Number.isFinite;
 const xyz = value => Array.isArray(value) && value.length === 3 && value.every(finite);
@@ -12,6 +13,7 @@ const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,96}$/.te
 const half = Math.sqrt(2 * Math.log(2));
 const codec = sharedCodec.default ?? globalThis[Symbol.for('ink-studio.splat-codec')];
 const filename = /^[a-zA-Z0-9_-]+\.(?:bin|irc|gpc)$/;
+const archiveFilename = /^archive-[a-f0-9]{20}\.bin$/;
 const losslessOptions = Object.freeze({ maxPositionError: 0, maxCovarianceError: 0 });
 const covarianceFields = [4, 5, 6, 8, 9, 10];
 const color = (value, channel) => value >>> (channel * 8) & 255;
@@ -236,7 +238,7 @@ export function packGaussianChunks(world, { cellSize = 2, voxelSizes = [.2, .1, 
 }
 
 export function inspectGaussianChunkManifest(manifest) {
-  const { schema, world, chunks } = manifest ?? {};
+  const { schema, world, chunks, archive } = manifest ?? {};
   if (schema !== gaussianChunkSchema || !xyz(world?.cam?.target) ||
       ![world.cam.yaw, world.cam.pitch, world.cam.dist, world.radius].every(finite) ||
       world.cam.dist <= 0 || world.radius <= 0 || !xyz(world.bg) || !world.bg.every(n => n >= 0 && n <= 255) ||
@@ -245,7 +247,11 @@ export function inspectGaussianChunkManifest(manifest) {
       (manifest.footprints!==undefined && (!Array.isArray(manifest.footprints) || manifest.footprints.length>64 ||
         !manifest.footprints.every(style=>style===null || style && typeof style==='object' && style.depth!=='plane'))))
     throw new TypeError('Invalid Gaussian chunk manifest');
-  const ids = new Set(), files = new Set();
+  if (archive !== undefined && (!archive || typeof archive.file !== 'string' || !archiveFilename.test(archive.file) ||
+      !Number.isSafeInteger(archive.bytes) || archive.bytes < 1))
+    throw new TypeError('Invalid Gaussian archive file or size');
+  const ids = new Set(), files = new Set(), offsets = [];
+  let inlineBytes = 0;
   for (const chunk of chunks) {
     if (!validId(chunk?.id) || ids.has(chunk.id) || !validId(chunk.layer) ||
         (chunk.subjects !== undefined && (!Array.isArray(chunk.subjects) ||
@@ -268,6 +274,21 @@ export function inspectGaussianChunkManifest(manifest) {
         throw new TypeError('Invalid Gaussian chunk level, file, count, or projected error');
       levels.add(level.id);
       files.add(level.file);
+      if (level.inline !== undefined) {
+        const size = level.payloadBytes ?? level.splats * gaussianRecordBytes;
+        const padding = (3 - size % 3) % 3;
+        inlineBytes += size;
+        if (levels.size !== 1 || inlineBytes > gaussianBootstrapLimit || typeof level.inline !== 'string' ||
+            level.inline.length !== Math.ceil(size / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(level.inline) ||
+            level.inline.indexOf('=') !== (padding ? level.inline.length - padding : -1))
+          throw new RangeError('Invalid inline Gaussian preview payload');
+      }
+      if (level.offset !== undefined) {
+        const size = level.payloadBytes ?? level.splats * gaussianRecordBytes;
+        if (!archive || !Number.isSafeInteger(level.offset) || level.offset < 0 || size > archive.bytes - level.offset)
+          throw new RangeError('Gaussian level lies outside its archive');
+        offsets.push([level.offset, level.offset + size]);
+      }
       count = level.splats;
       error = level.error;
     }
@@ -287,5 +308,9 @@ export function inspectGaussianChunkManifest(manifest) {
       }
     }
   }
+  if (files.has(archive?.file)) throw new TypeError('Gaussian archive conflicts with a level filename');
+  offsets.sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < offsets.length; i++)
+    if (offsets[i][0] < offsets[i - 1][1]) throw new RangeError('Gaussian archive levels must have disjoint ranges');
   return manifest;
 }

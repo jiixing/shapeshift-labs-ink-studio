@@ -18,15 +18,20 @@ test('WebGPU keeps a multi-tile Gaussian order deterministic after offscreen cul
   const moduleURL = pathToFileURL(path.resolve(__dirname, '../webgpu.mjs')).href;
   const shaderURL = pathToFileURL(path.resolve(__dirname, '../src/webgpu/gaussian-shaders.mjs')).href;
   const packedURL = pathToFileURL(path.resolve(__dirname, '../src/gaussian-packed-chunk.mjs')).href;
+  const viewURL = pathToFileURL(path.resolve(__dirname, '../src/webgl/view.mjs')).href;
   fs.writeFileSync(filename, `<!doctype html><script type="module">
-  import { createGaussianSplatRenderer, createGaussianContourResolve, decodeGaussianPly, gaussianSplatWorld } from ${JSON.stringify(moduleURL)};
+  import { createGaussianSplatRenderer, createGaussianWashRenderer, createGaussianContourResolve, decodeGaussianPly, gaussianSplatWorld } from ${JSON.stringify(moduleURL)};
   import { mergeDepthShader, mergeTile } from ${JSON.stringify(shaderURL)};
   import { encodePackedGaussianChunk } from ${JSON.stringify(packedURL)};
+  import { captureCamera, makeCamera } from ${JSON.stringify(viewURL)};
   const checkMerge = ${checkMerge.toString()};
   const checkRadixOrder = ${checkRadixOrder.toString()};
   const checkOpacityBounds = ${checkOpacityBounds.toString()};
+  const checkOpaqueDepth = ${checkOpaqueDepth.toString()};
+  const checkGaussianWash = ${checkGaussianWash.toString()};
   window.run = (${fixture.toString()})({ createGaussianSplatRenderer, createGaussianContourResolve, decodeGaussianPly,
-    gaussianSplatWorld, checkMerge, checkRadixOrder, checkOpacityBounds, mergeDepthShader, mergeTile, encodePackedGaussianChunk });
+    gaussianSplatWorld, checkMerge, checkRadixOrder, checkOpacityBounds, mergeDepthShader, mergeTile, encodePackedGaussianChunk,
+    checkOpaqueDepth, checkGaussianWash, createGaussianWashRenderer, captureCamera, makeCamera });
   </script>`);
   const chrome = spawn(process.env.INK_TEST_WEBGPU, ['--headless', '--no-first-run', '--disable-background-networking',
     '--allow-file-access-from-files', '--enable-unsafe-webgpu', '--remote-debugging-port=0',
@@ -64,8 +69,47 @@ test('WebGPU keeps a multi-tile Gaussian order deterministic after offscreen cul
   assert.equal(response.error, undefined, JSON.stringify(response.error));
   assert.equal(response.result.exceptionDetails, undefined, JSON.stringify(response.result.exceptionDetails));
   const { first, empty, rasterOnly, edge, small, repeated, alternate, split, filtered, pixelArea, exact, automatic, projected, local, trimmed, resident,
-    contours, merge, radix, opacityBounds, packed, tiles, validation } = response.result.result.value;
+    contours, merge, radix, opacityBounds, packed, tiles, preview, feedback, cloth, sharedDepth, occlusion, wash, validation } = response.result.result.value;
   assert.equal(validation, null);
+  assert.deepEqual(wash.hidden, [0, 0, 0, 255]);
+  assert.deepEqual(wash.empty, wash.hidden);
+  assert.notEqual(wash.first[0], wash.moved[0]);
+  assert(Math.abs(wash.first[0] - wash.expected[0]) <= 1);
+  assert(Math.abs(wash.moved[0] - wash.expected[1]) <= 1);
+  assert(wash.invalid && wash.disposed);
+  for (const result of sharedDepth) {
+    assert.deepEqual(result.hidden, [32, 64, 128, 255]);
+    assert(result.open[0] > 210 && result.open[2] < 20, String(result.open));
+    assert(result.foreground[1] > 210 && result.foreground[0] < 10, String(result.foreground));
+    assert.deepEqual(result.empty, result.hidden);
+    assert.equal(result.geometryReused, true);
+    assert.equal(result.visible, 1);
+  }
+  assert.equal(occlusion.blocked.report.opaqueDepthCull,true);
+  assert.equal(occlusion.blocked.report.visible,0);
+  assert.deepEqual(occlusion.blocked.pixel,[32,64,128,255]);
+  assert.equal(occlusion.revealed.report.visible,384);
+  assert.deepEqual(occlusion.revealed.pixel,occlusion.ordinary.pixel);
+  assert.equal(occlusion.ordinary.report.opaqueDepthCull,undefined);
+  assert.equal(occlusion.forced.report.visible,384);
+  assert.deepEqual(occlusion.forced.pixel,occlusion.blocked.pixel);
+  assert.equal(occlusion.edited.report.visible,256);
+  assert(occlusion.edited.pixel[2]>230);
+  assert.deepEqual(feedback.covered.map(([owner]) => owner), [0xffffffff]);
+  assert(feedback.covered[0][1] > 0);
+  assert.deepEqual(feedback.revealed.map(([owner]) => owner), [0]);
+  assert.equal(feedback.samePixels, true);
+  assert.equal(feedback.unsupported, null);
+  assert.equal(cloth.first.profile.visible, 1);
+  assert.deepEqual(cloth.first.pixel, cloth.reference.pixel);
+  assert(cloth.first.pixel[2] > 245);
+  assert.equal(cloth.cached.profile.projectionReused, true);
+  assert.equal(cloth.upload, 48);
+  assert.equal(cloth.hidden.profile.projectionReused, false);
+  assert.equal(cloth.hidden.profile.visible, 0);
+  assert.deepEqual(cloth.restored.pixel, cloth.reference.pixel);
+  assert.equal(cloth.invalid, true);
+  assert.equal(cloth.disposed, true);
   assert.equal(first.profile.visible, 692);
   assert.equal(first.profile.sortCapacity, 1024);
   assert.equal(first.profile.culled, 3);
@@ -99,6 +143,7 @@ test('WebGPU keeps a multi-tile Gaussian order deterministic after offscreen cul
   assert(tiles.first.pixel.every((channel, index) => Math.abs(channel - first.pixel[index]) <= 1));
   assert.deepEqual(tiles.cached.pixel, tiles.first.pixel);
   assert.equal(tiles.cached.profile.projectionReused, true);
+  assert.equal(tiles.clearedAfterPan, true);
   assert.equal(tiles.empty.profile.visible, 0);
   assert.deepEqual(tiles.empty.pixel, [32, 64, 128, 255]);
   assert.deepEqual(tiles.emptyRightHalf.pixel, [32, 64, 128, 255]);
@@ -106,6 +151,47 @@ test('WebGPU keeps a multi-tile Gaussian order deterministic after offscreen cul
   assert.equal(tiles.empty.profile.projectionReused, false);
   assert.deepEqual(tiles.restored.pixel, tiles.first.pixel);
   assert.equal(tiles.compensated.profile.tiledRaster, undefined);
+  assert.equal(preview.moving.profile.stochasticPreview, true);
+  assert.equal(preview.moving.profile.visible, first.profile.visible);
+  assert.equal(preview.moving.profile.sortCapacity, 0);
+  assert.equal(preview.moving.profile.tiledRaster, undefined);
+  if (preview.moving.profile.gpuMs) {
+    assert.equal(preview.moving.profile.gpuMs.sorting, 0);
+    assert(preview.moving.profile.gpuMs.projectionCull >= 0);
+  }
+  assert.equal(preview.repeated.profile.projectionReused, true);
+  assert.deepEqual(preview.repeated.pixel, preview.moving.pixel);
+  assert.equal(preview.stopped.profile.stochasticPreview, undefined);
+  assert.equal(preview.stopped.profile.tiledRaster, true);
+  assert.equal(preview.stopped.profile.projectionReused, false);
+  assert.equal(preview.sameStoppedPixels, true);
+  assert.equal(preview.empty.profile.visible, 0);
+  assert.deepEqual(preview.empty.pixel, [32, 64, 128, 255]);
+  assert.equal(preview.compensated.profile.stochasticPreview, undefined);
+  assert.equal(tiles.paired.profile.tiledRaster, true);
+  assert.equal(tiles.paired.profile.pairedRaster, true);
+  assert.equal(tiles.paired.profile.projectionReused, true);
+  assert.equal(tiles.paired.samePixels, true);
+  assert.equal(tiles.pairedEmpty.profile.pairedRaster, true);
+  assert.equal(tiles.pairedEmpty.profile.visible, 0);
+  assert.deepEqual(tiles.pairedEmpty.pixel, [32, 64, 128, 255]);
+  assert.equal(tiles.pairedFallback.profile.pairedRaster, undefined);
+  assert.equal(tiles.pairedFallback.profile.tiledRaster, undefined);
+  assert.equal(tiles.row.profile.rowRaster, true);
+  assert.equal(tiles.row.profile.projectionReused, true);
+  assert.equal(tiles.row.samePixels, true);
+  assert.equal(tiles.rowEmpty.profile.rowRaster, true);
+  assert.equal(tiles.rowEmpty.profile.visible, 0);
+  assert.deepEqual(tiles.rowEmpty.pixel, [32, 64, 128, 255]);
+  assert.equal(tiles.rowFallback.profile.rowRaster, undefined);
+  assert.equal(tiles.rowFallback.profile.tiledRaster, undefined);
+  for (const { reference, tiled, paintedPixels, maxDelta } of tiles.ellipseRows) {
+    assert.equal(reference.visible, 1);
+    assert.equal(tiled.visible, 1);
+    assert.equal(tiled.tiledRaster, true);
+    assert(paintedPixels > 20, 'The reference ellipse must cover visible pixels');
+    assert(maxDelta <= 1, 'Tile bounds dropped visible coverage from a tilted ellipse');
+  }
 
   assert.equal(alternate.profile.visible, 692);
   assert.deepEqual(alternate.pixel, first.pixel);
@@ -191,7 +277,8 @@ test('WebGPU keeps a multi-tile Gaussian order deterministic after offscreen cul
 });
 
 async function fixture({ createGaussianSplatRenderer, createGaussianContourResolve, decodeGaussianPly, gaussianSplatWorld,
-  checkMerge, checkRadixOrder, checkOpacityBounds, mergeDepthShader, mergeTile, encodePackedGaussianChunk }) {
+  checkMerge, checkRadixOrder, checkOpacityBounds, mergeDepthShader, mergeTile, encodePackedGaussianChunk,
+  checkOpaqueDepth, checkGaussianWash, createGaussianWashRenderer, captureCamera, makeCamera }) {
   const adapter = await navigator.gpu.requestAdapter();
   const requiredFeatures = adapter.features.has('timestamp-query') ? ['timestamp-query'] : [];
   const device = await adapter.requestDevice({ requiredFeatures });
@@ -216,18 +303,43 @@ async function fixture({ createGaussianSplatRenderer, createGaussianContourResol
   const image = device.createTexture({ size: [size, size], format: renderer.format,
     usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
   const readback = device.createBuffer({ size: rowBytes * size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-  async function capture(target, ortho = false, x = 32, chunks, patch, y = 32) {
+  async function capture(target, ortho = false, x = 32, chunks, patch, y = 32, fullFrame = false) {
     const frame = { profile: true, ortho, dist: 4, target, background: [10, 20, 30], ...patch };
     const profile = await (chunks ? renderer.renderChunks(image, dense, chunks, frame) : renderer.render(image, frame));
     const encoder = device.createCommandEncoder();
     encoder.copyTextureToBuffer({ texture: image }, { buffer: readback, bytesPerRow: rowBytes }, [size, size]);
     device.queue.submit([encoder.finish()]);
     await readback.mapAsync(GPUMapMode.READ);
-    const pixel = Array.from(new Uint8Array(readback.getMappedRange(), y * rowBytes + x * 4, 4));
+    const bytes = new Uint8Array(readback.getMappedRange());
+    let pixel;
+    if (fullFrame) {
+      pixel = new Uint8Array(size * size * 4);
+      for (let row = 0; row < size; row++)
+        pixel.set(bytes.subarray(row * rowBytes, row * rowBytes + size * 4), row * size * 4);
+    } else pixel = Array.from(bytes.subarray(y * rowBytes + x * 4, y * rowBytes + x * 4 + 4));
     readback.unmap();
     return { profile, pixel };
   }
   const cameraTarget = [0, 0, 0];
+  const pose = Float32Array.of(-.5,-.5,0, .5,-.5,0, -.5,.5,0, .5,.5,0);
+  const panel = { splatBinding: () => ({ nu:2, nv:2, radius:.24, thickness:.05, sun:[0,0,1], ambient:0, sunGain:1,
+    dabs:[{ corner:0, weights:[.25,.25,.25,.25], colors:[0xff,0xff0000] }] }) };
+  const binding = renderer.uploadClothChunk(panel, pose, { order:1 });
+  const referenceRows = Float32Array.of(0,0,0,3, .24**2,0,0,0xff0000, .24**2,0,.05**2,16, 0,0,0,0);
+  const referenceChunk = renderer.uploadChunk(referenceRows, { order:1, transient:true });
+  const cloth = { reference: await capture(cameraTarget,true,32,[referenceChunk]) };
+  cloth.first = await capture(cameraTarget,true,32,[binding]);
+  cloth.cached = await capture(cameraTarget,true,32,[binding]);
+  cloth.upload = renderer.updateClothChunk(binding, pose.map((v,i)=>i%3 === 0 ? v+40 : v));
+  cloth.hidden = await capture(cameraTarget,true,32,[binding]);
+  try { renderer.updateClothChunk(binding, Float32Array.of(NaN)); }
+  catch (error) { cloth.invalid = error instanceof TypeError; }
+  renderer.updateClothChunk(binding, pose);
+  cloth.restored = await capture(cameraTarget,true,32,[binding]);
+  binding.dispose();
+  referenceChunk.dispose();
+  try { renderer.updateClothChunk(binding, pose); }
+  catch (error) { cloth.disposed = error instanceof TypeError; }
   const first = await capture(cameraTarget);
   const offscreen = [40, 0, 0];
   const empty = await capture(offscreen);
@@ -238,12 +350,76 @@ async function fixture({ createGaussianSplatRenderer, createGaussianContourResol
   const tileOptions = { gaussianRaster: 'tiles' };
   const tiles = { first: await capture(cameraTarget, false, 32, null, tileOptions) };
   tiles.cached = await capture(cameraTarget, false, 32, null, tileOptions);
-  const edgeTiles = { ...tileOptions, background: [32, 64, 128] };
+  const background = [32, 64, 128, 255];
+  const edgeTiles = { ...tileOptions, background: background.slice(0, 3) };
   tiles.empty = await capture(offscreen, false, 64, null, edgeTiles, 64);
   tiles.emptyRightHalf = await capture(offscreen, false, 8, null, edgeTiles, 64);
   tiles.restored = await capture(cameraTarget, false, 32, null, tileOptions);
+  const pannedTileFrame = await capture(offscreen, false, 32, null, edgeTiles, 32, true);
+  tiles.clearedAfterPan = !pannedTileFrame.profile.projectionReused &&
+    pannedTileFrame.pixel.every((channel, i) => channel === background[i % 4]);
   tiles.compensated = await capture(cameraTarget, false, 32, null,
     { ...tileOptions, gaussianFilter: { footprint: 'compensated' } });
+  const pairedOptions = { gaussianRaster: 'tiles-paired' };
+  const normalTileFrame = await capture(cameraTarget, false, 32, null, tileOptions, 32, true);
+  const pairedTileFrame = await capture(cameraTarget, false, 32, null, pairedOptions, 32, true);
+  tiles.paired = { profile: pairedTileFrame.profile,
+    samePixels: pairedTileFrame.pixel.every((v, i) => v === normalTileFrame.pixel[i]) };
+  const rowOptions = { gaussianRaster: 'tiles-row' };
+  const rowTileFrame = await capture(cameraTarget, false, 32, null, rowOptions, 32, true);
+  tiles.row = { profile: rowTileFrame.profile,
+    samePixels: rowTileFrame.pixel.every((channel, i) => channel === normalTileFrame.pixel[i]) };
+  tiles.pairedEmpty = await capture(offscreen, false, 64, null, { ...edgeTiles, ...pairedOptions }, 64);
+  tiles.pairedFallback = await capture(cameraTarget, false, 32, null,
+    { ...pairedOptions, gaussianFilter: { footprint: 'compensated' } });
+
+  tiles.rowEmpty = await capture(offscreen, false, 64, null, { ...edgeTiles, ...rowOptions }, 64);
+  tiles.rowFallback = await capture(cameraTarget, false, 32, null,
+    { ...rowOptions, gaussianFilter: { footprint: 'compensated' } });
+
+  const motion = { ...tileOptions, gaussianPreview: 'stochastic', navigating: true };
+  const preview = {};
+  preview.moving = await capture(cameraTarget, false, 32, null, motion);
+  preview.repeated = await capture(cameraTarget, false, 32, null, motion);
+  const stopped = await capture(cameraTarget, false, 32, null, { ...motion, navigating: false }, 32, true);
+  preview.stopped = { profile: stopped.profile };
+  preview.sameStoppedPixels = stopped.pixel.every((v, i) => v === normalTileFrame.pixel[i]);
+  preview.empty = await capture(offscreen, false, 64, null, { ...motion, background: [32, 64, 128] }, 64);
+  preview.compensated = await capture(cameraTarget, false, 32, null,
+    { ...motion, gaussianFilter: { footprint: 'compensated' } });
+
+  const hiddenRow = Float32Array.of(0, 0, 0, .9, .02, 0, 0, 0xff0000, .02, 0, .01, 0, 0, 0, 0, 0);
+  const coverRow = Float32Array.of(0, 0, .5, .99, .18, 0, 0, 0x0000ff, .18, 0, .01, 0, 0, 0, 0, 0);
+  const coverRows = new Float32Array(coverRow.length * 20);
+  for (let i = 0; i < 20; i++) coverRows.set(coverRow, i * coverRow.length);
+  const hidden = renderer.uploadChunk(hiddenRow, { order: 0 });
+  const cover = renderer.uploadChunk(coverRows, { order: 0xffffffff });
+  const probe = { visibilityFeedback: true };
+  const reference = await capture(cameraTarget, true, 32, [hidden, cover], {}, 32, true);
+  const covered = await capture(cameraTarget, true, 32, [hidden, cover], probe, 32, true);
+  const revealed = await capture(cameraTarget, true, 32, [hidden], probe);
+  const unsupported = await capture(cameraTarget, true, 32, [hidden, cover],
+    { ...probe, gaussianFilter: { footprint: 'compensated' } });
+  const feedback = { covered: [...await covered.profile.visibilityFeedback], revealed: [...await revealed.profile.visibilityFeedback],
+    samePixels: covered.pixel.every((v, i) => v === reference.pixel[i]), unsupported: await unsupported.profile.visibilityFeedback };
+  cover.dispose();
+  hidden.dispose();
+
+  tiles.ellipseRows = [];
+  for (const [angle, x, y, opacity] of [[.7, 0, 0, .88], [-.7, .67, -.54, .9], [.94, -.81, .54, .12], [-.9, -.76, -.41, .025]]) {
+    const cos = Math.cos(angle), sin = Math.sin(angle), wide = 1.44, thin = .0016;
+    const xx = wide*cos*cos + thin*sin*sin, yy = wide*sin*sin + thin*cos*cos, xy = (wide-thin)*cos*sin;
+    const chunk = renderer.uploadChunk(Float32Array.of(x, y, 0, opacity, xx, xy, 0, 0xe2c1f6, yy, 0, .01, 0, 0, 0, 0, 0));
+    const base = await capture(cameraTarget, true, 32, [chunk], {}, 32, true);
+    const candidate = await capture(cameraTarget, true, 32, [chunk], tileOptions, 32, true);
+    let maxDelta = 0, paintedPixels = 0;
+    for (let i = 0; i < base.pixel.length; i += 4) {
+      if (base.pixel[i] > 11) paintedPixels++;
+      for (let c = 0; c < 4; c++) maxDelta = Math.max(maxDelta, Math.abs(base.pixel[i+c] - candidate.pixel[i+c]));
+    }
+    tiles.ellipseRows.push({ reference: base.profile, tiled: candidate.profile, paintedPixels, maxDelta });
+    chunk.dispose();
+  }
 
   const front = renderer.uploadChunk(dense.data.slice(0, 400 * 16), { order: 5 });
   const rear = renderer.uploadChunk(dense.data.slice(400 * 16), { order: 9 });
@@ -456,12 +632,136 @@ fn adaptPoint(point: Point, order: u32) -> Point {
   contours.singleGrid = await centerPixel(high);
   dual.dispose();
   for (const target of [high, highDepth, native, nativeDepth, resolved, pigmentTexture]) target.destroy();
+  const {sharedDepth,occlusion} = await checkOpaqueDepth(device, renderer, image, size, captureCamera, makeCamera,
+    createGaussianSplatRenderer, encodePackedGaussianChunk);
+  const wash = await checkGaussianWash(device, createGaussianWashRenderer);
   const error = await device.popErrorScope();
   renderer.dispose();
   readback.destroy();
   image.destroy();
   return { first, empty, rasterOnly, edge, small, repeated, alternate, split, filtered, pixelArea, exact, automatic, projected, local, trimmed, resident,
-    contours, merge, radix, opacityBounds, packed, tiles, validation: error ? error.message : null };
+    contours, merge, radix, opacityBounds, packed, tiles, preview, feedback, cloth, sharedDepth, occlusion, wash,
+    validation: error ? error.message : null };
+}
+
+async function checkGaussianWash(device, createGaussianWashRenderer) {
+  const size = [16, 16];
+  const wash = await createGaussianWashRenderer(device, {
+    width: size[0], height: size[1], capacity: 16, sigma: [4, 5], opacity: 0.15, depthFormat: 'depth24plus'
+  });
+  const target = device.createTexture({ size, format: 'rgba8unorm',
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+  const depth = device.createTexture({ size, format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  const readback = device.createBuffer({ size: 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const view = target.createView(), depthView = depth.createView();
+  async function sample(positions, layerDepth) {
+    wash.update(positions, layerDepth);
+    const encoder = device.createCommandEncoder();
+    wash.prepare(encoder);
+    const clear = encoder.beginRenderPass({
+      colorAttachments: [{ view, loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }],
+      depthStencilAttachment: { view: depthView, depthLoadOp: 'clear', depthClearValue: 0.4, depthStoreOp: 'store' }
+    });
+    clear.end();
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{ view, loadOp: 'load', storeOp: 'store' }],
+      depthStencilAttachment: { view: depthView, depthReadOnly: true }
+    });
+    wash.draw(pass);
+    pass.end();
+    encoder.copyTextureToBuffer({ texture: target, origin: [0, 8] }, { buffer: readback }, [1, 1]);
+    device.queue.submit([encoder.finish()]);
+    await readback.mapAsync(GPUMapMode.READ);
+    const pixel = Array.from(new Uint8Array(readback.getMappedRange()));
+    readback.unmap();
+    return pixel;
+  }
+  const centers = Array.from({ length: 12 }, (_, i) => [-3.21 + i * 0.17, 8.81 - i * 0.11]);
+  const shifted = centers.map(([x, y]) => [x + 1.35, y - 0.45]);
+  const positions = Float32Array.from(centers.flat());
+  const expected = [centers, shifted].map(rows => Math.round(255 * (1 - rows.reduce((t, [x, y]) =>
+    t * (1 - 0.15 * Math.exp(-0.5 * (((x - 0.5) / 4) ** 2 + ((y - 8.5) / 5) ** 2))), 1))));
+  const hidden = await sample(positions, 0.6);
+  const first = await sample(positions, 0.2);
+  const moved = await sample(Float32Array.from(shifted.flat()), 0.2);
+  const empty = await sample(new Float32Array(), 0.2);
+  let invalid = false, disposed = false;
+  try { wash.update(new Float32Array(33)); } catch (error) { invalid = error instanceof RangeError; }
+  wash.dispose();
+  wash.dispose();
+  try { wash.update(positions); } catch { disposed = true; }
+  for (const resource of [target, depth, readback]) resource.destroy();
+  return { hidden, first, moved, empty, expected, invalid, disposed };
+}
+
+async function checkOpaqueDepth(device, renderer, color, size, captureCamera, makeCamera,
+  createGaussianSplatRenderer, encodePackedGaussianChunk) {
+  const world = { bg:[0,0,0], radius:4, cam:{ target:[0,0,0], dist:4, yaw:0, pitch:0 } };
+  const opaqueDepth = device.createTexture({ size:[size,size], format:'depth24plus',
+    usage:GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+  const buffer = device.createBuffer({ size:256, usage:GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  const back = renderer.uploadChunk(Float32Array.of(0,0,-1,.92,.05,0,0,0xff,.05,0,.02,0,0,0,0,0));
+  const front = renderer.uploadChunk(Float32Array.of(0,0,1,.97,.05,0,0,0xff00,.05,0,.02,0,0,0,0,0), { order:1 });
+  async function sample(depth, rows, frame, draw = renderer) {
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginRenderPass({
+      colorAttachments:[{ view:color.createView(), loadOp:'clear', storeOp:'store', clearValue:[32/255,64/255,128/255,1] }],
+      depthStencilAttachment:{ view:opaqueDepth.createView(), depthLoadOp:'clear', depthClearValue:depth, depthStoreOp:'store' }
+    });
+    pass.end();
+    device.queue.submit([encoder.finish()]);
+    const report = await draw.renderChunks(color, world, rows, frame);
+    const read = device.createCommandEncoder();
+    read.copyTextureToBuffer({ texture:color, origin:[size >> 1,size >> 1] }, { buffer }, [1,1]);
+    device.queue.submit([read.finish()]);
+    await buffer.mapAsync(GPUMapMode.READ);
+    const pixel = Array.from(new Uint8Array(buffer.getMappedRange(),0,4));
+    buffer.unmap();
+    return { report, pixel };
+  }
+  const sharedDepth = [];
+  for (const [ortho, projection] of [[true,'affine'],[false,'affine'],[false,'ray'],[false,'auto']]) {
+    const cameraSnapshot = captureCamera(world, { ortho }, size, size);
+    const frame = { cameraSnapshot, opaqueDepth, profile:true, gaussianFilter:{ projection } };
+    const view = makeCamera(world, frame, size, size);
+    const { projection:matrix } = view;
+    const z = view.view[14], w = matrix[11]*z + matrix[15];
+    const stoneDepth = (matrix[10]*z + matrix[14] + w)*.5/w;
+    const hidden = await sample(stoneDepth, [back], frame);
+    const open = await sample(1, [back], frame);
+    const foreground = await sample(stoneDepth, [back,front], frame);
+    const empty = await sample(stoneDepth, [], frame);
+    sharedDepth.push({ hidden:hidden.pixel, open:open.pixel, foreground:foreground.pixel, empty:empty.pixel,
+      geometryReused:open.report.projectionReused, visible:hidden.report.visible });
+  }
+  back.dispose();
+  front.dispose();
+  const culling = await createGaussianSplatRenderer(device,{opaqueDepthCull:true});
+  const rows = new Float32Array(256*16);
+  for(let i=0;i<256;i++)
+    rows.set([0,0,-1,.86,.026,0,0,0x0000ff,.026,0,.02,0,0,0,0,0],i*16);
+  const changed = culling.uploadChunk(rows);
+  const packed = culling.uploadPackedChunk(encodePackedGaussianChunk(rows.slice(0,128*16)),{ count:128,order:1 });
+  const handles = [changed,packed];
+  const cameraSnapshot = captureCamera(world,{ortho:true},size,size);
+  const frame = {cameraSnapshot,opaqueDepth,profile:true,gaussianFilter:{projection:'auto',variance:4}};
+  const {projection,view} = makeCamera(world,frame,size,size);
+  const wall = (projection[10]*view[14]+projection[14]+1)*.5;
+  const blocked = await sample(wall,handles,frame,culling);
+  const ordinary = await sample(1,handles,{...frame,opaqueDepthCull:false},culling);
+  const revealed = await sample(1,handles,frame,culling);
+  const forced = await sample(wall,handles,{...frame,opaqueDepthCull:false},culling);
+  for(let i=0;i<256;i++){
+    rows[i*16+2]=1;
+    rows[i*16+7]=0xff0000;
+  }
+  culling.updateChunk(changed,rows);
+  const edited = await sample(wall,handles,frame,culling);
+  const occlusion = {blocked,ordinary,revealed,forced,edited};
+  culling.dispose();
+  buffer.destroy();
+  opaqueDepth.destroy();
+  return {sharedDepth,occlusion};
 }
 
 async function checkMerge(device, code, mergeTile) {

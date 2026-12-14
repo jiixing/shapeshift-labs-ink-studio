@@ -1771,6 +1771,21 @@ XYZ lattice. Only edited bricks are stored. Each channel can collapse to a
 constant throughout a brick. `setBrick([i,j,k], {offset, material, medium})`
 sets uniform values and leaves omitted channels alone.
 
+Studio stores offsets on a compact integer grid when their original float32
+values can be reconstructed exactly. Values that fall off the grid keep
+their original float32 bits. For sparse edits, the brick can instead store
+only its nonzero offsets and their occupancy mask. Both formats preserve
+sample values and interpolated distances exactly, including signs at thin
+walls and seams. Material-only edits reuse the stored offsets.
+
+For kits with repeated sampled geometry, `P.sparseBricks.createPool({maxEntries})`
+provides a shared index for exact offset matches. Create each field with
+`pool.create({cell, brickSize, base})`. The fields can have different analytical
+bases, paint and media. Each edit still produces an independent snapshot.
+The index keeps up to 4,096 weak references by default. Call `pool.clear()`
+after building the kit to release the index entries. Published snapshots retain
+their shared geometry and remain usable.
+
 `edit({bounds, sdf, operation, smooth, material, medium, maxSamples})` returns
 a new snapshot. `union` and `subtract` combine the current field with the
 signed brush and store the offset from the base at each edited lattice point.
@@ -2794,6 +2809,24 @@ times `cell`, which keeps coordinates identical across neighboring tiles.
 `topology: false` skips face construction for splat builds.
 `captureField: true` exposes `fieldSamples()` to copy the signed lattice.
 
+`geometry.sampledSDF({origin, spacing, shape, values})` prepares a sampled
+field for repeated ray queries. Use XYZ lattice point counts in `shape`
+and place `x` fastest in `values`. `spacing` accepts one uniform spacing
+or a separate spacing per axis. The field owns a copy of the distances.
+Pass it directly to `sceneGraph.renderSDF` to skip groups of empty bricks
+and intersect the trilinear surfaces of zero-crossing cells. Screen tiles
+project tight surface bounds and retain complete cells for the depth range.
+`field.raycast({origin,
+direction, maxDistance})` returns the first hit's point and distance, or
+`null` for a miss. The first ray builds the cell index for the snapshot.
+The lattice supports 2–513 points per axis and up to 2 million total.
+
+The sampled renderer can probe the last occluder cell seen by a light in
+the current render. An interior sign change on the current ray proves
+occlusion without searching from the beginning. A missed hint or an
+uncertain crossing uses the ordinary front-to-back traversal. Primary
+rays and raycast distances use the first-crossing solver.
+
 `K.sdfgrid(sd, lo, hi, cell).reinitialize({passes: 2})` starts fast
 sweeping from interpolated subcell crossings. It preserves field sign
 and restores distance units after editing or scaling a signed field.
@@ -2816,11 +2849,19 @@ request more resolution in authored regions. `lookup` returns a leaf
 and `at` reconstructs a local trilinear scalar estimate.
 
 When meshing, slicing or rendering a CSG field built from Studio's native
-SDF primitives, repeated samples within a brick reuse a smaller expression.
-Distance bounds remove branches that cannot win anywhere in that brick.
-The original operand order resolves ties and keeps surface IDs and cut
-materials consistent. Custom field functions use their original evaluator.
+SDF primitives, the evaluator flattens nested unions and intersections
+before compiling each brick. When multiple operands refer to the same
+native geometry, the first retains its surface tags. Distance bounds remove
+branches that cannot win anywhere in the brick. The original operand order
+resolves ties and keeps surface IDs and cut materials consistent. Custom
+field functions use their original evaluator.
 [Lipschitz Pruning](https://wbrbr.org/publications/LipschitzPruning/)
+
+Regular-grid extraction evaluates eligible native CSG bricks in Float64
+batches and reuses the same pruned expressions at surface crossings.
+Sculpt meshes and their derived splats use this path when their sparse
+brick field has a native CSG base. Local edits still apply their original
+offset samples and material IDs.
 
 `geometry.stitchVoxelLevels(tree)` splits shared primal edges where
 finer cells meet them. It joins those edges to the same neighboring dual

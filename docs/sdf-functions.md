@@ -18,6 +18,28 @@ Render passes carry object and material IDs alongside the shaded pixels. Scatter
 
 A material saves the nodes, links, and controls of the function. Evaluating that graph reconstructs the runtime field. Geometry construction and point queries can run in a declared function. Render, scatter, and bake operations run in the calling material graph.
 
+## Trace hard CSG surfaces
+
+Set `options.raySolver` to `'intervals'` on `sdf.render`, or pass
+`{ raySolver: 'intervals' }` to `sceneGraph.renderSDF`. The renderer intersects
+the ray with the native primitives and combines their intervals to find the
+first zero of the field. It keeps the field's normal and material evaluation
+at that hit.
+
+This mode supports up to 64 sphere, box, rounded box, capsule, or cylinder
+leaves with affine transforms and hard unions, intersections, and
+subtractions. Unsupported fields or scenes that exceed the interval work
+budget use their existing solver. Interval hits resolve the zero surface
+directly, so they can differ from the tolerance-based marcher near grazing
+rays and silhouettes.
+
+Shadow rays are skipped when the renderer can resolve the same shade with
+or without those shadows. This includes a single sun whose two lighting
+outcomes stay in one shade bin, or ambient light that already reaches the
+brightest bin before any local lights contribute. Renders using two to four
+shades also check the combined colour range of visible and blocked lights
+before tracing their shadows.
+
 ## Demo
 
 ```sh

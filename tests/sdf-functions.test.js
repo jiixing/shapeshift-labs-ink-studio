@@ -107,6 +107,72 @@ test('compiled CSG bricks preserve exact distances, tied cut materials and octre
   assert.deepEqual(accelerated.tree.work, original.tree.work);
 });
 
+test('native CSG shares repeated geometry and keeps the first material in a tie', () => {
+  const solid = A.transformSDF(A.shape('box', { half: [.7, .6, .5], round: .1 }),
+    { position: [.2, 0, .1], scale: [-1, .9, 1.1], rotation: [0, .25, 0] });
+  const painted = id => A.tagSDF(solid, { objectId: 'block', materialId: id });
+  const first = painted('first'), second = painted('second');
+  const detail = A.shape('sphere', { center: [3, 0, 0], radius: .4 });
+  const nested = A.combineSDF([A.combineSDF([first, detail]), second]);
+  const clip = A.combineSDF([A.combineSDF([first, second], { operation: 'intersection' }),
+    second], { operation: 'intersection' });
+  for (const model of [nested, clip]) {
+    const read = A.sdfTags(model);
+    for (const z of [-.5, 0, .5]) {
+      assert.equal(read(.2, 0, z).materialId, 'first');
+      assert.equal(model(.2, 0, z), solid(.2, 0, z));
+    }
+    assert(A.sdfTagCatalog([model]).materials.includes('second'));
+  }
+
+  const body = A.tagSDF(A.shape('box', { half: [2, 2, 2] }), { objectId: 'plate', materialId: 'body' });
+  const cut = A.combineSDF([body, first, second], { operation: 'subtract' });
+  assert.deepEqual(A.sdfTags(cut)(.2, 0, .1), { objectId: 'plate', materialId: 'first', color: null });
+  assert.equal(cut(.2, 0, .1), -solid(.2, 0, .1));
+
+  let calls = 0;
+  const custom = A.boundSDF(() => -(++calls), solid.bounds);
+  assert.equal(A.combineSDF([A.combineSDF([custom, custom]), custom])(.2, 0, 0), -3);
+  assert.equal(calls, 3);
+});
+
+test('native CSG batches preserve signed distances, cut geometry and painted splats', () => {
+  const stone = A.tagSDF(A.shape('box', { half: [.21, .31, .2], round: .05 }),
+    { materialId: 'stone' });
+  const cutter = A.tagSDF(A.shape('sphere', { radius: .17, center: [0, .21, 0] }), { materialId: 'cut' });
+  const source = A.transformSDF(A.repeatSDF(A.combineSDF([stone, cutter], { operation: 'subtract' }),
+    { count: [5, 1, 3], spacing: [.52, 1, .51] }), { rotation: [.1, .2, -.03], scale: [-1, .95, 1.2] });
+  const scalar = (x, y, z) => source(x, y, z);
+  const { geometry, sparseBricks, brickMeshes } = P;
+  assert.equal(geometry.sdfSampling.grid(scalar), undefined);
+  assert.equal(typeof geometry.sdfSampling.grid(source).fill, 'function');
+  const grid = { cell: .084, iso: .015, captureField: true };
+  const packed = geometry.dualContour(source, source.bounds, grid);
+  const plain = geometry.dualContour(scalar, source.bounds, grid);
+  assert(packed.triangles.length > 0);
+  assert.deepEqual(packed.fieldSamples(), plain.fieldSamples());
+  for (const key of ['points', 'normals', 'triangles', 'work']) assert.deepEqual(packed[key], plain[key]);
+
+  const read = A.sdfTags(source);
+  const bake = base => {
+    const bricks = sparseBricks.create({ cell: .105, brickSize: 6, base });
+    const surface = brickMeshes.create({ bricks, bounds: source.bounds, objectId: 'tile',
+      materials: [{ id: 'stone', color: 0x665844 }, { id: 'cut', color: 0xad7160 }, { id: 'stamp', color: 0x374a67 }],
+      materialAt: (x, y, z) => read(x, y, z).materialId || 'stone', derived: { splats: true } });
+    return surface.edit({ operation: 'subtract', bounds: { min: [-.34, -.39, -.34], max: [.34, .39, .34] },
+      sdf: (x, y, z) => Math.hypot(x - .04, y, z) - .18, material: 'stamp' });
+  };
+  const updated = bake(source), reference = bake(scalar);
+  assert(updated.work.changed.length > 0);
+  assert.deepEqual(updated.work, reference.work);
+  for (const [i, chunk] of updated.chunks.entries()) {
+    for (const key of ['positions', 'indices', 'faceMaterials']) assert.deepEqual(chunk[key], reference.chunks[i][key]);
+  }
+  const world = brickMeshes.splatWorld(updated);
+  assert(world.count > 0);
+  assert.deepEqual(world.data, brickMeshes.splatWorld(reference).data);
+});
+
 test('saved material sends one field to the renderer, pigment scatter and the ID slice stack', () => {
   const material = JSON.parse(JSON.stringify(Ink.openMaterialGraph(graph(), { id: 'sdf-functions-test' })));
   const runner = Ink.createGraphProject(material);
