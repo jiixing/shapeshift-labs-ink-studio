@@ -331,7 +331,7 @@ ink-studio <command> <diorama id | lab/file.js> [options]
   acts                        the ready clips, reactions, easings and cues, by name
   motion <id> [--from 0 --to 12]   numbers about how it moves: speed, jumps, what goes underground
   render <file.ply|.spz> --raw   render a Gaussian splat cloud without palette quantization
-     --gaussian-footprint legacy|compensated --gaussian-projection affine|ray --gaussian-variance 0.3
+     --gaussian-footprint legacy|compensated|pixel-area --gaussian-projection affine|ray|auto --gaussian-variance 0.3
   mesh <file.obj|.gltf|.glb>  import and inspect as splats (--uv requires textured GLB stamps, --uv off uses geometry)
   mesh-topology inspect|triangulate <mesh.json> [--out file.json]   inspect authored connectivity or derive triangles
   mesh-topology sections inspect|compile <source.json> [--out file.json]   inspect retained sections or build editable mesh topology
@@ -868,7 +868,7 @@ ink-studio <command> <diorama id | lab/file.js> [options]
   timeline <scene> [--at seconds] [--from seconds --to seconds] [--out report.json]  sample tracks and export cues
   authored-contacts <id> [--at seconds] [--out report.json]  inspect contact ranges and socket transfer timing
   motion-fx <id> [--at seconds] [--out report.json]  inspect keyed FX layers and sampled effect output
-  cloth-review <id> [--pose seconds] [--through seconds] [--bake take.json]  preview a cloth pose and optionally bake it
+  cloth-review <id> [--pose seconds] [--through seconds] [--bake take.json] [--compact]  preview a cloth pose and optionally bake it
   wardrobe bake <plan.json> --out take.json [--cache directory]   sew and simulate garment layers for deterministic replay
   wardrobe sample <plan.json> <take.json> [--frame N --out frame.json]   export panels, groom paths and articulated feather meshes
   wardrobe preview <plan.json> <take.json> --out frame.png [--frame N --view view.json]   render a saved wardrobe frame

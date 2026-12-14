@@ -7,7 +7,8 @@
 
   chunks.createSceneStream = function createSceneStream({
     budgetBytes, maxSplats, startsPerFrame = 2, concurrency = 2, maxPortals = 1, maxCandidates = 4096,
-    query, load, release, sizeOf, splatsOf, projectedError, layers = {}, guardPixels = 0
+    query, load, release, sizeOf, splatsOf, projectedError, layers = {}, guardPixels = 0,
+    coarseFirst = false, retainDetail = false
   } = {}) {
     if (!integer(budgetBytes) || budgetBytes < 1 || !integer(maxSplats) || maxSplats < 1 ||
         !integer(maxPortals) || maxPortals < 0 || maxPortals > 16 || !integer(maxCandidates) || maxCandidates < 1 || !integer(guardPixels) || guardPixels < 0 || guardPixels > 4096)
@@ -15,6 +16,8 @@
     if (typeof query !== 'function' || typeof load !== 'function' ||
         [sizeOf, splatsOf, release].some(fn => fn !== undefined && typeof fn !== 'function'))
       throw new TypeError('Scene streaming needs chunk query and load callbacks');
+    if (typeof coarseFirst !== 'boolean') throw new TypeError('coarseFirst must be a boolean');
+    if (typeof retainDetail !== 'boolean') throw new TypeError('retainDetail must be a boolean');
     const { targetPx = 2, hysteresis = .2 } = projectedError ?? {};
     if (projectedError != null && (typeof projectedError !== 'object' || Array.isArray(projectedError) ||
         !Number.isFinite(targetPx) || targetPx <= 0 || !Number.isFinite(hysteresis) || hysteresis < 0 || hysteresis >= 1))
@@ -33,6 +36,10 @@
     const scheduler = chunks.createScheduler({
       budgetBytes, concurrency, startsPerFrame,
       describe: key => descriptions.get(key),
+      canStart: coarseFirst ? key => {
+        const preview = descriptions.get(key)?.after;
+        return !preview || resident(preview) || scheduler.status(preview.key).state === 'failed';
+      } : undefined,
       load: ({ input }, context) => load(input, context),
       release: release && ((value, descriptor) => release(value, descriptor.input)),
       sizeOf(value, { input }) {
@@ -101,7 +108,7 @@
           const [left, right, bottom, top] = window;
           guard = visibility.frustum(camera, [left - x, right + x, bottom - y, top + y], opening?.to);
         }
-        const rows = query(view);
+        const rows = query(view, planes, guard);
         if (!Array.isArray(rows) || (count += rows.length) > maxCandidates)
           throw new RangeError('Scene stream query exceeds its candidate budget');
         const seen = new Set();
@@ -174,7 +181,7 @@
       for (const [key, value] of next) errorHistory.set(key, value);
     }
 
-    function allocate(candidates, views, guarded) {
+    function allocate(candidates, views, guarded, visibleDetail) {
       let bytes = 0, splats = 0;
       const admitted = new Map(), layerSplats = new Map();
       function fit(candidate, level) {
@@ -191,11 +198,13 @@
         admitted.set(candidate.key, { candidate, level });
         return true;
       }
-      function upgrade(candidate) {
+      function upgrade(candidate, ceiling = candidate.levels.length - 1) {
         if (!admitted.has(candidate.key)) return;
-        for (let i = candidate.selected ? candidate.levels.length - 1 : candidate.projectedLevel ?? candidate.levels.length - 1; i > 0; i--) {
+        const wanted = candidate.selected ? ceiling : Math.min(ceiling, candidate.projectedLevel ?? ceiling);
+        for (let i = wanted; i > 0; i--) {
           const level = candidate.levels[i];
-          if ((candidate.selected || candidate.projectedLevel !== undefined || candidate.distance <= level.maxDistance) && fit(candidate, level)) break;
+          if ((candidate.selected || candidate.projectedLevel !== undefined || candidate.distance <= level.maxDistance) && fit(candidate, level))
+            return true;
         }
       }
       // Give each live view a base before spending the budget on refinements.
@@ -209,24 +218,76 @@
         upgrade(candidate);
       }
       for (const candidate of candidates) if (!admitted.has(candidate.key)) fit(candidate, candidate.levels[0]);
-      for (const candidate of candidates) if (!candidate.selected) upgrade(candidate);
+      const visible = visibleDetail
+        ? candidates.filter(candidate => visibleDetail.has(candidate.id)).sort((a, b) => visibleDetail.get(b.id) - visibleDetail.get(a.id))
+        : candidates;
+      for (const candidate of visible) if (!candidate.selected) upgrade(candidate);
+      if (visibleDetail) {
+        let prefetch = 2;
+        for (const candidate of candidates) {
+          if (candidate.selected || visibleDetail.has(candidate.id)) continue;
+          if (prefetch && upgrade(candidate)) { prefetch--; continue; }
+          // Keep already resident detail without fetching a higher level on
+          // the strength of a possibly stale or sparse visibility sample.
+          let last = candidate.levels.length - 1;
+          while (last > 0 && !resident(candidate.levels[last])) last--;
+          upgrade(candidate, last);
+        }
+      }
 
       // Keep a resident coarse level until its upgrade is available if the
       // extra residency fits. It replaces the planned draw while loading.
-      let fallbackBytes = 0;
+      let fallbackBytes = 0, fallbackSplats = 0;
+      const fallbackLayers = retainDetail ? new Map() : null;
       const requests = new Map();
-      for (const entry of admitted.values()) requests.set(entry.level.key, entry.level);
+      const refinements = [];
+      if (!coarseFirst) {
+        for (const { level } of admitted.values()) requests.set(level.key, level);
+      }
       for (const entry of admitted.values()) {
         const { candidate, level } = entry;
-        if (resident(level)) continue;
-        for (const lower of candidate.levels.slice(0, candidate.levels.indexOf(level)).reverse()) {
-          if (!resident(lower) || bytes + fallbackBytes + lower.bytes > budgetBytes) continue;
-          entry.fallback = lower;
-          requests.set(lower.key, lower);
-          fallbackBytes += lower.bytes;
-          break;
+        let after;
+        if (!resident(level)) {
+          const index = candidate.levels.indexOf(level);
+          const remaining = budgetBytes - bytes - fallbackBytes;
+          const lower = candidate.levels.slice(0, index).reverse().find(row => row.bytes <= remaining && resident(row));
+          const first = candidate.levels[0];
+          if (lower) entry.fallback = lower;
+          else if (retainDetail) {
+            const layer = candidate.layer, used = fallbackLayers.get(layer) ?? 0;
+            const higher = candidate.levels.slice(index + 1).find(row => {
+              const delta = (row.splats - level.splats) * candidate.views.length;
+              return row.bytes <= remaining && row.splats <= candidate.drawLimit && resident(row) &&
+                splats + fallbackSplats + delta <= maxSplats &&
+                layerSplats.get(layer) + used + delta <= (layerLimits.get(layer)?.maxSplats ?? Infinity);
+            });
+            if (higher) {
+              const extra = (higher.splats - level.splats) * candidate.views.length;
+              fallbackSplats += extra;
+              fallbackLayers.set(layer, used + extra);
+              entry.fallback = higher;
+            }
+          }
+          if (!entry.fallback && coarseFirst && index > 0 && first.bytes <= remaining &&
+              !candidate.levels.some(resident) && !loading(level)) {
+            entry.fallback = after = first;
+          }
+          if (entry.fallback) {
+            requests.set(entry.fallback.key, entry.fallback);
+            fallbackBytes += entry.fallback.bytes;
+          }
+        }
+        if (coarseFirst) {
+          const request = after ? { ...level, after } : level;
+          if (entry.fallback) refinements.push({ request, candidate });
+          else requests.set(level.key, request);
         }
       }
+      // Cover the view first, then refine chunks contributing more pixels.
+      if (visibleDetail) refinements.sort((a, b) =>
+        Number(b.candidate.selected) - Number(a.candidate.selected) ||
+        (visibleDetail.get(b.candidate.id) ?? 0) - (visibleDetail.get(a.candidate.id) ?? 0));
+      for (const { request } of refinements) requests.set(request.key, request);
       let guardedBytes = 0, retained = 0;
       for (const level of guarded.values()) {
         if (bytes + fallbackBytes + guardedBytes + level.bytes > budgetBytes) continue;
@@ -240,16 +301,20 @@
       const entry = scheduler.get(level.key);
       return entry?.descriptor.revision === level.revision && entry.descriptor.bytes === level.bytes ? entry : null;
     }
+    function loading(level) {
+      const { state, descriptor } = scheduler.status(level.key);
+      return state === 'loading' && descriptor.revision === level.revision && descriptor.bytes === level.bytes;
+    }
 
-    function advance({ place, camera, portals = [], selected = [], portalLimit = maxPortals } = {}) {
+    function advance({ place, camera, portals = [], selected = [], portalLimit = maxPortals, visibleDetail } = {}) {
       guard();
       if (!name(place) || !Array.isArray(selected) || !Array.from(selected).every(name) ||
-          !integer(portalLimit) || portalLimit < 0)
-        throw new TypeError('Scene streaming needs a place and optional selected subject IDs');
+          !integer(portalLimit) || portalLimit < 0 || visibleDetail !== undefined && !(visibleDetail instanceof Map))
+        throw new TypeError('Scene streaming needs a place, optional selected subject IDs, and optional detail coverage');
       const views = viewsFor(place, visibility.camera(camera), portals, Math.min(portalLimit, maxPortals));
       const { candidates, guarded } = discover(views, new Set(selected));
       projectLevels(candidates, guarded);
-      const allocation = allocate(candidates, views, guarded);
+      const allocation = allocate(candidates, views, guarded, visibleDetail);
       const { requests } = allocation;
       const refresh = [...requests].some(([key, row]) => {
         const old = descriptions.get(key);

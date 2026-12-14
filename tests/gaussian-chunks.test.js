@@ -2,6 +2,59 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const ink = require('..');
 
+test('packed Gaussian chunks preserve grid points, direct positions and native escapes', async () => {
+  const { encodePackedGaussianChunk, decodePackedGaussianChunk } = await import('../src/gaussian-packed-chunk.mjs');
+  const { createGaussianChunkStream } = await import('../webgpu.mjs');
+  const count = 64, rows = new Float32Array(count * 16);
+  for (let i = 0; i < count; i++) {
+    rows.set([i / 1024, .125, -.25, .75, .02, 0, 0, 0x302000+i, .03, 0, .01, 16], i * 16);
+  }
+  rows[16] = .01234567; // Outside the exact grid.
+  rows[rows.length - 1] = -0; // A unique shape must retain even unused words.
+  const encoded = encodePackedGaussianChunk(rows);
+  assert(encoded.byteLength < rows.byteLength / 2);
+  assert.deepEqual([...new Set(Array.from({length:count},(_,i)=>encoded[48+i*16+15]))].sort((a,b)=>a-b), [0, 254, 255]);
+  assert.deepEqual(new Uint32Array(decodePackedGaussianChunk(encoded,count).buffer), new Uint32Array(rows.buffer));
+  const bad = encoded.slice();
+  bad[48 + 15] = 253;
+  assert.throws(() => decodePackedGaussianChunk(bad,count), /outside its section/);
+
+  const manifest = { schema:'ink.gaussian-chunks.v1',
+    world:{ bg:[0,0,0], radius:2, cam:{target:[0,0,0], dist:4, yaw:0, pitch:0} },
+    chunks:[{id:'test',layer:'scenery',bounds:{min:[-1,-1,-1],max:[1,1,1]},levels:[{
+      id:'coarse', file:'test.gpc', revision:1, splats:count, error:0, encoding:'gpu1', payloadBytes:encoded.byteLength
+    }]}] };
+  let native, compact;
+  const renderer = {
+    maxSplats:count,
+    uploadChunk(data) {
+      native = data;
+      return {order:0,count,bytes:data.byteLength+16,cpuMs:0,dispose(){}};
+    },
+    uploadPackedChunk(bytes) {
+      compact = bytes;
+      return {order:0,count,bytes:bytes.byteLength,cpuMs:0,dispose(){}};
+    },
+    renderChunks(_target, _world, handles) { return {total:handles.length}; }
+  };
+  const run = async optimized => {
+    const stream = createGaussianChunkStream(optimized ? renderer : {...renderer,uploadPackedChunk:undefined},
+      ink.load().KIT, manifest, {url:'https://example.invalid/manifest.json',maxSplats:count,
+        budgetBytes:optimized ? encoded.byteLength : rows.byteLength+16,fetch:()=>new Response(encoded)});
+    try {
+      const target = {width:100,height:100};
+      stream.render(target);
+      await stream.ready();
+      assert.equal(stream.render(target).total,1);
+    } finally { stream.dispose(); }
+  };
+  await run(true);
+  assert.deepEqual(compact,encoded);
+  assert.equal(native,undefined);
+  await run(false);
+  assert.deepEqual(native,rows);
+});
+
 test('Gaussian packing preserves full records and reports a conservative center error for each tier', async () => {
   const { packGaussianChunks, inspectGaussianChunkManifest } = await import('../webgpu.mjs');
   const world = { count: 5, data: new Float32Array(5 * 16), bg: [6, 15, 26], radius: 8,
@@ -26,6 +79,47 @@ test('Gaussian packing preserves full records and reports a conservative center 
   assert.strictEqual(inspectGaussianChunkManifest(manifest), manifest);
   manifest.chunks[0].levels[0].file = '../escaped.bin';
   assert.throws(() => inspectGaussianChunkManifest(manifest), /invalid/i);
+});
+
+test('boundary LOD separates authored materials, pigment changes and gaps in a voxel', async () => {
+  const { packGaussianChunks, inspectGaussianChunkManifest } = await import('../webgpu.mjs');
+  const pigment = 0x1020f0, bright = 0xf0e0f0;
+  const rows = [
+    [.10, pigment, 1], [.13, pigment, 1],
+    [.15, pigment, 2], [.18, pigment, 2],
+    [.20, pigment, 0], [.23, pigment, 0],
+    [.24, bright, 0], [.27, bright, 0],
+    [.80, bright, 0], [.83, bright, 0],
+    [.82, bright, 0]
+  ];
+  const world = {
+    count: rows.length, data: new Float32Array(rows.length * 16), bg: [6, 15, 26], radius: 8,
+    cam: { target: [0, 0, 0], dist: 16, yaw: 0, pitch: 0 },
+    renderMetadata: { materialIds: Uint32Array.from(rows, row => row[2]) },
+    splatLodProtected: Uint8Array.from(rows, (_, i) => +(i === rows.length - 1))
+  };
+  for (const [i, [x, rgb]] of rows.entries()) {
+    world.data.set([x, .1, .1, .8, .001, 0, 0, rgb, .001, 0, .001], i * 16);
+  }
+  const options = { cellSize: 1, voxelSizes: [1, .5, 0] };
+  const packed = packGaussianChunks(world, { ...options, lod: 'boundary' });
+  const [chunk] = packed.chunks();
+  const [moment] = packGaussianChunks(world, options).chunks();
+  assert.equal(moment.levels[0].splats, 2);
+  assert.equal(packed.packing.lod, 'boundary');
+  assert.deepEqual(chunk.lodMaterials, [[0, 1], [2, 2], [4, 0]]);
+  assert.deepEqual(chunk.levels.map(level => level.splats), [6, rows.length]);
+  const [{data}, finest] = chunk.levels;
+  const centers = Array.from({length: 6}, (_, i) => data[i * 16]);
+  assert.deepEqual(centers.map(x => Math.round(x * 1000)), [115, 165, 215, 255, 815, 820]);
+  assert.deepEqual(Array.from({length: 6}, (_, i) => data[i * 16 + 7]), [pigment, pigment, pigment, bright, bright, bright]);
+  assert.deepEqual(data.slice(-16), world.data.slice(-16));
+  assert.deepEqual(finest.data, world.data);
+
+  const manifest = { schema: packed.schema, world: packed.world, chunks: [chunk] };
+  assert.strictEqual(inspectGaussianChunkManifest(manifest), manifest);
+  chunk.lodMaterials = [[0, 1], [rows.length, 2]];
+  assert.throws(() => inspectGaussianChunkManifest(manifest), /material run/);
 });
 
 test('IRC1 level bounds and projected errors cover the decoded geometry', async () => {
@@ -124,6 +218,53 @@ test('the Gaussian loader fetches on demand, shares GPU handles, and bounds the 
   } finally {
     stream.dispose();
   }
+});
+
+test('Gaussian chunk interest reports exact changes across camera and manifest updates', async t => {
+  const { createGaussianChunkStream } = await import('../webgpu.mjs');
+  const bounds = x => ({ min: [x - .2, -.2, -.2], max: [x + .2, .2, .2] });
+  const row = (id, x) => ({ id, layer: 'set', bounds: bounds(x),
+    levels: [{ id: 'base', file: id + '.bin', revision: 1, splats: 1, error: 0 }] });
+  const manifest = { schema: 'ink.gaussian-chunks.v1',
+    world: { bg: [0, 0, 0], radius: 8, cam: { target: [0, 0, 0], dist: 8, yaw: 0, pitch: 0 } },
+    chunks: [row('near', 0), row('stays', -.5), row('distant', 50),
+      ...Array.from({ length: 40 }, (_, i) => row('offscreen-' + i, 100 + i * 6))] };
+  const fetched = [];
+  const renderer = { maxSplats: 4,
+    uploadChunk(_data, { order }) { return { order, bytes: 80, count: 1, cpuMs: 0, dispose() {} }; },
+    renderChunks(_target, _world, handles) { return { orders: handles.map(handle => handle.order) }; } };
+  const stream = createGaussianChunkStream(renderer, ink.load().KIT, manifest, {
+    url: 'https://example.invalid/manifest.json', budgetBytes: 320, maxSplats: 4, guardPixels: 0,
+    startsPerFrame: 4, concurrency: 4, fetch(url) {
+      fetched.push(url.pathname);
+      return new Response(new Uint8Array(64));
+    }
+  });
+  t.after(() => stream.dispose());
+  const target = { width: 120, height: 100 };
+  const unchanged = { added: [], removed: [], updated: [] };
+  const changes = frame => stream.render(target, frame).stream.interestChanges;
+  assert.deepEqual(changes(), { ...unchanged, added: ['near', 'stays'] });
+  await stream.ready();
+  assert.deepEqual(changes(), unchanged);
+
+  const next = structuredClone(manifest);
+  next.chunks[0].bounds = bounds(50);
+  next.chunks[1].levels[0].revision = 2;
+  next.chunks[2].bounds = bounds(.5);
+  next.chunks[3].levels[0].revision = 2; // Offscreen revision creates no interest event.
+  next.chunks.push(row('new', 1));
+  next.chunks.reverse();
+  stream.updateManifest({ ...manifest, chunks: manifest.chunks.filter(chunk => chunk.id !== 'stays') });
+  stream.updateManifest(next);
+  assert.deepEqual(changes(), { added: ['new', 'distant'], removed: ['near'], updated: ['stays'] });
+  await stream.ready();
+  assert.deepEqual(changes(), unchanged);
+  stream.updateManifest(structuredClone(next));
+  assert.deepEqual(changes(), unchanged);
+  assert.deepEqual(changes({ target: [50, 0, 0] }), { ...unchanged, added: ['near'], removed: ['new', 'distant', 'stays'] });
+  assert.equal(fetched.filter(path => path === '/stays.bin').length, 2);
+  assert(!fetched.some(path => path.includes('offscreen')));
 });
 
 test('Gaussian streaming spreads uploads, cancels stale work and reuses decoded revisions', async t => {

@@ -133,6 +133,10 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
     const program = source => resources.program(sources.POST_VS, source);
     let simple = simpleOnly ? program(simpleResolve(sources.POST_FS)) : undefined;
     let simpleGaps;
+    const paletteLookup = toolkit.PixelLook.paletteLookup;
+    const paletteLookupUnit = 27;
+    let bindPaletteLookup, lookupColors, lookupTable, lookupUses = 0;
+    const lookupPrograms = new Map();
     const clean = program(sources.CLEAN_FS);
     // Rebirth hosts can opt into geometry specialization through the lower
     // level pipeline. The canvas path specializes its own fullscreen resolve.
@@ -354,6 +358,35 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
         }
       }
       return post ??= program(sources.POST_FS);
+    }
+
+    function lookupResolve(needsFull, colors, count) {
+      if (!paletteLookup || count < paletteLookup.minColors) return;
+      const stable = lookupColors?.length === count && lookupColors.every((color, i) => color === colors[i]);
+      if (!stable) {
+        lookupColors = colors.slice(0, count);
+        lookupTable = null;
+        lookupUses = 0;
+      }
+      lookupUses = Math.min(8, lookupUses + 1);
+      if (lookupUses < 8) return;
+      const useSimple = !needsFull && (specialize || simpleOnly) && !simpleUnavailable;
+      if (!lookupPrograms.has(useSimple)) {
+        const fragment = (useSimple ? simpleResolve(sources.POST_FS) : sources.POST_FS)
+          .replace('#version 300 es', '#version 300 es\n#define INK_PALETTE_LOOKUP');
+        try {
+          lookupPrograms.set(useSimple, program(fragment));
+        } catch (error) {
+          if (gl.isContextLost()) throw error;
+          lookupPrograms.set(useSimple, null);
+        }
+      }
+      const shader = lookupPrograms.get(useSimple);
+      if (shader) {
+        bindPaletteLookup ??= paletteLookup.webgl(gl, resources.allocate('Texture'), paletteLookupUnit);
+        bindPaletteLookup(lookupTable ??= paletteLookup.compile(lookupColors));
+      }
+      return shader;
     }
 
     function fullscreen(shader, destination, width, height, values) {
@@ -1181,7 +1214,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       const resized = width !== finished.width || height !== finished.height;
       if (isNew || qualityKey !== lastQualityKey || resized || output !== lastOutput || detail !== lastDetail || !damping || waterScene !== lastWater ||
           (waterScene && frame.time !== lastWaterTime)) historyValid = false;
-      if (gaussianProfile?.compensated) {
+      if (gaussianProfile?.compensated || gaussianProfile?.pixelArea) {
         halfColor ??= Boolean(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
         if (halfColor) {
           function filteredTarget(source) {
@@ -1607,7 +1640,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
           layers: ordering?.layers ?? 0, passes: ordering ? (ordering.layers + Number(ordering.overflow)) * (colored ? 2 : 1) : 0 };
       }
       const shader = pipeline.programFor({
-        sharedContours: frame.sharedContourProjection === true && colored && !ordering && !hasFine && !waterScene &&
+        sharedContours: frame.sharedContourProjection === true && colored && !gaussianProfile?.pixelArea && !gaussianProfile?.automatic && !ordering && !hasFine && !waterScene &&
           !env && !surfaces && !preview && !proxy && !depthProxy && !spriteRows?.length && !emitterFrame?.display &&
           detailGeometry[1] <= detailGeometry[0],
         pbr: !!pbr,
@@ -1649,7 +1682,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
         u_born: [frame.bornAt ?? 0, growth.rate ?? 1, growth.fade ?? 0.5, growth.loop ?? 0],
         u_detailTexture: detailTexture, u_detailGeometry: detailGeometry,
         ...(gaussianProfile && { u_gaussianFilter: [
-          gaussianProfile.variance, +gaussianProfile.compensated + 2*gaussianProfile.ray, +!!world.gaussianCloud, camera.clipFar
+          gaussianProfile.variance, gaussianProfile.pixelArea ? 4 : +gaussianProfile.compensated + 2*gaussianProfile.ray + 8*Number(!!gaussianProfile.automatic), +!!world.gaussianCloud, camera.clipFar
         ] }),
         u_preserveSceneY: !!world.gltfParts, u_crisp: +!raw, u_splatCoverage: splatCoverage, u_dilate: raw ? 0.3 : 0.15, u_near: camera.clipNear,
         u_paintMarker: paint?.marker ?? 0, u_afterimageStart: trailStart,
@@ -1912,7 +1945,8 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
       const styledPattern = patterned && materialStyles, facingPattern = patterned && facing;
       const relitPattern = patterned && relighting;
       if (simpleOnly) {
-        resolve = protectResolve ? (simpleGaps ??= program(simpleResolve(pixelSources({ protectGaps: true }).POST_FS))) : simple;
+        resolve = protectResolve ? (simpleGaps ??= program(simpleResolve(pixelSources({ protectGaps: true }).POST_FS))) :
+          (colored && lookupResolve(false, world.pal, palCount) || simple);
       } else if (markOutput || protectResolve || coverage || constraints || styledPattern || facingPattern || relitPattern || env?.media && patterned) {
         const cache = coverage ? contributionPost : constrainedPosts;
         const mode = (wet ? 1+Number(wet.airPockets)+2*Number(wet.layered)+4*Number(wet.atlas) : 0) +
@@ -1932,8 +1966,11 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
           textureUnit(8,constraintRows);
           if (masked) textureUnit(7, owner.textures[1]);
         }
-      } else resolve = wet ? (wet.post ??= program(wet.sources.POST_FS)) :
-        resolveProgram(patterned || glass || world.ao || frameTone || grade);
+      } else if (wet) resolve = wet.post ??= program(wet.sources.POST_FS);
+      else {
+        const needsFull = patterned || glass || world.ao || frameTone || grade;
+        resolve = colored && lookupResolve(needsFull, world.pal, palCount) || resolveProgram(needsFull);
+      }
       if (water) textureUnit(11, (colored ? contours : geometry).textures[2]);
       if (layeredGlass) {
         const at = geometry.textures.length - 2;
@@ -1958,6 +1995,7 @@ function createBackend(gl, toolkit, { specialize, reuseOrder, simpleOnly }) {
           u_constraintMap: constraintMap, u_constraintMask: maskAt, u_constraintLab: constraintLab, u_constraintPairs: constraintPairs,u_constraintAnchor:constraintAnchor,u_maskOwner: 7 } : {}),
         ...(markOutput && {...marks.uniforms,u_markWorld:25,u_markRest:30}),
         u_scene: 1, u_depth: 2, u_crispScene: 5, u_crispDepth: 6, u_keyTex: 15,
+        ...(resolve.u.u_pixelPaletteLookup && { u_pixelPaletteLookup: paletteLookupUnit, u_usePixelPaletteLookup: true }),
         u_pixOn: +patterned, u_keyOn: +patterned, u_sprOn: +sprites,
         u_paintOn: paintOnPatterns,
         ...(styledPattern && { u_materialStyles: 16 }),

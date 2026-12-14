@@ -105,6 +105,111 @@ test('resident coarse chunks bridge detail loads and revisions supersede pending
   }
 });
 
+test('cold chunks publish their coarse tier before detail without spending a fine load slot', async () => {
+  const jobs = [];
+  const stream = createSceneStream({ budgetBytes: 360, maxSplats: 240, concurrency: 2, coarseFirst: true,
+    query: () => [chunk('left', -1, 2), chunk('right', 1, 2)],
+    load(row, { signal }) {
+      return new Promise((resolve, reject) => jobs.push({ row, signal, resolve, reject }));
+    } });
+  const input = { place: 'garden', camera };
+  const requests = () => jobs.map(({row}) => row.chunk + '/' + row.level);
+  try {
+    stream.advance(input);
+    const settled = stream.ready();
+    await tick();
+    assert.deepEqual(requests(), ['left/base', 'right/base']);
+    stream.advance(input);
+    jobs[0].resolve({ count: 60 });
+    jobs[1].reject(new Error('Preview unavailable'));
+    await tick();
+    assert.deepEqual(requests(), ['left/base', 'right/base', 'left/detail', 'right/detail']);
+    assert.deepEqual(drawn(stream), [['main', ['left/base']]]);
+    assert.equal(stream.snapshot().budget.fallback, 1);
+    assert.equal(stream.failures().length, 0);
+    assert(stream.stats().bytes + stream.stats().reservedBytes <= 360);
+    for (const job of jobs.slice(2)) job.resolve({ count: 120 });
+    await settled;
+    assert.deepEqual(drawn(stream), [['main', ['left/detail', 'right/detail']]]);
+    stream.advance(input);
+    await tick();
+    assert.equal(stream.stats().bytes, 240);
+  } finally { stream.dispose(); }
+});
+
+test('coarse-first streams skip previews when the selected tier needs their residency', async () => {
+  const loads = [];
+  const stream = createSceneStream({ budgetBytes: 120, maxSplats: 120, coarseFirst: true,
+    query: () => [chunk('subject', 0, 2)],
+    load(row) { loads.push(row.level); return { count: row.splats }; } });
+  try {
+    stream.advance({ place: 'garden', camera });
+    await stream.ready();
+    assert.deepEqual(loads, ['detail']);
+    assert.deepEqual(drawn(stream), [['main', ['subject/detail']]]);
+  } finally { stream.dispose(); }
+});
+
+test('resident detail bridges a downgrade when both payloads fit', async () => {
+  const row=chunk('wall',0,2), loads=[], base=[];
+  const stream=createSceneStream({ budgetBytes:180, maxSplats:120, retainDetail:true, coarseFirst:true,
+    query:()=>[row],
+    load(level) {
+      loads.push(level.level);
+      if(level.level==='detail') return { count:120 };
+      return new Promise(resolve=>base.push(resolve));
+    }
+  });
+  try {
+    const near={place:'garden',camera};
+    stream.advance(near);
+    await tick();
+    base.shift()({count:60});
+    await stream.ready();
+    stream.advance(near);
+    await tick();
+    assert.equal(stream.stats().bytes,120);
+
+    const far={...near,camera:{...camera,observer:[0,1,20]}};
+    const fallback=stream.advance(far);
+    assert.equal(fallback.budget.drawSplats,120);
+    assert(fallback.views[0].entries[0].fallback);
+    assert.equal(fallback.views[0].entries[0].level,'detail');
+    await tick();
+    assert.deepEqual(loads,['base','detail','base']);
+    assert.equal(stream.stats().bytes+stream.stats().reservedBytes,180);
+    base.shift()({count:60});
+    await stream.ready();
+    assert.deepEqual(drawn(stream),[['main',['wall/base']]]);
+  } finally { stream.dispose(); }
+});
+
+test('pixel feedback prioritizes fine requests and preserves coarse coverage', async () => {
+  const loads = [];
+  const rows = ['prefetch-a', 'prefetch-b', 'hidden', 'few-pixels', 'many-pixels', 'selected']
+    .map((id, i) => chunk(id, 0, 4 - i * .3));
+  const stream = createSceneStream({ budgetBytes: 1080, maxSplats: 720, coarseFirst: true,
+    startsPerFrame: 12, concurrency: 1, query: () => rows,
+    load(row) { loads.push(row.chunk + '/' + row.level); return { count: row.splats }; } });
+  const input = { place: 'garden', camera };
+  const detail = () => drawn(stream)[0][1].filter(key => key.endsWith('/detail'));
+  try {
+    const empty = new Map();
+    stream.advance({ ...input, visibleDetail: empty });
+    await stream.ready();
+    assert.equal(drawn(stream)[0][1].length, 6);
+    assert.deepEqual(detail(), ['prefetch-a/detail', 'prefetch-b/detail']);
+    loads.length = 0;
+    stream.advance({ ...input, visibleDetail: new Map([['few-pixels', 1], ['many-pixels', 25]]), selected: ['selected'] });
+    await stream.ready();
+    assert.deepEqual(loads, ['selected/detail', 'many-pixels/detail', 'few-pixels/detail']);
+    assert(drawn(stream)[0][1].includes('hidden/base'));
+    stream.advance({ ...input, visibleDetail: empty });
+    assert.equal(detail().length, 5);
+    assert(drawn(stream)[0][1].includes('hidden/base'));
+  } finally { stream.dispose(); }
+});
+
 test('two views of one place share residency and each draw charges the frame budget', async () => {
   let loaded = 0;
   const row = chunk('visible-in-both', 0, -2);
